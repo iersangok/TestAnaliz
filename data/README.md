@@ -20,3 +20,8 @@ sentetik kartı için üretilmiştir:
 - `ANALOG_DEVICES_(LINEAR_TECH)_ADR421BRZ.json` → U1
 - `CAL-CHIP_GMC04CG220J50NT-LF;EK-ADD-SEE_PAGE_A-3.json` → C1
 - `TEXAS_INSTRUMENTS_TMP102AIDRLR.json` → U2
+
+`90000002` (`DEMO-02`) uzun akışı sınamak için üretilmiş yapay karttır: güç kaynağı, röle, sinyal
+üreteci, elektronik yük, DIO, elle switch ve FPGA yazılım yükleme/silme adımları içerir. Kart, akış
+ve beklenen cevaplar `python tools/uret_demo02.py` ile üretilir; dosyaları elle değiştirmeyin.
+`agent/golden/90000002_durum.json` her test anındaki doğru kart durumudur.

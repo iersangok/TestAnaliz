@@ -35,3 +35,20 @@ def test_internal_field_names_do_not_reach_the_operator():
 def test_card_shows_a_single_test_mode():
     cc = evidence.condition_card(DEMO, '3001')
     assert cc['mode'] == 'temp' and 'mode' not in cc['facts']
+
+
+def test_long_demo_card_modes_and_limits():
+    """Olcum turu, ad soylemese de cagridan veya limit biriminden bulunur."""
+    with open(evidence.os.path.join(evidence.ROOT, 'agent', 'golden', '90000002.json'),
+              encoding='utf-8') as f:
+        golden = json.load(f)
+    assert len(golden) > 30
+    for test, want in golden.items():
+        cc = evidence.condition_card('90000002', test)
+        assert cc['mode'] == want['mode'], test
+        assert bool(cc['facts']['conflict']) == (test == '6002')
+
+
+def test_voltage_call_beats_short_circuit_name():
+    step = {'description': 'P1 Kısa Devre Testi', 'aciklama_metni': 'Call MeasureDCVoltage in X.seq'}
+    assert evidence.mode_of('1', step, '') == 'voltage'

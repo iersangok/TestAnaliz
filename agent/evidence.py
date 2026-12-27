@@ -378,11 +378,12 @@ def mode_of(test, step, seq):
     if 'FREKANS' in d:
         return 'freq'
     # Olcum tipi (enstruman fiili) baskin: 'Kisa Devre Testi' DC gerilim olcebilir.
-    if 'MEASURE DC VOLTAGE' in ack or 'MEASURE AC VOLTAGE' in ack:
+    verb = ack.replace(' ', '')     # 'Measure DC Voltage' ve 'MeasureDCVoltage' aynidir
+    if 'MEASUREDCVOLTAGE' in verb or 'MEASUREACVOLTAGE' in verb:
         return 'voltage'
-    if 'MEASURE RESISTANCE' in ack:
+    if 'MEASURERESISTANCE' in verb:
         return 'unpowered_resistance'
-    if 'MEASURE FREQUENCY' in ack:
+    if 'MEASUREFREQUENCY' in verb:
         return 'freq'
     if any(k in d for k in ('ACIK DEVRE', 'KISA DEVRE', 'DIRENC')):
         return 'unpowered_resistance'
@@ -392,13 +393,15 @@ def mode_of(test, step, seq):
         return 'voltage'
     # 'Read Output in PSx.seq' hem gerilim hem akim okumasi icin kullanilir;
     # aciklamasi gerilim/voltaj olanlar yukarida yakalandigi icin burada akim kalir.
-    if 'READ OUTPUT' in ack:
+    if 'READOUTPUT' in verb:
         return 'current'
     if any(k in d for k in ('RISE', 'FALL', 'PEAK', 'ADC')):
         return 'timing_adc'
     if 'SICAKLIK' in d or 'TMP' in d:
         return 'temp'
-    return 'other'
+    # Ad ve cagri tur soylemiyorsa limit birimi soyler.
+    info = limits.unit_info(((step or {}).get('limit') or {}).get('birim')) or {}
+    return {'V': 'voltage', 'A': 'current', 'Hz': 'freq', 'C': 'temp'}.get(info.get('base'), 'other')
 
 
 _NET_RE_CACHE = {}

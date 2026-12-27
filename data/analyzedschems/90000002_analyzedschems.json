@@ -1,0 +1,2222 @@
+{
+ "schema_version": "1.0",
+ "meta": {
+  "generated_at": "2026-12-27T00:00:00",
+  "board_name": "DEMO-02 (YAPAY)",
+  "component_count": 51,
+  "dnp_count": 0,
+  "model": {
+   "id": "synthetic-demo",
+   "name": "Synthetic DEMO-02",
+   "role": "synthetic"
+  },
+  "blocks_ok": 11,
+  "blocks_total": 11,
+  "complete": true,
+  "scoring_mode": "synthetic"
+ },
+ "board_summary": {
+  "executive": "DEMO-02 tamamen yapay bir karttır; 28 V girişten 5 V, 3.3 V ve 1.0 V üretir, FPGA ile RS422, analog giriş, anahtarlı çıkış ve sıcaklık sensörünü yönetir.",
+  "power_architecture": "/28V -> /5V -> /3V3 -> /1V0.",
+  "risks": "Gerçek bir kartın şemasını temsil etmez.",
+  "written_by": "synthetic-generator"
+ },
+ "verified_rails": [
+  {
+   "net": "/28V",
+   "type": "positive_supply",
+   "nominal_voltage": 28.0,
+   "ground_kind": null,
+   "ic_count": 1,
+   "ic_pins": [
+    "U1.1"
+   ],
+   "detected_by": [
+    "synthetic"
+   ],
+   "user_confirmed": true,
+   "warning": null
+  },
+  {
+   "net": "/5V",
+   "type": "positive_supply",
+   "nominal_voltage": 5.0,
+   "ground_kind": null,
+   "ic_count": 3,
+   "ic_pins": [
+    "U2.1",
+    "U6.1",
+    "U8.1"
+   ],
+   "detected_by": [
+    "synthetic"
+   ],
+   "user_confirmed": true,
+   "warning": null
+  },
+  {
+   "net": "/3V3",
+   "type": "positive_supply",
+   "nominal_voltage": 3.3,
+   "ground_kind": null,
+   "ic_count": 6,
+   "ic_pins": [
+    "U3.1",
+    "U4.A2",
+    "X1.1",
+    "U5.1",
+    "U7.1",
+    "U9.1"
+   ],
+   "detected_by": [
+    "synthetic"
+   ],
+   "user_confirmed": true,
+   "warning": null
+  },
+  {
+   "net": "/1V0",
+   "type": "positive_supply",
+   "nominal_voltage": 1.0,
+   "ground_kind": null,
+   "ic_count": 1,
+   "ic_pins": [
+    "U4.A1"
+   ],
+   "detected_by": [
+    "synthetic"
+   ],
+   "user_confirmed": true,
+   "warning": null
+  }
+ ],
+ "blocks": [
+  {
+   "block_id": "B01",
+   "name": "Giriş Koruma",
+   "kind": "power",
+   "function": "J1 konnektöründen gelen /28V_IN, F1 sigortası ile /28V_F hattına, D1 ters polarite diyodu ile /28V rayına ulaşır. D2 aşırı gerilimi kırpar.",
+   "components": [
+    "J1",
+    "F1",
+    "D1",
+    "D2",
+    "C1",
+    "C2"
+   ],
+   "supply_rails": [
+    "/28V_IN",
+    "/28V_F",
+    "/28V"
+   ],
+   "ground": [
+    "GND"
+   ],
+   "interfaces": {
+    "inputs": [
+     "/28V_IN"
+    ],
+    "outputs": [
+     "/28V"
+    ],
+    "control": [],
+    "unknown": []
+   },
+   "summary": "J1 konnektöründen gelen /28V_IN, F1 sigortası ile /28V_F hattına, D1 ters polarite diyodu ile /28V rayına ulaşır",
+   "signal_flow": ""
+  },
+  {
+   "block_id": "B02",
+   "name": "5 V Regülatör",
+   "kind": "power",
+   "function": "U1 anahtarlamalı regülatörü /28V rayından L1 üzerinden /5V üretir. R1 ve R2 çıkış bölücüsüdür. /PG_5V, 5 V hazır olunca yükselir; R3 ile /3V3 hattına çekilidir.",
+   "components": [
+    "U1",
+    "L1",
+    "R1",
+    "R2",
+    "R3",
+    "R4",
+    "D3",
+    "C3",
+    "C4",
+    "C5"
+   ],
+   "supply_rails": [
+    "/28V",
+    "/5V"
+   ],
+   "ground": [
+    "GND"
+   ],
+   "interfaces": {
+    "inputs": [
+     "/28V"
+    ],
+    "outputs": [
+     "/5V",
+     "/PG_5V"
+    ],
+    "control": [],
+    "unknown": []
+   },
+   "summary": "U1 anahtarlamalı regülatörü /28V rayından L1 üzerinden /5V üretir",
+   "signal_flow": ""
+  },
+  {
+   "block_id": "B03",
+   "name": "3.3 V Regülatör",
+   "kind": "power",
+   "function": "U2 anahtarlamalı regülatörü /5V rayından L2 üzerinden /3V3 üretir. Sürekli etkindir.",
+   "components": [
+    "U2",
+    "L2",
+    "C6",
+    "C7",
+    "C8"
+   ],
+   "supply_rails": [
+    "/5V",
+    "/3V3"
+   ],
+   "ground": [
+    "GND"
+   ],
+   "interfaces": {
+    "inputs": [
+     "/5V"
+    ],
+    "outputs": [
+     "/3V3"
+    ],
+    "control": [],
+    "unknown": []
+   },
+   "summary": "U2 anahtarlamalı regülatörü /5V rayından L2 üzerinden /3V3 üretir",
+   "signal_flow": ""
+  },
+  {
+   "block_id": "B04",
+   "name": "1.0 V Çekirdek Regülatörü",
+   "kind": "power",
+   "function": "U3 doğrusal regülatörü /3V3 rayından FPGA çekirdeği için /1V0 üretir. Etkinleştirmesi /PG_5V sinyalidir.",
+   "components": [
+    "U3",
+    "C9",
+    "C10"
+   ],
+   "supply_rails": [
+    "/3V3",
+    "/1V0"
+   ],
+   "ground": [
+    "GND"
+   ],
+   "interfaces": {
+    "inputs": [
+     "/3V3",
+     "/PG_5V"
+    ],
+    "outputs": [
+     "/1V0"
+    ],
+    "control": [],
+    "unknown": []
+   },
+   "summary": "U3 doğrusal regülatörü /3V3 rayından FPGA çekirdeği için /1V0 üretir",
+   "signal_flow": ""
+  },
+  {
+   "block_id": "B05",
+   "name": "FPGA",
+   "kind": "digital",
+   "function": "U4 FPGA /1V0 ve /3V3 ile çalışır, JTAG ile programlanır. Yazılım yüklüyken /DONE yüksektir ve Q1 üzerinden D4 LED yanar; yazılım silinince /DONE düşer. Yapılandırma belleği uçucudur; besleme kesilince yazılım kaybolur. Yazılım yokken çıkışları yüksek empedanstır.",
+   "components": [
+    "U4",
+    "J5",
+    "Q1",
+    "D4",
+    "R5"
+   ],
+   "supply_rails": [
+    "/1V0",
+    "/3V3"
+   ],
+   "ground": [
+    "GND"
+   ],
+   "interfaces": {
+    "inputs": [
+     "/CLK_50M"
+    ],
+    "outputs": [
+     "/OUT_EN",
+     "/TX_TTL",
+     "/DONE"
+    ],
+    "control": [],
+    "unknown": []
+   },
+   "summary": "U4 FPGA /1V0 ve /3V3 ile çalışır, JTAG ile programlanır",
+   "signal_flow": ""
+  },
+  {
+   "block_id": "B06",
+   "name": "50 MHz Saat",
+   "kind": "digital",
+   "function": "X1 osilatörü R6 seri direnci üzerinden /CLK_50M saatini FPGA'ya verir. X1 yazılımdan bağımsız, /3V3 varken çalışır.",
+   "components": [
+    "X1",
+    "R6"
+   ],
+   "supply_rails": [
+    "/3V3"
+   ],
+   "ground": [
+    "GND"
+   ],
+   "interfaces": {
+    "inputs": [],
+    "outputs": [
+     "/CLK_50M"
+    ],
+    "control": [],
+    "unknown": []
+   },
+   "summary": "X1 osilatörü R6 seri direnci üzerinden /CLK_50M saatini FPGA'ya verir",
+   "signal_flow": ""
+  },
+  {
+   "block_id": "B07",
+   "name": "RS422 Arayüzü",
+   "kind": "digital",
+   "function": "U5 alıcı-vericisi FPGA'nın /TX_TTL sinyalini /RS422_TXP ve /RS422_TXN çiftine çevirir, /RS422_RXP ve /RS422_RXN çiftini /RX_TTL olarak geri verir. R7 alıcı sonlandırmasıdır.",
+   "components": [
+    "U5",
+    "R7",
+    "J2"
+   ],
+   "supply_rails": [
+    "/3V3"
+   ],
+   "ground": [
+    "GND"
+   ],
+   "interfaces": {
+    "inputs": [
+     "/TX_TTL",
+     "/RS422_RXP"
+    ],
+    "outputs": [
+     "/RS422_TXP",
+     "/RS422_TXN",
+     "/RX_TTL"
+    ],
+    "control": [],
+    "unknown": []
+   },
+   "summary": "U5 alıcı-vericisi FPGA'nın /TX_TTL sinyalini /RS422_TXP ve /RS422_TXN çiftine çevirir, /RS422_RXP ve /RS422_RXN çiftini /RX_TTL olarak geri verir",
+   "signal_flow": ""
+  },
+  {
+   "block_id": "B08",
+   "name": "Analog Giriş",
+   "kind": "analog",
+   "function": "J3'ten gelen /AIN sinyali R8 ve R9 ile 1/2 oranında bölünür (/AIN_DIV), U6 tamponundan /AIN_BUF olarak U7 ADC'sine girer. FPGA, ADC'yi SPI ile okur; okuma için FPGA yazılımı gerekir.",
+   "components": [
+    "J3",
+    "R8",
+    "R9",
+    "U6",
+    "U7"
+   ],
+   "supply_rails": [
+    "/5V",
+    "/3V3"
+   ],
+   "ground": [
+    "GND"
+   ],
+   "interfaces": {
+    "inputs": [
+     "/AIN"
+    ],
+    "outputs": [
+     "/SPI_MISO"
+    ],
+    "control": [],
+    "unknown": []
+   },
+   "summary": "J3'ten gelen /AIN sinyali R8 ve R9 ile 1/2 oranında bölünür (/AIN_DIV), U6 tamponundan /AIN_BUF olarak U7 ADC'sine girer",
+   "signal_flow": ""
+  },
+  {
+   "block_id": "B09",
+   "name": "Anahtarlı Çıkış",
+   "kind": "power",
+   "function": "U8 yük anahtarı, /OUT_EN yüksek olunca /5V rayını /OUT_5V olarak J4 konnektörüne verir. R10, /OUT_EN hattını yazılım yokken aşağı çeker.",
+   "components": [
+    "U8",
+    "R10",
+    "J4",
+    "C11"
+   ],
+   "supply_rails": [
+    "/5V",
+    "/OUT_5V"
+   ],
+   "ground": [
+    "GND"
+   ],
+   "interfaces": {
+    "inputs": [
+     "/OUT_EN"
+    ],
+    "outputs": [
+     "/OUT_5V"
+    ],
+    "control": [],
+    "unknown": []
+   },
+   "summary": "U8 yük anahtarı, /OUT_EN yüksek olunca /5V rayını /OUT_5V olarak J4 konnektörüne verir",
+   "signal_flow": ""
+  },
+  {
+   "block_id": "B10",
+   "name": "Dijital Giriş ve Ayar",
+   "kind": "digital",
+   "function": "J6'dan gelen /DIN1_EXT, R11 üzerinden /DIN1 olarak FPGA'ya girer; R12 /3V3'e çeker. SW1 anahtarı ON konumunda /CFG_MODE hattını GND'ye bağlar, OFF konumunda R13 hattı /3V3'e çeker.",
+   "components": [
+    "J6",
+    "R11",
+    "R12",
+    "SW1",
+    "R13"
+   ],
+   "supply_rails": [
+    "/3V3"
+   ],
+   "ground": [
+    "GND"
+   ],
+   "interfaces": {
+    "inputs": [
+     "/DIN1_EXT"
+    ],
+    "outputs": [
+     "/DIN1",
+     "/CFG_MODE"
+    ],
+    "control": [],
+    "unknown": []
+   },
+   "summary": "J6'dan gelen /DIN1_EXT, R11 üzerinden /DIN1 olarak FPGA'ya girer; R12 /3V3'e çeker",
+   "signal_flow": ""
+  },
+  {
+   "block_id": "B11",
+   "name": "Sıcaklık Sensörü",
+   "kind": "digital",
+   "function": "U9 sıcaklık sensörü I2C ile FPGA'ya bağlıdır; okuma için FPGA yazılımı gerekir. R14 ve R15 I2C pull-up dirençleridir.",
+   "components": [
+    "U9",
+    "R14",
+    "R15"
+   ],
+   "supply_rails": [
+    "/3V3"
+   ],
+   "ground": [
+    "GND"
+   ],
+   "interfaces": {
+    "inputs": [],
+    "outputs": [
+     "/I2C_SDA"
+    ],
+    "control": [],
+    "unknown": []
+   },
+   "summary": "U9 sıcaklık sensörü I2C ile FPGA'ya bağlıdır; okuma için FPGA yazılımı gerekir",
+   "signal_flow": ""
+  }
+ ],
+ "components": [
+  {
+   "refdes": "J1",
+   "block_id": "B01",
+   "category": "connector",
+   "category_source": "code",
+   "type": "Connector",
+   "type_source": "netlist",
+   "mpn": null,
+   "manufacturer": null,
+   "description": "Connector 4 pin (yapay)",
+   "value": "4 pin",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "missing",
+   "datasheet_file": null,
+   "role": "Güç giriş konnektörü",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/28V_IN"
+    },
+    {
+     "pin": "2",
+     "net": "/28V_IN"
+    },
+    {
+     "pin": "3",
+     "net": "GND"
+    },
+    {
+     "pin": "4",
+     "net": "GND"
+    }
+   ]
+  },
+  {
+   "refdes": "F1",
+   "block_id": "B01",
+   "category": "passive",
+   "category_source": "code",
+   "type": "Fuse",
+   "type_source": "netlist",
+   "mpn": null,
+   "manufacturer": null,
+   "description": "Fuse 3A (yapay)",
+   "value": "3A",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "missing",
+   "datasheet_file": null,
+   "role": "Giriş sigortası",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/28V_IN"
+    },
+    {
+     "pin": "2",
+     "net": "/28V_F"
+    }
+   ]
+  },
+  {
+   "refdes": "D1",
+   "block_id": "B01",
+   "category": "passive",
+   "category_source": "code",
+   "type": "Diode",
+   "type_source": "netlist",
+   "mpn": null,
+   "manufacturer": null,
+   "description": "Diode 60V 5A (yapay)",
+   "value": "60V 5A",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "missing",
+   "datasheet_file": null,
+   "role": "Ters polarite koruma diyodu",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/28V_F"
+    },
+    {
+     "pin": "2",
+     "net": "/28V"
+    }
+   ]
+  },
+  {
+   "refdes": "D2",
+   "block_id": "B01",
+   "category": "passive",
+   "category_source": "code",
+   "type": "Diode",
+   "type_source": "netlist",
+   "mpn": null,
+   "manufacturer": null,
+   "description": "Diode TVS 33V (yapay)",
+   "value": "TVS 33V",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "missing",
+   "datasheet_file": null,
+   "role": "Aşırı gerilim kırpma diyodu",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "GND"
+    },
+    {
+     "pin": "2",
+     "net": "/28V"
+    }
+   ]
+  },
+  {
+   "refdes": "C1",
+   "block_id": "B01",
+   "category": "passive",
+   "category_source": "code",
+   "type": "Capacitor",
+   "type_source": "netlist",
+   "mpn": null,
+   "manufacturer": null,
+   "description": "Capacitor 10uF (yapay)",
+   "value": "10uF",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "missing",
+   "datasheet_file": null,
+   "role": "/28V dekuplaj kondansatörü",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/28V"
+    },
+    {
+     "pin": "2",
+     "net": "GND"
+    }
+   ]
+  },
+  {
+   "refdes": "C2",
+   "block_id": "B01",
+   "category": "passive",
+   "category_source": "code",
+   "type": "Capacitor",
+   "type_source": "netlist",
+   "mpn": null,
+   "manufacturer": null,
+   "description": "Capacitor 10uF (yapay)",
+   "value": "10uF",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "missing",
+   "datasheet_file": null,
+   "role": "/28V dekuplaj kondansatörü",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/28V"
+    },
+    {
+     "pin": "2",
+     "net": "GND"
+    }
+   ]
+  },
+  {
+   "refdes": "U1",
+   "block_id": "B02",
+   "category": "ic",
+   "category_source": "code",
+   "type": "Regulator",
+   "type_source": "netlist",
+   "mpn": null,
+   "manufacturer": null,
+   "description": "Regulator 5V buck (yapay)",
+   "value": "5V buck",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "missing",
+   "datasheet_file": null,
+   "role": "5 V anahtarlamalı regülatör",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/28V"
+    },
+    {
+     "pin": "2",
+     "net": "GND"
+    },
+    {
+     "pin": "3",
+     "net": "/SW_5V"
+    },
+    {
+     "pin": "4",
+     "net": "/FB_5V"
+    },
+    {
+     "pin": "5",
+     "net": "/PG_5V"
+    }
+   ]
+  },
+  {
+   "refdes": "L1",
+   "block_id": "B02",
+   "category": "passive",
+   "category_source": "code",
+   "type": "Inductor",
+   "type_source": "netlist",
+   "mpn": null,
+   "manufacturer": null,
+   "description": "Inductor 10uH (yapay)",
+   "value": "10uH",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "missing",
+   "datasheet_file": null,
+   "role": "5 V çıkış bobini",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/SW_5V"
+    },
+    {
+     "pin": "2",
+     "net": "/5V"
+    }
+   ]
+  },
+  {
+   "refdes": "R1",
+   "block_id": "B02",
+   "category": "passive",
+   "category_source": "code",
+   "type": "Resistor",
+   "type_source": "netlist",
+   "mpn": null,
+   "manufacturer": null,
+   "description": "Resistor 52.3k (yapay)",
+   "value": "52.3k",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "missing",
+   "datasheet_file": null,
+   "role": "5 V geri besleme üst direnci",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/5V"
+    },
+    {
+     "pin": "2",
+     "net": "/FB_5V"
+    }
+   ]
+  },
+  {
+   "refdes": "R2",
+   "block_id": "B02",
+   "category": "passive",
+   "category_source": "code",
+   "type": "Resistor",
+   "type_source": "netlist",
+   "mpn": null,
+   "manufacturer": null,
+   "description": "Resistor 10k (yapay)",
+   "value": "10k",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "missing",
+   "datasheet_file": null,
+   "role": "5 V geri besleme alt direnci",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/FB_5V"
+    },
+    {
+     "pin": "2",
+     "net": "GND"
+    }
+   ]
+  },
+  {
+   "refdes": "R3",
+   "block_id": "B02",
+   "category": "passive",
+   "category_source": "code",
+   "type": "Resistor",
+   "type_source": "netlist",
+   "mpn": null,
+   "manufacturer": null,
+   "description": "Resistor 10k (yapay)",
+   "value": "10k",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "missing",
+   "datasheet_file": null,
+   "role": "/PG_5V pull-up direnci",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/3V3"
+    },
+    {
+     "pin": "2",
+     "net": "/PG_5V"
+    }
+   ]
+  },
+  {
+   "refdes": "R4",
+   "block_id": "B02",
+   "category": "passive",
+   "category_source": "code",
+   "type": "Resistor",
+   "type_source": "netlist",
+   "mpn": null,
+   "manufacturer": null,
+   "description": "Resistor 1k (yapay)",
+   "value": "1k",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "missing",
+   "datasheet_file": null,
+   "role": "Güç LED seri direnci",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/5V"
+    },
+    {
+     "pin": "2",
+     "net": "/LED_PWR"
+    }
+   ]
+  },
+  {
+   "refdes": "D3",
+   "block_id": "B02",
+   "category": "passive",
+   "category_source": "code",
+   "type": "LED",
+   "type_source": "netlist",
+   "mpn": null,
+   "manufacturer": null,
+   "description": "LED yeşil (yapay)",
+   "value": "yeşil",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "missing",
+   "datasheet_file": null,
+   "role": "Güç göstergesi LED (PWR_LED)",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/LED_PWR"
+    },
+    {
+     "pin": "2",
+     "net": "GND"
+    }
+   ]
+  },
+  {
+   "refdes": "C3",
+   "block_id": "B02",
+   "category": "passive",
+   "category_source": "code",
+   "type": "Capacitor",
+   "type_source": "netlist",
+   "mpn": null,
+   "manufacturer": null,
+   "description": "Capacitor 10uF (yapay)",
+   "value": "10uF",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "missing",
+   "datasheet_file": null,
+   "role": "/5V dekuplaj kondansatörü",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/5V"
+    },
+    {
+     "pin": "2",
+     "net": "GND"
+    }
+   ]
+  },
+  {
+   "refdes": "C4",
+   "block_id": "B02",
+   "category": "passive",
+   "category_source": "code",
+   "type": "Capacitor",
+   "type_source": "netlist",
+   "mpn": null,
+   "manufacturer": null,
+   "description": "Capacitor 10uF (yapay)",
+   "value": "10uF",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "missing",
+   "datasheet_file": null,
+   "role": "/5V dekuplaj kondansatörü",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/5V"
+    },
+    {
+     "pin": "2",
+     "net": "GND"
+    }
+   ]
+  },
+  {
+   "refdes": "C5",
+   "block_id": "B02",
+   "category": "passive",
+   "category_source": "code",
+   "type": "Capacitor",
+   "type_source": "netlist",
+   "mpn": null,
+   "manufacturer": null,
+   "description": "Capacitor 10uF (yapay)",
+   "value": "10uF",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "missing",
+   "datasheet_file": null,
+   "role": "/5V dekuplaj kondansatörü",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/5V"
+    },
+    {
+     "pin": "2",
+     "net": "GND"
+    }
+   ]
+  },
+  {
+   "refdes": "U2",
+   "block_id": "B03",
+   "category": "ic",
+   "category_source": "code",
+   "type": "Regulator",
+   "type_source": "netlist",
+   "mpn": null,
+   "manufacturer": null,
+   "description": "Regulator 3.3V buck (yapay)",
+   "value": "3.3V buck",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "missing",
+   "datasheet_file": null,
+   "role": "3.3 V anahtarlamalı regülatör",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/5V"
+    },
+    {
+     "pin": "2",
+     "net": "GND"
+    },
+    {
+     "pin": "3",
+     "net": "/SW_3V3"
+    },
+    {
+     "pin": "4",
+     "net": "/3V3"
+    }
+   ]
+  },
+  {
+   "refdes": "L2",
+   "block_id": "B03",
+   "category": "passive",
+   "category_source": "code",
+   "type": "Inductor",
+   "type_source": "netlist",
+   "mpn": null,
+   "manufacturer": null,
+   "description": "Inductor 4.7uH (yapay)",
+   "value": "4.7uH",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "missing",
+   "datasheet_file": null,
+   "role": "3.3 V çıkış bobini",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/SW_3V3"
+    },
+    {
+     "pin": "2",
+     "net": "/3V3"
+    }
+   ]
+  },
+  {
+   "refdes": "C6",
+   "block_id": "B03",
+   "category": "passive",
+   "category_source": "code",
+   "type": "Capacitor",
+   "type_source": "netlist",
+   "mpn": null,
+   "manufacturer": null,
+   "description": "Capacitor 10uF (yapay)",
+   "value": "10uF",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "missing",
+   "datasheet_file": null,
+   "role": "/3V3 dekuplaj kondansatörü",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/3V3"
+    },
+    {
+     "pin": "2",
+     "net": "GND"
+    }
+   ]
+  },
+  {
+   "refdes": "C7",
+   "block_id": "B03",
+   "category": "passive",
+   "category_source": "code",
+   "type": "Capacitor",
+   "type_source": "netlist",
+   "mpn": null,
+   "manufacturer": null,
+   "description": "Capacitor 10uF (yapay)",
+   "value": "10uF",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "missing",
+   "datasheet_file": null,
+   "role": "/3V3 dekuplaj kondansatörü",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/3V3"
+    },
+    {
+     "pin": "2",
+     "net": "GND"
+    }
+   ]
+  },
+  {
+   "refdes": "C8",
+   "block_id": "B03",
+   "category": "passive",
+   "category_source": "code",
+   "type": "Capacitor",
+   "type_source": "netlist",
+   "mpn": null,
+   "manufacturer": null,
+   "description": "Capacitor 10uF (yapay)",
+   "value": "10uF",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "missing",
+   "datasheet_file": null,
+   "role": "/3V3 dekuplaj kondansatörü",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/3V3"
+    },
+    {
+     "pin": "2",
+     "net": "GND"
+    }
+   ]
+  },
+  {
+   "refdes": "U3",
+   "block_id": "B04",
+   "category": "ic",
+   "category_source": "code",
+   "type": "Regulator",
+   "type_source": "netlist",
+   "mpn": null,
+   "manufacturer": null,
+   "description": "Regulator 1.0V LDO (yapay)",
+   "value": "1.0V LDO",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "missing",
+   "datasheet_file": null,
+   "role": "1.0 V doğrusal regülatör",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/3V3"
+    },
+    {
+     "pin": "2",
+     "net": "GND"
+    },
+    {
+     "pin": "3",
+     "net": "/PG_5V"
+    },
+    {
+     "pin": "4",
+     "net": "/1V0"
+    }
+   ]
+  },
+  {
+   "refdes": "C9",
+   "block_id": "B04",
+   "category": "passive",
+   "category_source": "code",
+   "type": "Capacitor",
+   "type_source": "netlist",
+   "mpn": null,
+   "manufacturer": null,
+   "description": "Capacitor 10uF (yapay)",
+   "value": "10uF",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "missing",
+   "datasheet_file": null,
+   "role": "/1V0 dekuplaj kondansatörü",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/1V0"
+    },
+    {
+     "pin": "2",
+     "net": "GND"
+    }
+   ]
+  },
+  {
+   "refdes": "C10",
+   "block_id": "B04",
+   "category": "passive",
+   "category_source": "code",
+   "type": "Capacitor",
+   "type_source": "netlist",
+   "mpn": null,
+   "manufacturer": null,
+   "description": "Capacitor 10uF (yapay)",
+   "value": "10uF",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "missing",
+   "datasheet_file": null,
+   "role": "/1V0 dekuplaj kondansatörü",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/1V0"
+    },
+    {
+     "pin": "2",
+     "net": "GND"
+    }
+   ]
+  },
+  {
+   "refdes": "U4",
+   "block_id": "B05",
+   "category": "ic",
+   "category_source": "code",
+   "type": "FPGA",
+   "type_source": "netlist",
+   "mpn": null,
+   "manufacturer": null,
+   "description": "FPGA FPGA (yapay)",
+   "value": "FPGA",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "missing",
+   "datasheet_file": null,
+   "role": "Kart denetleyicisi FPGA",
+   "pins": [
+    {
+     "pin": "A1",
+     "net": "/1V0"
+    },
+    {
+     "pin": "A2",
+     "net": "/3V3"
+    },
+    {
+     "pin": "A3",
+     "net": "GND"
+    },
+    {
+     "pin": "B1",
+     "net": "/CLK_50M"
+    },
+    {
+     "pin": "B2",
+     "net": "/DONE"
+    },
+    {
+     "pin": "C1",
+     "net": "/TX_TTL"
+    },
+    {
+     "pin": "C2",
+     "net": "/RX_TTL"
+    },
+    {
+     "pin": "D1",
+     "net": "/SPI_CLK"
+    },
+    {
+     "pin": "D2",
+     "net": "/SPI_MISO"
+    },
+    {
+     "pin": "E1",
+     "net": "/OUT_EN"
+    },
+    {
+     "pin": "E2",
+     "net": "/DIN1"
+    },
+    {
+     "pin": "E3",
+     "net": "/CFG_MODE"
+    },
+    {
+     "pin": "F1",
+     "net": "/I2C_SCL"
+    },
+    {
+     "pin": "F2",
+     "net": "/I2C_SDA"
+    },
+    {
+     "pin": "G1",
+     "net": "/JTAG_TCK"
+    },
+    {
+     "pin": "G2",
+     "net": "/JTAG_TDI"
+    },
+    {
+     "pin": "G3",
+     "net": "/JTAG_TDO"
+    },
+    {
+     "pin": "G4",
+     "net": "/JTAG_TMS"
+    }
+   ]
+  },
+  {
+   "refdes": "J5",
+   "block_id": "B05",
+   "category": "connector",
+   "category_source": "code",
+   "type": "Connector",
+   "type_source": "netlist",
+   "mpn": null,
+   "manufacturer": null,
+   "description": "Connector 6 pin (yapay)",
+   "value": "6 pin",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "missing",
+   "datasheet_file": null,
+   "role": "JTAG konnektörü",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/JTAG_TCK"
+    },
+    {
+     "pin": "2",
+     "net": "/JTAG_TDI"
+    },
+    {
+     "pin": "3",
+     "net": "/JTAG_TDO"
+    },
+    {
+     "pin": "4",
+     "net": "/JTAG_TMS"
+    },
+    {
+     "pin": "5",
+     "net": "/3V3"
+    },
+    {
+     "pin": "6",
+     "net": "GND"
+    }
+   ]
+  },
+  {
+   "refdes": "Q1",
+   "block_id": "B05",
+   "category": "passive",
+   "category_source": "code",
+   "type": "Transistor",
+   "type_source": "netlist",
+   "mpn": null,
+   "manufacturer": null,
+   "description": "Transistor NPN (yapay)",
+   "value": "NPN",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "missing",
+   "datasheet_file": null,
+   "role": "DONE LED sürücü transistörü",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/DONE"
+    },
+    {
+     "pin": "2",
+     "net": "GND"
+    },
+    {
+     "pin": "3",
+     "net": "/LED_DONE"
+    }
+   ]
+  },
+  {
+   "refdes": "D4",
+   "block_id": "B05",
+   "category": "passive",
+   "category_source": "code",
+   "type": "LED",
+   "type_source": "netlist",
+   "mpn": null,
+   "manufacturer": null,
+   "description": "LED mavi (yapay)",
+   "value": "mavi",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "missing",
+   "datasheet_file": null,
+   "role": "Yazılım yüklü göstergesi LED (DONE_LED)",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/LED_DONE_A"
+    },
+    {
+     "pin": "2",
+     "net": "/LED_DONE"
+    }
+   ]
+  },
+  {
+   "refdes": "R5",
+   "block_id": "B05",
+   "category": "passive",
+   "category_source": "code",
+   "type": "Resistor",
+   "type_source": "netlist",
+   "mpn": null,
+   "manufacturer": null,
+   "description": "Resistor 470R (yapay)",
+   "value": "470R",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "missing",
+   "datasheet_file": null,
+   "role": "DONE LED seri direnci",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/3V3"
+    },
+    {
+     "pin": "2",
+     "net": "/LED_DONE_A"
+    }
+   ]
+  },
+  {
+   "refdes": "X1",
+   "block_id": "B06",
+   "category": "ic",
+   "category_source": "code",
+   "type": "Oscillator",
+   "type_source": "netlist",
+   "mpn": null,
+   "manufacturer": null,
+   "description": "Oscillator 50 MHz (yapay)",
+   "value": "50 MHz",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "missing",
+   "datasheet_file": null,
+   "role": "Saat osilatörü",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/3V3"
+    },
+    {
+     "pin": "2",
+     "net": "GND"
+    },
+    {
+     "pin": "3",
+     "net": "/CLK_SRC"
+    }
+   ]
+  },
+  {
+   "refdes": "R6",
+   "block_id": "B06",
+   "category": "passive",
+   "category_source": "code",
+   "type": "Resistor",
+   "type_source": "netlist",
+   "mpn": null,
+   "manufacturer": null,
+   "description": "Resistor 33R (yapay)",
+   "value": "33R",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "missing",
+   "datasheet_file": null,
+   "role": "Saat seri sonlandırma direnci",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/CLK_SRC"
+    },
+    {
+     "pin": "2",
+     "net": "/CLK_50M"
+    }
+   ]
+  },
+  {
+   "refdes": "U5",
+   "block_id": "B07",
+   "category": "ic",
+   "category_source": "code",
+   "type": "Transceiver",
+   "type_source": "netlist",
+   "mpn": null,
+   "manufacturer": null,
+   "description": "Transceiver RS422 (yapay)",
+   "value": "RS422",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "missing",
+   "datasheet_file": null,
+   "role": "RS422 alıcı-verici",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/3V3"
+    },
+    {
+     "pin": "2",
+     "net": "GND"
+    },
+    {
+     "pin": "3",
+     "net": "/TX_TTL"
+    },
+    {
+     "pin": "4",
+     "net": "/RX_TTL"
+    },
+    {
+     "pin": "5",
+     "net": "/RS422_TXP"
+    },
+    {
+     "pin": "6",
+     "net": "/RS422_TXN"
+    },
+    {
+     "pin": "7",
+     "net": "/RS422_RXP"
+    },
+    {
+     "pin": "8",
+     "net": "/RS422_RXN"
+    }
+   ]
+  },
+  {
+   "refdes": "R7",
+   "block_id": "B07",
+   "category": "passive",
+   "category_source": "code",
+   "type": "Resistor",
+   "type_source": "netlist",
+   "mpn": null,
+   "manufacturer": null,
+   "description": "Resistor 120R (yapay)",
+   "value": "120R",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "missing",
+   "datasheet_file": null,
+   "role": "RS422 alıcı sonlandırma direnci",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/RS422_RXP"
+    },
+    {
+     "pin": "2",
+     "net": "/RS422_RXN"
+    }
+   ]
+  },
+  {
+   "refdes": "J2",
+   "block_id": "B07",
+   "category": "connector",
+   "category_source": "code",
+   "type": "Connector",
+   "type_source": "netlist",
+   "mpn": null,
+   "manufacturer": null,
+   "description": "Connector 5 pin (yapay)",
+   "value": "5 pin",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "missing",
+   "datasheet_file": null,
+   "role": "RS422 konnektörü",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/RS422_TXP"
+    },
+    {
+     "pin": "2",
+     "net": "/RS422_TXN"
+    },
+    {
+     "pin": "3",
+     "net": "/RS422_RXP"
+    },
+    {
+     "pin": "4",
+     "net": "/RS422_RXN"
+    },
+    {
+     "pin": "5",
+     "net": "GND"
+    }
+   ]
+  },
+  {
+   "refdes": "J3",
+   "block_id": "B08",
+   "category": "connector",
+   "category_source": "code",
+   "type": "Connector",
+   "type_source": "netlist",
+   "mpn": null,
+   "manufacturer": null,
+   "description": "Connector 2 pin (yapay)",
+   "value": "2 pin",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "missing",
+   "datasheet_file": null,
+   "role": "Analog giriş konnektörü",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/AIN"
+    },
+    {
+     "pin": "2",
+     "net": "GND"
+    }
+   ]
+  },
+  {
+   "refdes": "R8",
+   "block_id": "B08",
+   "category": "passive",
+   "category_source": "code",
+   "type": "Resistor",
+   "type_source": "netlist",
+   "mpn": null,
+   "manufacturer": null,
+   "description": "Resistor 10k (yapay)",
+   "value": "10k",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "missing",
+   "datasheet_file": null,
+   "role": "Analog giriş bölücü üst direnci",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/AIN"
+    },
+    {
+     "pin": "2",
+     "net": "/AIN_DIV"
+    }
+   ]
+  },
+  {
+   "refdes": "R9",
+   "block_id": "B08",
+   "category": "passive",
+   "category_source": "code",
+   "type": "Resistor",
+   "type_source": "netlist",
+   "mpn": null,
+   "manufacturer": null,
+   "description": "Resistor 10k (yapay)",
+   "value": "10k",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "missing",
+   "datasheet_file": null,
+   "role": "Analog giriş bölücü alt direnci",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/AIN_DIV"
+    },
+    {
+     "pin": "2",
+     "net": "GND"
+    }
+   ]
+  },
+  {
+   "refdes": "U6",
+   "block_id": "B08",
+   "category": "ic",
+   "category_source": "code",
+   "type": "OpAmp",
+   "type_source": "netlist",
+   "mpn": null,
+   "manufacturer": null,
+   "description": "OpAmp tampon (yapay)",
+   "value": "tampon",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "missing",
+   "datasheet_file": null,
+   "role": "Analog giriş tamponu",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/5V"
+    },
+    {
+     "pin": "2",
+     "net": "GND"
+    },
+    {
+     "pin": "3",
+     "net": "/AIN_DIV"
+    },
+    {
+     "pin": "4",
+     "net": "/AIN_BUF"
+    }
+   ]
+  },
+  {
+   "refdes": "U7",
+   "block_id": "B08",
+   "category": "ic",
+   "category_source": "code",
+   "type": "ADC",
+   "type_source": "netlist",
+   "mpn": null,
+   "manufacturer": null,
+   "description": "ADC 12 bit (yapay)",
+   "value": "12 bit",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "missing",
+   "datasheet_file": null,
+   "role": "Analog-dijital çevirici",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/3V3"
+    },
+    {
+     "pin": "2",
+     "net": "GND"
+    },
+    {
+     "pin": "3",
+     "net": "/AIN_BUF"
+    },
+    {
+     "pin": "4",
+     "net": "/SPI_CLK"
+    },
+    {
+     "pin": "5",
+     "net": "/SPI_MISO"
+    }
+   ]
+  },
+  {
+   "refdes": "U8",
+   "block_id": "B09",
+   "category": "ic",
+   "category_source": "code",
+   "type": "Load Switch",
+   "type_source": "netlist",
+   "mpn": null,
+   "manufacturer": null,
+   "description": "Load Switch 2A (yapay)",
+   "value": "2A",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "missing",
+   "datasheet_file": null,
+   "role": "Çıkış yük anahtarı",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/5V"
+    },
+    {
+     "pin": "2",
+     "net": "GND"
+    },
+    {
+     "pin": "3",
+     "net": "/OUT_EN"
+    },
+    {
+     "pin": "4",
+     "net": "/OUT_5V"
+    }
+   ]
+  },
+  {
+   "refdes": "R10",
+   "block_id": "B09",
+   "category": "passive",
+   "category_source": "code",
+   "type": "Resistor",
+   "type_source": "netlist",
+   "mpn": null,
+   "manufacturer": null,
+   "description": "Resistor 100k (yapay)",
+   "value": "100k",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "missing",
+   "datasheet_file": null,
+   "role": "/OUT_EN pull-down direnci",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/OUT_EN"
+    },
+    {
+     "pin": "2",
+     "net": "GND"
+    }
+   ]
+  },
+  {
+   "refdes": "J4",
+   "block_id": "B09",
+   "category": "connector",
+   "category_source": "code",
+   "type": "Connector",
+   "type_source": "netlist",
+   "mpn": null,
+   "manufacturer": null,
+   "description": "Connector 2 pin (yapay)",
+   "value": "2 pin",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "missing",
+   "datasheet_file": null,
+   "role": "Çıkış konnektörü",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/OUT_5V"
+    },
+    {
+     "pin": "2",
+     "net": "GND"
+    }
+   ]
+  },
+  {
+   "refdes": "C11",
+   "block_id": "B09",
+   "category": "passive",
+   "category_source": "code",
+   "type": "Capacitor",
+   "type_source": "netlist",
+   "mpn": null,
+   "manufacturer": null,
+   "description": "Capacitor 10uF (yapay)",
+   "value": "10uF",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "missing",
+   "datasheet_file": null,
+   "role": "/OUT_5V dekuplaj kondansatörü",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/OUT_5V"
+    },
+    {
+     "pin": "2",
+     "net": "GND"
+    }
+   ]
+  },
+  {
+   "refdes": "J6",
+   "block_id": "B10",
+   "category": "connector",
+   "category_source": "code",
+   "type": "Connector",
+   "type_source": "netlist",
+   "mpn": null,
+   "manufacturer": null,
+   "description": "Connector 2 pin (yapay)",
+   "value": "2 pin",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "missing",
+   "datasheet_file": null,
+   "role": "Dijital giriş konnektörü",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/DIN1_EXT"
+    },
+    {
+     "pin": "2",
+     "net": "GND"
+    }
+   ]
+  },
+  {
+   "refdes": "R11",
+   "block_id": "B10",
+   "category": "passive",
+   "category_source": "code",
+   "type": "Resistor",
+   "type_source": "netlist",
+   "mpn": null,
+   "manufacturer": null,
+   "description": "Resistor 1k (yapay)",
+   "value": "1k",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "missing",
+   "datasheet_file": null,
+   "role": "Dijital giriş seri direnci",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/DIN1_EXT"
+    },
+    {
+     "pin": "2",
+     "net": "/DIN1"
+    }
+   ]
+  },
+  {
+   "refdes": "R12",
+   "block_id": "B10",
+   "category": "passive",
+   "category_source": "code",
+   "type": "Resistor",
+   "type_source": "netlist",
+   "mpn": null,
+   "manufacturer": null,
+   "description": "Resistor 10k (yapay)",
+   "value": "10k",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "missing",
+   "datasheet_file": null,
+   "role": "/DIN1 pull-up direnci",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/3V3"
+    },
+    {
+     "pin": "2",
+     "net": "/DIN1"
+    }
+   ]
+  },
+  {
+   "refdes": "SW1",
+   "block_id": "B10",
+   "category": "passive",
+   "category_source": "code",
+   "type": "Switch",
+   "type_source": "netlist",
+   "mpn": null,
+   "manufacturer": null,
+   "description": "Switch DIP (yapay)",
+   "value": "DIP",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "missing",
+   "datasheet_file": null,
+   "role": "Elle ayarlanan yapılandırma anahtarı",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/CFG_MODE"
+    },
+    {
+     "pin": "2",
+     "net": "GND"
+    }
+   ]
+  },
+  {
+   "refdes": "R13",
+   "block_id": "B10",
+   "category": "passive",
+   "category_source": "code",
+   "type": "Resistor",
+   "type_source": "netlist",
+   "mpn": null,
+   "manufacturer": null,
+   "description": "Resistor 10k (yapay)",
+   "value": "10k",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "missing",
+   "datasheet_file": null,
+   "role": "/CFG_MODE pull-up direnci",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/3V3"
+    },
+    {
+     "pin": "2",
+     "net": "/CFG_MODE"
+    }
+   ]
+  },
+  {
+   "refdes": "U9",
+   "block_id": "B11",
+   "category": "ic",
+   "category_source": "code",
+   "type": "Sensor",
+   "type_source": "netlist",
+   "mpn": null,
+   "manufacturer": null,
+   "description": "Sensor I2C (yapay)",
+   "value": "I2C",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "missing",
+   "datasheet_file": null,
+   "role": "Sıcaklık sensörü",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/3V3"
+    },
+    {
+     "pin": "2",
+     "net": "GND"
+    },
+    {
+     "pin": "3",
+     "net": "/I2C_SCL"
+    },
+    {
+     "pin": "4",
+     "net": "/I2C_SDA"
+    }
+   ]
+  },
+  {
+   "refdes": "R14",
+   "block_id": "B11",
+   "category": "passive",
+   "category_source": "code",
+   "type": "Resistor",
+   "type_source": "netlist",
+   "mpn": null,
+   "manufacturer": null,
+   "description": "Resistor 4.7k (yapay)",
+   "value": "4.7k",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "missing",
+   "datasheet_file": null,
+   "role": "I2C saat pull-up direnci",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/3V3"
+    },
+    {
+     "pin": "2",
+     "net": "/I2C_SCL"
+    }
+   ]
+  },
+  {
+   "refdes": "R15",
+   "block_id": "B11",
+   "category": "passive",
+   "category_source": "code",
+   "type": "Resistor",
+   "type_source": "netlist",
+   "mpn": null,
+   "manufacturer": null,
+   "description": "Resistor 4.7k (yapay)",
+   "value": "4.7k",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "missing",
+   "datasheet_file": null,
+   "role": "I2C veri pull-up direnci",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/3V3"
+    },
+    {
+     "pin": "2",
+     "net": "/I2C_SDA"
+    }
+   ]
+  }
+ ],
+ "discrepancies": [],
+ "test_knowledge": {
+  "power_tree": [
+   {
+    "rail": "/28V",
+    "source": "/28V_IN -> F1 -> /28V_F -> D1",
+    "expected_voltage": 28.0,
+    "tolerance": "±10%",
+    "feeds_blocks": [
+     "B01",
+     "B02"
+    ]
+   },
+   {
+    "rail": "/5V",
+    "source": "U1 + L1 (giriş /28V)",
+    "expected_voltage": 5.0,
+    "tolerance": "±4%",
+    "feeds_blocks": [
+     "B03",
+     "B08",
+     "B09"
+    ]
+   },
+   {
+    "rail": "/3V3",
+    "source": "U2 + L2 (giriş /5V)",
+    "expected_voltage": 3.3,
+    "tolerance": "±3%",
+    "feeds_blocks": [
+     "B04",
+     "B05",
+     "B06",
+     "B07",
+     "B08",
+     "B10",
+     "B11"
+    ]
+   },
+   {
+    "rail": "/1V0",
+    "source": "U3 (giriş /3V3, etkinleştirme /PG_5V)",
+    "expected_voltage": 1.0,
+    "tolerance": "±3%",
+    "feeds_blocks": [
+     "B05"
+    ]
+   }
+  ],
+  "expected_measurements": [
+   {
+    "net": "/28V",
+    "condition": "Kart beslenir",
+    "expected": "DC 28.0 V ±10%",
+    "basis": "verified_rail",
+    "block_id": "B01"
+   },
+   {
+    "net": "/5V",
+    "condition": "Kart beslenir",
+    "expected": "DC 5.0 V ±4%",
+    "basis": "verified_rail",
+    "block_id": "B03"
+   },
+   {
+    "net": "/3V3",
+    "condition": "Kart beslenir",
+    "expected": "DC 3.3 V ±3%",
+    "basis": "verified_rail",
+    "block_id": "B04"
+   },
+   {
+    "net": "/1V0",
+    "condition": "Kart beslenir",
+    "expected": "DC 1.0 V ±3%",
+    "basis": "verified_rail",
+    "block_id": "B05"
+   }
+  ],
+  "fault_hints": [
+   {
+    "symptom": "/28V yok veya düşük",
+    "possible_causes": [
+     "F1 açık devre",
+     "D1 bozuk",
+     "D2 kısa devre"
+    ],
+    "check_order": [
+     "/28V_IN ölç",
+     "/28V_F ölç",
+     "/28V ölç"
+    ],
+    "basis": "inferred",
+    "block_id": "B01"
+   },
+   {
+    "symptom": "/5V yok",
+    "possible_causes": [
+     "U1 arızalı",
+     "L1 açık devre",
+     "C3-C5 kısa devre"
+    ],
+    "check_order": [
+     "/28V ölç",
+     "/5V-GND direncini enerjisiz ölç"
+    ],
+    "basis": "inferred",
+    "block_id": "B02"
+   },
+   {
+    "symptom": "Yazılım yüklüyken /DONE düşük",
+    "possible_causes": [
+     "/1V0 yok",
+     "JTAG bağlantısı",
+     "U4 arızalı"
+    ],
+    "check_order": [
+     "/1V0 ölç",
+     "/3V3 ölç"
+    ],
+    "basis": "inferred",
+    "block_id": "B05"
+   },
+   {
+    "symptom": "/OUT_5V yok",
+    "possible_causes": [
+     "/OUT_EN düşük",
+     "U8 arızalı",
+     "/OUT_5V kısa devre"
+    ],
+    "check_order": [
+     "/OUT_EN ölç",
+     "/5V ölç",
+     "/OUT_5V-GND direncini enerjisiz ölç"
+    ],
+    "basis": "inferred",
+    "block_id": "B09"
+   }
+  ],
+  "inaccessible_critical_nets": [],
+  "dnp_impact": [],
+  "test_points": [],
+  "dc_operating_points": [
+   {
+    "net": "/OUT_EN",
+    "voltage": 0.0,
+    "basis": "R10 pull-down, FPGA yazılımı yokken"
+   }
+  ],
+  "test_access": []
+ },
+ "uncertainties": []
+}

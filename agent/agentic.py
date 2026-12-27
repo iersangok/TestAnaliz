@@ -1106,6 +1106,7 @@ def synthesize(card, cfg, force=False):
 
 
 STATE_BATCH = 40      # cagri basina adim: cevap kisa kalir, sinirda kesilmez
+STATE_RULES = 2       # yorum kurallari degisince artar; eski kuralla yapilan yorum yeniden sorulur
 STATE_OPS = {'on', 'off', 'connect', 'cut', 'load', 'erase', 'reset', 'set'}
 
 
@@ -1114,10 +1115,10 @@ def _states_path(card):
 
 
 def load_states(card):
-    """Kayitli on analizci yorumlari: {adim imzasi: {changes, unclear}}"""
+    """Kayitli on analizci yorumlari: {adim imzasi: {changes, unclear, kural}}"""
     try:
         with open(_states_path(card), encoding='utf-8') as f:
-            return json.load(f)
+            return {k: v for k, v in json.load(f).items() if v.get('kural') == STATE_RULES}
     except (OSError, ValueError):
         return {}
 
@@ -1142,7 +1143,7 @@ def _checked_state(row, text):
         changes.append({'target': target, 'kind': str(c.get('kind') or 'diğer'), 'op': c['op'],
                         'settings': sets, 'evidence': str(c['evidence']),
                         'links': [str(x) for x in links if x and device_state.low(x) in body]})
-    return {'changes': changes, 'unclear': unclear}
+    return {'changes': changes, 'unclear': unclear, 'kural': STATE_RULES}
 
 
 def _ask_states(card, cfg, rows, names):
@@ -1203,7 +1204,7 @@ def interpret_states(card, cfg, force=False):
         for got in ex.map(ask, parts):
             new.update(got)
     # yanitsiz adim her testte uyari olarak gorunur ve sonraki kosuda yeniden sorulur
-    lost = {sig: {'changes': [], 'unclear': True, 'yanitsiz': True} for _n, sig, _r in rows if sig not in new}
+    lost = {sig: {'changes': [], 'unclear': True, 'yanitsiz': True, 'kural': STATE_RULES} for _n, sig, _r in rows if sig not in new}
     out = {**saved, **new, **lost}
     path = _states_path(card)
     os.makedirs(os.path.dirname(path), exist_ok=True)

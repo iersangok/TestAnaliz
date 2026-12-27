@@ -20,9 +20,6 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'agent'))
 import evidence  # noqa: E402
 
-# Turkcede "roleyi kapat" iki anlama gelebilir. Sahadaki kullanim: kapatmak = sinyali kesmek.
-# Ingilizce Close/Open cagrilari her zaman kontak anlamindadir (Close = baglar).
-KAPAT_KESER = True
 MAX_ALTS, MAX_VISITS = 3, 100000
 
 SUPPLY, GEN, LOAD, RELAY, DIO, CODE = ('güç kaynağı', 'sinyal üreteci', 'elektronik yük', 'röle',
@@ -39,12 +36,17 @@ RELAY_WORD = r'\br[oö]le\w*|\brelays?\b|\brly\d*\b'
 ALL = r'\bt[uü]m\b|\bb[uü]t[uü]n\b|\ball\b|\br[oö]leler|\bkaynaklar|\b[uü]rete[cç]ler|\brelays\b|\bsupplies\b'
 
 READS = r'^(?:measure|read|get|fetch|query|check|verify|compare|wait|log|report|[oö]l[cç]|oku|bekle)'
-ON = (r'\ba[cç](?:ma|mak|ilir|ilmasi|in|iniz|ar|ilsin)?\b|\benable\w*|\b(?:output|power|turn|switch|supply) on\b'
+# Rolede "kapat" kontagi kapatir (baglar), "ac" kontagi acar (keser). Diger cihazlarda "kapat" cikisi kapatir.
+TR_OPEN = r'\ba[cç](?:ma|mak|ilir|ilmasi|in|iniz|ar|ilsin)?\b'
+TR_CLOSE = r'\bkapat\w*'
+ON = (TR_OPEN + r'|\benable\w*|\b(?:output|power|turn|switch|supply) on\b'
       r'|\bon$|\benerji\w* ver|\benerjilendir\w*|\bdevreye al\w*|\bstart\b|\bba[sş]lat\w*')
-OFF = (r'\bkapat\w*|\bdisable\w*|\boff\b|\benerji\w* kes\w*|\bdevreden [cç]ikar\w*|\bstop\b'
+OFF = (TR_CLOSE + r'|\bdisable\w*|\boff\b|\benerji\w* kes\w*|\bdevreden [cç]ikar\w*|\bstop\b'
        r'|\bshut ?down\b|\bpower down\b|\bdurdur\w*')
 JOIN = r'\bba[gğ]la(?!nt)\w*|\bconnect\w*|\bclose\w*'
 CUT = r'\bayir\w*|\bdisconnect\w*|\bopen\w*|\bkes\w*'
+# "RLY3 ile AWG1'i ac": acilan role mi cihaz mi belli degil
+VIA_RELAY = r'\b(?:r[oö]le\w*|rly ?\d+|relay ?\d+|k\d{1,3}) (?:ile|[uü]zerinden)\b'
 RESET = r'\breset\w*|\bsifirla\w*|\biniti\w*|\binit\b|\bilklendir\w*'
 SET = r'\bset\w*|\bayarla\w*|\bconfigure\w*|\bkonfig\w*|\byapilandir\w*|\bprogramla\w*|\bapply\w*|\buygula\w*|\b[uü]ret\w*|\bgenerate\w*'
 TESTS = r'\btest\w*|\bkontrol\w*|\b[oö]l[cç]\w*|\bdo[gğ]rula\w*|\bverify\w*|\bcheck\w*|\bmeasure\w*'
@@ -210,8 +212,11 @@ class Reader:
             kind = RELAY
         elif _has(r'g[uü][cç]|besleme|supply', low(kind)):
             kind = SUPPLY
-        op = {'on': 'connect', 'off': 'cut'}.get(c['op'], c['op']) if kind == RELAY else \
-            {'connect': 'on', 'cut': 'off'}.get(c['op'], c['op'])
+        op = c['op']
+        if kind == RELAY and op in ('on', 'off'):
+            op = '?'                    # rolede acik/kapali ters anlasilabilir; tahmin edilmez
+        elif kind in (SUPPLY, GEN, LOAD, DIO):
+            op = {'connect': 'on', 'cut': 'off'}.get(op, op)
         return Op(kind, name, '', op, tuple(sorted((c.get('settings') or {}).items())),
                   tuple(c.get('links') or ()), source(step), True)
 
@@ -335,22 +340,27 @@ class Reader:
     def _op(self, i, desc, call, relay):
         p = self._param_op(i, relay)
         if p:
-            return p
+            said = self._relay_votes(desc) if relay else set()
+            return '!' if said and said != {p} else p
         votes = set()
         for t in (desc, call):
-            v = set()
-            if relay:
-                cut = _has(CUT, t) or (_has(OFF, t) and KAPAT_KESER)
-                join = _has(JOIN, t) and not _has(r'\bayir|\bkes', t)      # "bağlantısını kes"
-                join = join or _has(ON, t) or (_has(OFF, t) and not KAPAT_KESER)
-                v |= ({'cut'} if cut else set()) | ({'connect'} if join else set())
-            else:
-                v |= ({'on'} if _has(ON, t) else set()) | ({'off'} if _has(OFF, t) else set())
+            v = self._relay_votes(t) if relay else \
+                ({'on'} if _has(ON, t) else set()) | ({'off'} if _has(OFF, t) else set())
             if not v and _has(RESET, t):
                 v = {'reset'}
             votes |= v
         votes = votes - {'reset'} or votes
         return votes.pop() if len(votes) == 1 else '!' if votes else ''
+
+    @staticmethod
+    def _relay_votes(t):
+        opens, closes = _has(TR_OPEN, t), _has(TR_CLOSE, t)
+        if _has(VIA_RELAY, t):
+            opens = closes = False
+        rest = re.sub('%s|%s' % (TR_OPEN, TR_CLOSE), ' ', t)
+        cut = opens or _has(CUT, rest) or _has(OFF, rest)
+        join = closes or _has(ON, rest) or (_has(JOIN, rest) and not _has(r'\bayir|\bkes', rest))  # "bağlantısını kes"
+        return ({'cut'} if cut else set()) | ({'connect'} if join else set())
 
     @staticmethod
     def _channel(i, desc):
@@ -644,7 +654,7 @@ class Timeline:
             if outs == {'off'}:
                 out.append('%s çıkışı kapalı; rölesinin (%s) durumu bu yüzden karta sinyal vermez.' % (dev, names))
             elif st == {'cut'}:
-                out.append('%s%s, ama onu bağlayan röle kesik (%s): bu yoldan karta ulaşmıyor.' % (
+                out.append('%s%s, ama rölesinin bağlantısı kesik (%s): bu yoldan karta ulaşmıyor.' % (
                     dev, ' çıkışı açık' if outs == {'on'} else ' ayarlı' if alts else '', names))
             elif st == {'connect'} and outs == {'on'}:
                 out.append('%s çıkışı açık ve %s üzerinden bağlı.' % (dev, names))
@@ -667,7 +677,7 @@ def _do(op, a):
     return Alt(op.op, op.src, rows, '', op.ai)
 
 
-OUT_TEXT = {'on': 'çıkış açık', 'off': 'çıkış kapalı', 'connect': 'bağlı', 'cut': 'kesik (açık devre)',
+OUT_TEXT = {'on': 'çıkış açık', 'off': 'çıkış kapalı', 'connect': 'bağlı', 'cut': 'bağlantı kesik',
             'load': 'kod yüklü', 'erase': 'kod silinmiş', '?': 'belirsiz (adımın ne yaptığı okunamadı)',
             '!': 'belirsiz (adımın adı ile yaptığı çağrı çelişiyor)',
             'reset': 'sıfırlandı, sonraki hâli yazmıyor'}

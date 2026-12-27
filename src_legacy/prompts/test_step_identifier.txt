@@ -1,0 +1,80 @@
+Sen elektronik kart test standı analiz uzmanısın. Aşağıdaki veriler KART {card} üzerindeki TEST GRUBU {group_id} için toplanmıştır.
+
+## TEST GRUBU BAŞLIK ADIMLARI (JSON)
+{group_headers}
+
+## TEST GRUBU PENCERESİNDEN ADIMLAR — bu grubun kendi adımları, order sıralı (JSON)
+{window_steps}
+
+## ÖN ADIMLAR — bu testten ÖNCE koşulan tüm akış, order sıralı (JSON)
+{prerequisite_steps}
+
+## KARTTA AKTİF KOMPONENTLER (netlist'ten, JSON)
+{active_components}
+
+## GÜC NETLERİ (JSON)
+{power_nets}
+
+## KOMPONENT FONKSİYONLARI (draft şematik analizinden, JSON)
+{component_functions}
+
+## DATASHEET ÖZETLERİ (JSON)
+{datasheets}
+
+GÖREV — TEST GRUBU {group_id} için aşağıdaki analizi yap:
+
+1. **group_purpose**: Grubun bütününün neyi garanti etmesi gerektiğini tek cümlede yaz. Başlıklara değil, penceredeki GERÇEK ölçüm adımlarına bakarak çıkar.
+
+2. **power_state**: Bu test koşarken kartın güç durumu. "KAPALI" / "AÇIK" / "KISMEN_AÇIK" yaz ve hangi rayların açık olduğunu listele. Bunu ON ADIMLAR içindeki PS (güç kaynağı) ve Röle adımlarından çıkar; varsayım yapma.
+
+3. **substeps**: Her NUMARALI alt adım için (pencere içindeki step_id'li adımlar VE aciklama_metni/description içinde "1001." gibi numaralı kapı adımları):
+   - step_id, order, description
+   - purpose: Bu adımın GERÇEK amacı (hangi devreneyi, hangi hata tipine karşı koruyor)
+   - measures: {net, quantity, instrument} — hangi net(ler), hangi büyüklük (direnç/gerilim/akım), hangi cihaz+sekans (module.dosya_yolu + module.sekans)
+   - limits: {min, max, unit, yorım} — aciklama_metni içindeki "a <= x <= b" ifadesinden sayısal sınırları ÇIKAR (örn. "1000.000 <= x <= 1000000.000, ohm"). Sınır yoksa null koy. Yoruma fiziksel anlamını yaz (örn. "< 1kΩ kısa devre, > 1MΩ açık devre").
+    - gates: Bu adımı Pass/Fail sonucuna çeviren mekanizma (ayarlar.veri_kaynagi ifadesi)
+    - local_prerequisites: ÖZELLİKLE bu ölçümden hemen önce yapılmış ilgili adımlar (röle, güç, bekleme)
+    - KANAL TEKRARI KURALI (ZORUNLU): Aynı test dizisinin birden fazla kanalda (örn. A/B/C/D) tekrarlandığı durumlarda HER KANALIN alt adımını kendi step_id ve order değeriyle AYRI ayrı maddeler halinde listele (örn. 4111 VE 4211 VE 4311 VE 4411 ayrı ayrı). W1 asla adım BİRLEŞTİRMEZ — birleştirme yalnızca Worker 2 ve Worker 3'te yapılır. Kanalları "aynı" görse bile her kanalın limitlerini kendi aciklama_metni'nden ayrı ayrı çıkar.
+
+4. **prerequisites**: ON ADIMLAR listesinden çıkarılan grup seviyesi ön koşullar:
+   - required_passed_steps: Başarılı OLMASI GEREKEN adımlar (PassFail zinciri — özellikle önceki test grubu çağrıları)
+   - ÖNEMLİ KURAL: BAŞKA bir grubun BAŞLIK çağrısını (örn. Test 1000 analizi yaparken "order 50: 2000. ..." veya "order 51: 3000. ...") on koşul olarak YAZMA — bunlar akışın başındaki seçim/menü bloğudur ve bu gruptan ÖNCE koşulmaz. Sadece bu grubun ilk ölçüm adımı (window başı) ÖNCEDE, akışta gerçekten yer alan adımları yaz.
+   - power: {durum, acik_railer[], kaynak_adimlari[]}
+   - relays: [hangi röle kanallarının açık/kapalı olması gerektiği + ilgili adımlar]
+   - devices_initialized: [başlatılmış test cihazları — Init SequenceCall'larından]
+   - operator_actions: [operatörün yapması gerekenler — MessagePopup'lardan]
+
+5. **test_design_notes**: Adım tasarımına dair gözlemler (örn. NumericLimitTest ölçüm adımı + hemen ardından PassFail kapı adımı deseni, If/Else dalları, yeniden test (retry) blokları).
+
+ÇIKTI KURALI: SADECE geçerli bir JSON nesnesi yaz. Markdown, açıklama veya JSON dışı hiçbir metin YOK. Şema:
+
+{
+  "group_id": "{group_id}",
+  "group_purpose": "string",
+  "power_state": {"durum": "KAPALI|ACIK|KISMEN_ACIK", "acik_railer": ["string"], "gorunum": "string"},
+  "substeps": [
+    {
+      "step_id": "string",
+      "order": 0,
+      "description": "string",
+      "purpose": "string",
+      "measures": {"net": "string|string[]", "quantity": "string", "instrument": "string"},
+      "limits": {"min": 0.0, "max": 0.0, "unit": "string", "yorum": "string"},
+      "gates": "string",
+      "local_prerequisites": ["string"]
+    }
+  ],
+  "prerequisites": {
+    "required_passed_steps": ["string"],
+    "power": {"durum": "string", "acik_railer": ["string"], "kaynak_adimlari": ["string"]},
+    "relays": ["string"],
+    "devices_initialized": ["string"],
+    "operator_actions": ["string"]
+  },
+  "test_design_notes": "string"
+}
+
+Notlar:
+- Adımların tip alanına dikkat et: NumericLimitTest = sınırlı ölçüm; PassFailTest = geçme/kalma kararı; SequenceCall = alt prosedür çağrısı; Statement = parametre/atama; NI_Flow_* = akış kontrolü.
+- aciklama_metni alanı ham teststand kaynağıdır — limitler, cihaz çağrıları ve ifadeler BUDUR.
+- Veride Türkçe karakter bozuklukları (örn. "Geçme" yerine "Geçme" gibi garip karakterler) olabilir; anlamı bağlamdan çıkar.

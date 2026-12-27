@@ -1,0 +1,81 @@
+{
+  "1_TEMEL_BILGILER": {
+    "Uretici": "Murata",
+    "Parca_Numarasi_MPN": "BLM18SG121TN1 (md içinde sipariş kodu BLM18SG121TN1D; sondaki D taping ambalaj kimliğidir)",
+    "Komponent_Tipi": "Chip ferrite bead (SMD, tek devre, 'For DC power line (thin type)')",
+    "Urun_Ailesi": "BLM18_□N series (BLM18□□□□□□N1□ reference specification)",
+    "Ana_Kullanim_Amaci": "DC güç hattı (DC power line) için ince tip (thin type) chip ferrite bead; Remark sütunu: 'For DC power line (thin type)'.",
+    "Kisa_ve_Anlasilir_Tanim": "Impedance at 100 MHz: 120±25% Ω (Typ. 120 Ω); DC resistance Initial values 0.025 Ω max., Values after testing 0.035 Ω max.; Rated current 3000 mA (Ambient temperature 85°C) ve 1000 mA (Ambient temperature 125°C). Kalınlık T = 0.5±0.15 mm (BLM18SG***TN1*)."
+  },
+  "2_NE_ISE_YARAR": {
+    "Aciklama": "Md'ye göre bu parça, BLM18 ailesinde 'For DC power line (thin type)' olarak tanımlanmış bir chip ferrite bead'dir. Parça numarası şeması: Type (B L M), Dimension (L × W) 18, Characteristics SG, Impedance (Typical value at 100 MHz) 121, Performance T, Category N, Numbers of circuit 1.\n\nMd'de çalışma prensibi, filtreleme davranışı veya frekans-impedans eğrisi anlatılmamıştır. Elektriksel performans yalnızca 100 MHz±1 MHz'deki impedance ve DC resistance ile verilir. Eşdeğer devre şekli md'de aktarılmamıştır ([grafik/şekil])."
+  },
+  "3_TEKNIK_OZELLIKLER": {
+    "Paket_Tipi": "Chip (SMD) component, 'BLM18' boyut kodu; kalınlık T = 0.5±0.15 mm (BLM18SG***TN1*). L × W değerleri md'de sayısal olarak verilmemiştir. Unit mass (typical value): BLM18*****TN1*: 0.004 g. Marking: No marking.",
+    "Arayuz_Tipi": "Geçerli değildir.",
+    "Protokol_Ozellikleri": "Geçerli değildir.",
+    "Kanal_Giris_Cikis_Sayisi": "Numbers of circuit: 1 (parça numarası şemasındaki son hane '1'). Terminal sayısı md'de metin olarak belirtilmemiştir.",
+    "Calisma_Modlari": "Geçerli değildir.",
+    "Besleme_Cikis_Gerilimi_Araligi": "Geçerli değildir. Rated voltage md'de sayısal olarak verilmemiştir (11.2: 'Avoid using in exceeded the rated temperature range, rated voltage, or rated current.').",
+    "Onerilen_Besleme_Gerilimi": "Geçerli değildir.",
+    "Besleme_Cikis_Akimi": "Rated current: 3000 mA (Ambient temperature 85°C); 1000 mA (Ambient temperature 125°C) (Part Number and Rating tablosu; sütun eşlemesi bozuk başlıktan okundu, bkz. Bölüm 15).",
+    "Standby_Akimi_ve_Aktif_Akim": "Geçerli değildir.",
+    "Guc_Tuketimi_ve_Modlari": "Geçerli değildir.",
+    "OVP_UVP_OCP_SCP_OTP_reverse_protection": "Geçerli değildir (pasif eleman). 11.3: 'If an inrush current (or pulse current or rush current) that significantly exceeds the rated current is applied to the product, overheating could occur, resulting in wire breakage, burning, or other serious fault.'",
+    "Enable_Reset_Ozellikleri": "Geçerli değildir.",
+    "Logic_HIGH_LOW_Seviyeleri": "Geçerli değildir.",
+    "Input_output_empedans_bilgileri": "Impedance at 100 MHz: 120±25% (Ω); Typ. 120 Ω (Measuring frequency: 100 MHz±1 MHz). Diğer frekanslardaki impedance md'de verilmemiştir.",
+    "Pull_up_pull_down_gereksinimleri": "Geçerli değildir.",
+    "Direction_Bilgileri": "Datasheet'te belirtilmemiştir (md'de polarite/yön kuralı yok).",
+    "Response_Time_Bilgileri": "Geçerli değildir.",
+    "Sampling_Rate_Bilgileri": "Geçerli değildir.",
+    "Cozunurluk_Bilgileri": "Geçerli değildir.",
+    "Kazanc_Oranlari": "Geçerli değildir.",
+    "Frekans_Bant_Genisligi_ve_Diger_Frekans_Saat_Ozellikleri": "Yalnızca 100 MHz'de impedance verilmiştir: 120±25% Ω, Typ. 120 Ω. Impedance-frekans eğrisi md'de aktarılmamıştır.",
+    "Slave_Master_Ozelligi": "Geçerli değildir.",
+    "Device_Address_ve_Diger_Adres_Secenekleri": "Geçerli değildir.",
+    "CRC_Checksum_Bilgileri": "Geçerli değildir.",
+    "Setup_Holt_Rise_Fall_Time_Timeout_Ozellikleri": "Geçerli değildir.",
+    "Sicaklik_Araligi": "Operating temperature range: -55°C to +125°C; Storage temperature range: -55°C to +125°C. Önerilen saklama koşulu (12.9): -10°C to +40°C.",
+    "Nem_Araligi": "Önerilen saklama bağıl nem aralığı: 15% to 85% (12.9). Test ortamı: ordinary humidity [25% to 85% (RH)]. Çalışma nemi için ayrı bir sınır md'de verilmemiştir.",
+    "ESD_Rating_Bilgileri": "Datasheet'te belirtilmemiştir.",
+    "Malzeme_Icin_Onemli_Diger_Elektriksel_Ozellikler": [
+      "DC resistance: Initial values 0.025 Ω max.; Values after testing 0.035 Ω max. (Substrate wiring resistance is excluded)",
+      "Rated current derating: footnote *1'e göre BLM18S□ serisi için rated current çalışma sıcaklığına göre derate edilir; derating diyagramı md'de aktarılmamıştır",
+      "Impedance change rate (at 100 MHz) güvenilirlik testleri sonrası: within ±30% (Temperature cycle, Humidity, Heat life, Cold resistance)",
+      "Lehim: Sn-3.0Ag-0.5Cu solder, rosin-based flux; water-soluble flux kullanılmamalı"
+    ]
+  },
+  "4_PINLER_VE_PIN_FONKSIYONLARI": {
+    "Aciklama": "Md'de pin tablosu yoktur. Parça, Numbers of circuit: 1 olan chip ferrite bead'dir; eşdeğer devre şekli md'de aktarılmamıştır ([grafik/şekil]). ⚠ ÇELİŞKİ/EKSİK: Terminal sayısı, numaraları ve adları md'de verilmemiştir. Aşağıdaki iki nesne yalnızca yer tutucudur ve terminal sayısı md'den doğrulanmamıştır.",
+    "Pin_Listesi": [
+      {
+        "Pin_Numarasi": "Datasheet'te belirtilmemiştir.",
+        "Pin_Adi": "Datasheet'te belirtilmemiştir.",
+        "Gorevi": "Datasheet'te belirtilmemiştir (md'de terminal tablosu yok).",
+        "Elektriksel_Karakteristigi": "Datasheet'te belirtilmemiştir.",
+        "Baglanti_Sekli": "Datasheet'te belirtilmemiştir.",
+        "Onemli_Diger_Elektriksel_Ayrintilar": "Pasif eleman; seri bağlanır mı yönü var mı md'de yazmaz. Rated current ve DC resistance Bölüm 7'deki değerlerdir."
+      },
+      {
+        "Pin_Numarasi": "Datasheet'te belirtilmemiştir.",
+        "Pin_Adi": "Datasheet'te belirtilmemiştir.",
+        "Gorevi": "Datasheet'te belirtilmemiştir (md'de terminal tablosu yok).",
+        "Elektriksel_Karakteristigi": "Datasheet'te belirtilmemiştir.",
+        "Baglanti_Sekli": "Datasheet'te belirtilmemiştir.",
+        "Onemli_Diger_Elektriksel_Ayrintilar": "Datasheet'te belirtilmemiştir."
+      }
+    ]
+  },
+  "5_MUTLAK_MAKSIMUM_DEGERLER": "Stres sınırıdır; çalışma sınırı değildir.\n\nMd'de \"Absolute Maximum Ratings\" tablosu yoktur. Md'de bulunan ilgili sınırlar:\n\n| Parametre | Sembol | Min | Max | Birim | Koşul/not |\n|---|---|---|---|---|---|\n| Operating temperature range | Datasheet'te belirtilmemiştir | -55 | +125 | °C | Part Number and Rating |\n| Storage temperature range | Datasheet'te belirtilmemiştir | -55 | +125 | °C | Part Number and Rating |\n\n- 11.2: \"Avoid using in exceeded the rated temperature range, rated voltage, or rated current. Usage when the ratings are exceeded could lead to wire breakage, burning, or other serious fault.\"\n- 11.3: \"If an inrush current (or pulse current or rush current) that significantly exceeds the rated current is applied to the product, overheating could occur, resulting in wire breakage, burning, or other serious fault.\"\n- Rated voltage değeri md'de verilmemiştir.",
+  "6_ONERILEN_CALISMA_KOSULLARI": "Md'de \"Recommended Operating Conditions\" tablosu yoktur.\n\n| Parametre | Sembol | Min | Typ | Max | Birim | Koşul/not |\n|---|---|---|---|---|---|---|\n| Operating temperature range | Datasheet'te belirtilmemiştir | -55 | - | +125 | °C | Part Number and Rating |\n| Rated current | - | - | - | 3000 | mA | Ambient temperature 85°C (BLM18SG121TN1D satırı) |\n| Rated current | - | - | - | 1000 | mA | Ambient temperature 125°C (BLM18SG121TN1D satırı) |\n\n- Rated current sütunlarının Min/Typ/Max niteliği md'de belirtilmemiştir; yukarıdaki \"Max\" yerleşimi tablo biçimine dayanır, bkz. Bölüm 15.\n- Dipnot *1: \"As shown in the diagram below, derating is applied to the rated current of the BLM18PG (excluding BLM18PG300SN1, BLM18PG600SN1, BLM18PG471SN1), BLM18S□, BLM18KG series based on the operating temperature.\" Diyagram md'de aktarılmamıştır.\n- Saklama: \"Use the product within 6 months after delivery.\"; önerilen sıcaklık -10°C to +40°C; önerilen bağıl nem 15% to 85%.",
+  "7_ELEKTRIKSEL_KARAKTERISTIKLER": "### Part Number and Rating — BLM18SG121TN1D (yalnızca bu MPN satırı)\nOrtak koşul: Impedance 100 MHz±1 MHz'de (Keysight 4991A / 16192A veya eşdeğeri); DC resistance'ta substrate wiring resistance hariç.\n\n| Parametre | Koşul | Değer | Birim |\n|---|---|---|---|\n| Impedance (Customer part number sütunu yanındaki değer) | at 100 MHz | 120±25% | Ω |\n| Impedance Typ. | at 100 MHz | 120 | Ω |\n| Rated current | Ambient temperature 85°C | 3000 | mA |\n| Rated current | Ambient temperature 125°C | 1000 | mA |\n| DC resistance, Initial values | - | 0.025 | Ω max. |\n| DC resistance, Values after testing | - | 0.035 | Ω max. |\n| Remark | - | For DC power line (thin type) | - |\n\n⚠ ŞÜPHELİ: Md'deki tablo başlıkları bozuktur; Rated current'ın 85°C/125°C sütun sırası ve Initial/after testing eşlemesi başlık parçalarından okunmuştur.\n\nDipnot: *1 As shown in the diagram below, derating is applied to the rated current of the BLM18PG (excluding BLM18PG300SN1, BLM18PG600SN1, BLM18PG471SN1), BLM18S□, BLM18KG series based on the operating temperature.\n\n### Electrical Performance — test yöntemleri\n| No. | Item | Specification | Test method |\n|---|---|---|---|\n| 7.1 | Impedance | Meet chapter 3 ratings. | Measuring equipment: Keysight 4991A or the equivalent; Measuring frequency: 100 MHz±1 MHz; Measuring fixture: Keysight 16192A or the equivalent |\n| 7.2 | DC resistance | Meet chapter 3 ratings. | Measuring equipment: digital multimeter (Applied to BLM18SN type); Measuring equipment: Yokogawa 755611 or the equivalent; Measuring fixture: Keysight 16044A or the equivalent; Substrate wiring resistance is excluded. |\n\n### Mekanik (referans)\n| Parça | T (mm) |\n|---|---|\n| BLM18SG***TN1* | 0.5±0.15 |\n\n- Unit mass (typical value): BLM18*****TN1*: 0.004 g\n- VIH/VIL, VOH/VOL, kaçak akım, kapasitans vb.: Geçerli değildir / md'de yoktur.",
+  "8_ZAMANLAMA": "Geçerli değildir (pasif eleman); md'de zamanlama tablosu yoktur. Datasheet'te belirtilmemiştir.",
+  "9_GUC_BASLATMA_VE_SIRALAMA": "Datasheet'te belirtilmemiştir (güç sıralaması, reset, enable ve boot-strap kuralı yoktur).\n\n- 11.2: \"Avoid using in exceeded the rated temperature range, rated voltage, or rated current. Usage when the ratings are exceeded could lead to wire breakage, burning, or other serious fault.\"\n- 11.3: \"If an inrush current (or pulse current or rush current) that significantly exceeds the rated current is applied to the product, overheating could occur, resulting in wire breakage, burning, or other serious fault.\"",
+  "10_KULLANILMAYAN_VE_OZEL_PIN_KURALLARI": "Kullanılmayan pin, NC, thermal pad, dahili pull-up/down: Datasheet'te belirtilmemiştir.\n\n> \"Products shall be located in the sideways direction (length: a < b) to the mechanical stress.\"\n> \"Mount the component in a position as far away from the screw holes as possible.\"",
+  "11_UYGULAMA_DEVRESI_VE_HARICI_ELEMANLAR": "- Md'de uygulama devresi, harici eleman değeri, decoupling önerisi, formül veya netlist yoktur. Eşdeğer devre şekli aktarılmamıştır ([grafik/şekil]).\n- Uygun uygulama alanı (Remark): \"For DC power line (thin type)\".\n- Uyarılar:\n  - > \"Avoid using in exceeded the rated temperature range, rated voltage, or rated current.\"\n  - > \"If an inrush current (or pulse current or rush current) that significantly exceeds the rated current is applied to the product, overheating could occur, resulting in wire breakage, burning, or other serious fault.\"\n  - > \"Please make sure that your product has been evaluated in view of your specifications with our product being mounted to your product.\"\n  - Corrosive gas (11.4): sulfur gas, chlorine, ammonia vb. ortamlardan veya bu ortamlara temas etmiş yağlardan kaçınılmalı.\n  - Resin coating (12.10): \"When the product is coated/molded with resin, its electrical characteristics may change.\"",
+  "12_YERLESIM_TERMAL_EMI": "### Land dimensions (12.1), BLM18P/BLM18S/BLM18K tipleri için (mm)\n| | Flow | Reflow |\n|---|---|---|\n| a | 0.8 | 0.7 |\n| b | 2.5 | 2.0 |\n| c | 0.7 | 0.7 |\n\n### Dimension d (mm), pattern thickness'a göre — BLM18P BLM18S BLM18K\n| Rated current (A) | 18 μm | 35 μm | 70 μm |\n|---|---|---|---|\n| 0.5 to 1.5 | 0.7 | 0.7 | 0.7 |\n| 1.7 to 2.5 | 1.2 | 0.7 | 0.7 |\n| 3 to 4 | 2.4 | 1.2 | 0.7 |\n| 5 to 6 | 6.4 | 3.3 | 1.65 |\n\nNot: Md'de a/b/c/d'nin şekildeki konumu aktarılmamıştır. Bu parçanın rated current'ına hangi d satırının uyduğu md'de belirtilmemiştir.\n- \"If heat generation from patterns is large, please pay attention since the joint of products with substrates may deteriorate.\"\n- Lehim: Sn-3.0Ag-0.5Cu; paste thickness 100 μm to 200 μm; rosin-based flux; halide > 0.2 mass% (chlorine conversion value) olan yüksek asidik flux ve water-soluble flux kullanılmaz.\n- Yerleşim: kart bükülmesinden kaynaklı gerilme olmaması için komponent \"sideways direction (length: a < b)\"; panel ayırma yüzeyine paralel, slit ekleme, ayırma yüzeyinden ve vida deliklerinden uzak montaj.\n- Temizlik: aşırı ultrasonik titreşim chip çatlamasına veya lehim bağlantısı kırılmasına yol açabilir.\n- Isı: \"If this product is placed near heat-generating products, be sure to implement sufficient heat-dissipating measures.\"\n- θJA/θJC/ΨJT, max jonksiyon sıcaklığı, güç sınırı: Datasheet'te belirtilmemiştir. EMI kuralı: Datasheet'te belirtilmemiştir.",
+  "13_REGISTER_KOMUT_ARAYUZ": "Uygulanamaz — parça register tabanlı değil.",
+  "14_DOGRULAMA_KONTROL_LISTESI": "- [ ] Parça numarası BLM18SG121TN1 (thin type, T = 0.5±0.15 mm) mı; BLM18SG121SN1/BLM18AG121SN1 gibi farklı parça seçilmemiş mi? (Bölüm 7)\n- [ ] Hattaki sürekli akım, 85°C ortamda 3000 mA ve 125°C ortamda 1000 mA rated current sınırlarının altında mı? (Bölüm 7)\n- [ ] Çalışma ortam sıcaklığı -55°C to +125°C içinde mi? (Bölüm 6)\n- [ ] Rated current derating diyagramı (md'de aktarılmamış) orijinal PDF'ten kontrol edildi mi? (Bölüm 15)\n- [ ] Güç açılışındaki inrush/pulse akımı rated current'ı belirgin biçimde aşmıyor mu? (Bölüm 9)\n- [ ] DC resistance (Initial 0.025 Ω max., after testing 0.035 Ω max.) ile oluşan gerilim düşümü hat toleransı içinde mi? (Bölüm 7)\n- [ ] 100 MHz'de 120±25% Ω impedance hedef filtreleme frekansı için yeterli mi; başka frekanslardaki impedance eğrisi orijinal datasheet'ten alındı mı? (Bölüm 7)\n- [ ] Rated voltage değeri md'de yok; üreticiden teyit edildi mi? (Bölüm 15)\n- [ ] Footprint a/b/c ölçüleri (Flow: 0.8/2.5/0.7; Reflow: 0.7/2.0/0.7 mm) ve d ölçüsü (pattern thickness ve akıma göre) uygulanmış mı? (Bölüm 12)\n- [ ] Lehim alaşımı Sn-3.0Ag-0.5Cu ve rosin-based flux mu; water-soluble flux yok mu? (Bölüm 12)\n- [ ] Komponent yönü kart bükülme gerilimine göre (a < b sideways), panel kenarı ve vida deliklerinden uzak yerleşmiş mi? (Bölüm 12)\n- [ ] Parça yüksek ısı üreten komponentlerden uzakta mı; komşu ısı nedeniyle +125°C sınırı aşılmıyor mu? (Bölüm 12)\n- [ ] Kart korozif gaz/organik solvent/ani nem değişimi ortamına maruz kalacaksa kaplama (resin) etkisi değerlendirildi mi? (Bölüm 12)\n- [ ] Uygulama md'deki \"Limitation of applications\" listesinin dışında mı? (Bölüm 11)",
+  "15_DATASHEETTE_OLMAYAN_VE_BELIRSIZ": "Md'de bulunamayanlar:\n- Terminal sayısı/adı/numarası ve eşdeğer devre ([grafik/şekil] aktarılmamış)\n- Rated voltage değeri\n- Rated current derating diyagramı (dipnot *1'de atıf var)\n- Impedance-frekans eğrisi ve 100 MHz dışındaki impedance değerleri\n- Doygunluk (DC bias) etkisi, ESD derecesi, L × W sayısal ölçüleri, paket çizimi\n- θJA/θJC/ΨJT, max jonksiyon sıcaklığı\n- Hangi d satırının bu parçanın rated current'ına uyduğu\n\nİşaretli yerler:\n- ⚠ ŞÜPHELİ (Bölüm 3, 6, 7): Part Number and Rating tablosunun başlıkları bozuk; 85°C/125°C ve Initial/after testing sütun eşlemesi başlık parçalarından okundu. Rated current'ın Min/Typ/Max niteliği belirtilmemiş.\n- ⚠ ÇELİŞKİ/EKSİK (Bölüm 4): Pin tablosu yok; Pin_Listesi yer tutucudur.\n- Bölüm 9.1 Temperature cycle'da \"within ±50% for BLM18SN_TN\" ifadesi SN_TN içindir; SG_TN için ayrı bir kural md'de yoktur (±30% genel ifadedir).\n- Md'de 8. bölüm numarası ve 10. bölüm bulunmamaktadır (numaralandırma atlıyor); içerik eksik olabilir."
+}

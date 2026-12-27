@@ -1,0 +1,502 @@
+{
+ "schema_version": "1.0",
+ "meta": {
+  "generated_at": "2026-12-25T00:00:00",
+  "netlist_file": "netlist_90000001.json",
+  "netlist_hash": "sha256:98ea26ed780c2edbb44fde2fe8a7b47a07defa8fdacfb259f0550cef08d6beb5",
+  "board_name": "DEMO-01",
+  "datasheet_count": 5,
+  "component_count": 5,
+  "dnp_count": 0,
+  "model": {
+   "id": "synthetic-demo",
+   "name": "Synthetic DEMO-01",
+   "role": "synthetic"
+  },
+  "source_model_map": {},
+  "blocks_ok": 3,
+  "blocks_total": 3,
+  "complete": true,
+  "converter_warnings": [],
+  "scoring_mode": "synthetic"
+ },
+ "board_summary": {
+  "executive": "DEMO-01, 2.5 V hassas gerilim referansi ve I2C sikcaklik sensoru iceren basit bir sentetik ornek karttir.",
+  "technical": "/VIN -> FB1 -> /VIN_FILT -> D1 -> /VREF_IN; U1 ADR421BRZ /VREF_2V5 uretir; U2 TMP102 bu referanstan beslenir.",
+  "power_architecture": "/VIN harici giris; /VREF_2V5 U1 ile uretilir.",
+  "signal_chain": "/VREF_2V5 -> U2 V+; U2 SDA/SCL/ALERT harici hatlara gider.",
+  "interfaces": "/VIN giris, /VREF_2V5 olcum, /I2C_SCL, /I2C_SDA, /TEMP_ALERT.",
+  "test_considerations": "Enerjisiz direnc testleri /VREF_IN ve /VREF_2V5 hatlarinda; enerjili testler /VIN, /VREF_IN ve /VREF_2V5 uzerinden yapilir.",
+  "risks": "DEMO-01 tamamen sentetiktir; gercek bir kartin semasini temsil etmez.",
+  "written_by": "synthetic-generator",
+  "code_validation": "not_applicable"
+ },
+ "verified_rails": [
+  {
+   "net": "/VREF_IN",
+   "type": "positive_supply",
+   "nominal_voltage": 5.0,
+   "ground_kind": null,
+   "ic_count": 1,
+   "ic_pins": [
+    "U1.2"
+   ],
+   "detected_by": [
+    "name_regex",
+    "net_class"
+   ],
+   "user_confirmed": true,
+   "user_changed": false,
+   "warning": null
+  },
+  {
+   "net": "/VREF_2V5",
+   "type": "positive_supply",
+   "nominal_voltage": 2.5,
+   "ground_kind": null,
+   "ic_count": 2,
+   "ic_pins": [
+    "U1.6",
+    "U2.5"
+   ],
+   "detected_by": [
+    "name_regex",
+    "net_class"
+   ],
+   "user_confirmed": true,
+   "user_changed": false,
+   "warning": null
+  }
+ ],
+ "blocks": [
+  {
+   "block_id": "B01",
+   "name": "Giriş Filtre ve Koruma",
+   "kind": "power",
+   "function": "Harici /VIN beslemesi FB1 ferrit boncuğundan geçerek /VIN_FILT hattına, ardından D1 Schottky diyodu üzerinden /VREF_IN hattına ulaşır. FB1 yüksek frekans gürültüsünü bastırır; D1 ters polariteye karşı korur.",
+   "components": [
+    "FB1",
+    "D1"
+   ],
+   "supply_rails": [
+    "/VIN",
+    "/VIN_FILT",
+    "/VREF_IN"
+   ],
+   "ground": [
+    "GROUND"
+   ],
+   "interfaces": {
+    "inputs": [
+     "/VIN"
+    ],
+    "outputs": [
+     "/VREF_IN"
+    ],
+    "control": [],
+    "unknown": []
+   },
+   "summary": "Giriş EMI ferrit boncuğu ve ters polarite koruma diyodu.",
+   "signal_flow": "/VIN -> FB1 -> /VIN_FILT -> D1 -> /VREF_IN -> B02."
+  },
+  {
+   "block_id": "B02",
+   "name": "2.5 V Gerilim Referansı",
+   "kind": "functional",
+   "function": "U1 ADR421BRZ seri gerilim referansı /VREF_IN girişinden 2.5 V (/VREF_2V5) üretir. C1 çıkıştaki yüksek frekans gürültüsünü dekuplajlar.",
+   "components": [
+    "U1",
+    "C1"
+   ],
+   "supply_rails": [
+    "/VREF_IN",
+    "/VREF_2V5"
+   ],
+   "ground": [
+    "GROUND"
+   ],
+   "interfaces": {
+    "inputs": [
+     "U1.2"
+    ],
+    "outputs": [
+     "U1.6"
+    ],
+    "control": [],
+    "unknown": []
+   },
+   "summary": "2.5 V referans entegresi ve çıkış dekuplaj kondansatörü.",
+   "signal_flow": "/VREF_IN -> U1 VIN; U1 VOUT -> /VREF_2V5 -> C1 ve U2 V+."
+  },
+  {
+   "block_id": "B03",
+   "name": "Sıcaklık Sensörü",
+   "kind": "functional",
+   "function": "U2 TMP102 dijital sıcaklık sensörü /VREF_2V5 üzerinden beslenir; sıcaklık verisini /I2C_SDA ve /I2C_SCL hatları üzerinden verir. /TEMP_ALERT open-drain uyarı çıkışıdır.",
+   "components": [
+    "U2"
+   ],
+   "supply_rails": [
+    "/VREF_2V5"
+   ],
+   "ground": [
+    "GROUND"
+   ],
+   "interfaces": {
+    "inputs": [
+     "/VREF_2V5"
+    ],
+    "outputs": [
+     "/I2C_SDA",
+     "/I2C_SCL",
+     "/TEMP_ALERT"
+    ],
+    "control": [],
+    "unknown": []
+   },
+   "summary": "I2C/SMBus arayüzlü dijital sıcaklık sensörü.",
+   "signal_flow": "/VREF_2V5 -> U2 V+; U2 SDA/SCL -> harici host; ALERT -> /TEMP_ALERT."
+  }
+ ],
+ "components": [
+  {
+   "refdes": "FB1",
+   "block_id": "B01",
+   "category": "passive",
+   "category_source": "code",
+   "type": "FerriteBead",
+   "type_source": "netlist",
+   "mpn": "BLM18SG121TN1",
+   "manufacturer": "Murata",
+   "description": "FERRITE BEAD 120 OHM 0603",
+   "value": "120R",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "found",
+   "datasheet_file": "MURATA_BLM18SG121TN1.json",
+   "role": "Giriş EMI filtre ferrit boncuğu; /VIN hattını /VIN_FILT'e taşır",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/VIN"
+    },
+    {
+     "pin": "2",
+     "net": "/VIN_FILT"
+    }
+   ]
+  },
+  {
+   "refdes": "D1",
+   "block_id": "B01",
+   "category": "passive",
+   "category_source": "code",
+   "type": "Diode",
+   "type_source": "netlist",
+   "mpn": "B340LB-E3/52T",
+   "manufacturer": "Vishay",
+   "description": "DIODE SCHOTTKY 40V 3A SMC",
+   "value": "40V 3A",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "found",
+   "datasheet_file": "VISHAY_B340LB-E3-52T.json",
+   "role": "Giriş ters polarite koruma Schottky diyodu",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/VIN_FILT"
+    },
+    {
+     "pin": "2",
+     "net": "/VREF_IN"
+    }
+   ]
+  },
+  {
+   "refdes": "U1",
+   "block_id": "B02",
+   "category": "ic",
+   "category_source": "code",
+   "type": "IC",
+   "type_source": "netlist",
+   "mpn": "ADR421BRZ",
+   "manufacturer": "Analog Devices (Linear Tech)",
+   "description": "IC VREF SERIES 2.5V 8SOIC",
+   "value": "2.5V",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "found",
+   "datasheet_file": "ANALOG_DEVICES_(LINEAR_TECH)_ADR421BRZ.json",
+   "role": "2.5 V hassas seri gerilim referansı",
+   "pins": [
+    {
+     "pin": "1",
+     "net": null
+    },
+    {
+     "pin": "2",
+     "net": "/VREF_IN"
+    },
+    {
+     "pin": "3",
+     "net": null
+    },
+    {
+     "pin": "4",
+     "net": "GROUND"
+    },
+    {
+     "pin": "5",
+     "net": null
+    },
+    {
+     "pin": "6",
+     "net": "/VREF_2V5"
+    },
+    {
+     "pin": "7",
+     "net": null
+    },
+    {
+     "pin": "8",
+     "net": null
+    }
+   ]
+  },
+  {
+   "refdes": "C1",
+   "block_id": "B02",
+   "category": "passive",
+   "category_source": "code",
+   "type": "Capacitor",
+   "type_source": "netlist",
+   "mpn": "GMC04CG220J50NT-LF",
+   "manufacturer": "Cal-Chip Electronics",
+   "description": "CAP CER 22PF 50V C0G 0402",
+   "value": "22pF",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "found",
+   "datasheet_file": "CAL-CHIP_GMC04CG220J50NT-LF;EK-ADD-SEE_PAGE_A-3.json",
+   "role": "Referans çıkışı yüksek frekans dekuplaj kondansatörü",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/VREF_2V5"
+    },
+    {
+     "pin": "2",
+     "net": "GROUND"
+    }
+   ]
+  },
+  {
+   "refdes": "U2",
+   "block_id": "B03",
+   "category": "ic",
+   "category_source": "code",
+   "type": "Sensor",
+   "type_source": "netlist",
+   "mpn": "TMP102AIDRLR",
+   "manufacturer": "Texas Instruments",
+   "description": "SENSOR DIGITAL TEMP I2C/SMBUS 6SOT",
+   "value": "TMP102",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "found",
+   "datasheet_file": "TEXAS_INSTRUMENTS_TMP102AIDRLR.json",
+   "role": "I2C/SMBus dijital sıcaklık sensörü; 2.5 V referanstan beslenir",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/I2C_SCL"
+    },
+    {
+     "pin": "2",
+     "net": "GROUND"
+    },
+    {
+     "pin": "3",
+     "net": "/TEMP_ALERT"
+    },
+    {
+     "pin": "4",
+     "net": "GROUND"
+    },
+    {
+     "pin": "5",
+     "net": "/VREF_2V5"
+    },
+    {
+     "pin": "6",
+     "net": "/I2C_SDA"
+    }
+   ]
+  }
+ ],
+ "discrepancies": [],
+ "test_knowledge": {
+  "power_tree": [
+   {
+    "rail": "/VREF_IN",
+    "source": "/VIN -> FB1 -> /VIN_FILT -> D1 -> /VREF_IN",
+    "expected_voltage": 5.0,
+    "tolerance": "±5%",
+    "feeds_blocks": [
+     "B01",
+     "B02"
+    ]
+   },
+   {
+    "rail": "/VREF_2V5",
+    "source": "U1.6 (ADR421BRZ)",
+    "expected_voltage": 2.5,
+    "tolerance": "±1 mV (ADR421B ilk dogruluk)",
+    "feeds_blocks": [
+     "B02",
+     "B03"
+    ]
+   }
+  ],
+  "inaccessible_critical_nets": [],
+  "expected_measurements": [
+   {
+    "net": "/VREF_IN",
+    "condition": "Kart beslenir, rolantide",
+    "expected": "DC ~4.3 V (5 V - D1 ileri gerilim dusumu) veya giris 5 V ±%5",
+    "basis": "verified_rail + D1 iletim dusumu",
+    "block_id": "B01"
+   },
+   {
+    "net": "/VREF_2V5",
+    "condition": "Kart beslenir, rolantide",
+    "expected": "DC 2.500 V ±1 mV",
+    "basis": "ADR421B veri sayfasi + verified_rail",
+    "block_id": "B02"
+   }
+  ],
+  "fault_hints": [
+   {
+    "symptom": "/VREF_IN gerilimi yok veya dusuk",
+    "possible_causes": [
+     "FB1 acik devre",
+     "D1 ters/bozuk",
+     "/VIN girisi yok"
+    ],
+    "check_order": [
+     "/VIN ve /VIN_FILT gerilimini olc",
+     "FB1 ve D1 surekliligini enerjisiz olc",
+     "/VREF_IN-GROUND direncini olc"
+    ],
+    "basis": "inferred",
+    "block_id": "B01"
+   },
+   {
+    "symptom": "/VREF_2V5 seviyesi 2.500 V degil",
+    "possible_causes": [
+     "U1 VIN beslemesi yetersiz",
+     "C1 kisa devre",
+     "U1 yuk/ariza"
+    ],
+    "check_order": [
+     "/VREF_IN gerilimini olc",
+     "/VREF_2V5-GROUND direncini olc",
+     "C1'i enerjisiz kontrol et"
+    ],
+    "basis": "inferred",
+    "block_id": "B02"
+   },
+   {
+    "symptom": "U2 sicaklik okumasi yok veya I2C trafigi yok",
+    "possible_causes": [
+     "/VREF_2V5 beslemesi yok",
+     "I2C hatlarinda pull-up eksik",
+     "U2 lehim/ariza"
+    ],
+    "check_order": [
+     "U2.5 V+ gerilimini olc",
+     "U2.2 GND surekliligini olc",
+     "I2C SDA/SCL hatlarini osiloskopla izle"
+    ],
+    "basis": "inferred",
+    "block_id": "B03"
+   }
+  ],
+  "dnp_impact": [],
+  "test_points": [],
+  "power_tree_code": [
+   {
+    "rail": "/VREF_IN",
+    "source": "/VIN -> FB1 -> D1",
+    "source_kind": "giris filtre + diyot",
+    "input_rail": "/VIN",
+    "expected_voltage": 5.0,
+    "rail_voltage": 5.0,
+    "voltage_basis": "verified_rail",
+    "expression": null,
+    "match": null,
+    "basis": "netlist",
+    "feeds_blocks": [
+     "B01",
+     "B02"
+    ]
+   },
+   {
+    "rail": "/VREF_2V5",
+    "source": "U1.6",
+    "source_kind": "seri gerilim referansi",
+    "input_rail": "/VREF_IN",
+    "expected_voltage": 2.5,
+    "rail_voltage": 2.5,
+    "voltage_basis": "verified_rail",
+    "expression": null,
+    "match": null,
+    "basis": "netlist",
+    "feeds_blocks": [
+     "B02",
+     "B03"
+    ]
+   }
+  ],
+  "dc_operating_points": [
+   {
+    "net": "/VREF_2V5",
+    "voltage": 2.5,
+    "basis": "datasheet",
+    "elements": [
+     "U1"
+    ],
+    "fixed_by": [
+     "U1.6"
+    ],
+    "conditions": [
+     "/VREF_IN >= 4.5 V"
+    ],
+    "expression": "ADR421B sabit 2.500 V cikis",
+    "confidence": "high",
+    "block_ids": [
+     "B02"
+    ]
+   }
+  ],
+  "test_access": {
+   "direct_nets": [
+    "/VIN",
+    "/VREF_IN",
+    "/VREF_2V5"
+   ],
+   "indirect_nets": [
+    "/VIN_FILT"
+   ],
+   "notes": "Tum kritik raylar test fixture uzerinden problanabilir; ayri TP bileseni yoktur."
+  },
+  "test_plan": []
+ },
+ "uncertainties": []
+}

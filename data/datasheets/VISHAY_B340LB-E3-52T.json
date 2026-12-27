@@ -1,0 +1,83 @@
+{
+  "1_TEMEL_BILGILER": {
+    "Uretici": "Vishay",
+    "Parca_Numarasi_MPN": "B340LB-E3/52T (md başlığında: VISHAY_B340LB-E3-52T; baz parça B340LB)",
+    "Komponent_Tipi": "Yüzey montajlı Schottky doğrultucu diyot (High Current Density Surface-Mount Schottky Rectifier)",
+    "Urun_Ailesi": "B340LB (Base P/N; E3 = RoHS-compliant, commercial grade)",
+    "Ana_Kullanim_Amaci": "Datasheet'e göre: düşük gerilimli, yüksek frekanslı inverter'ler, freewheeling, DC/DC konvertörler ve polarity protection uygulamaları.",
+    "Kisa_ve_Anlasilir_Tanim": "Tek diyotlu (Single) Schottky doğrultucu; IF(AV) 3.0 A, VRRM 40 V, IFSM 100 A, VF = 0.34 V (IF = 3.0 A), TJ max. 150 °C; SMB (DO-214AA) paketi."
+  },
+  "2_NE_ISE_YARAR": {
+    "Aciklama": "B340LB, anottan katoda doğru iletim yapan iki uçlu bir Schottky doğrultucudur. Md'ye göre çok düşük ileri yön gerilim düşümü (very low forward voltage drop) ve düşük güç kaybı sunar; guardring ile overvoltage koruması sağlar.\n\nTipik uygulamalar: düşük gerilimli yüksek frekanslı inverter'ler, freewheeling, DC/DC konvertörler ve polarity protection. Dahili çalışma yapısı hakkında md'de başka açıklama yoktur."
+  },
+  "3_TEKNIK_OZELLIKLER": {
+    "Paket_Tipi": "SMB (DO-214AA); birim ağırlık 0.096 g; matte tin plated leads; polarite: color band katot ucunu belirtir.",
+    "Arayuz_Tipi": "Geçerli değildir.",
+    "Protokol_Ozellikleri": "Geçerli değildir.",
+    "Kanal_Giris_Cikis_Sayisi": "Tek diyot (Circuit configurations: Single); 2 terminal (Anode, Cathode).",
+    "Calisma_Modlari": "Geçerli değildir.",
+    "Besleme_Cikis_Gerilimi_Araligi": "Geçerli değildir (besleme pini yok). Ters yön: VRRM 40 V, VRMS 28 V, VDC 40 V.",
+    "Onerilen_Besleme_Gerilimi": "Geçerli değildir.",
+    "Besleme_Cikis_Akimi": "IF(AV) 3.0 A (TL'ye bağlı, fig. 1); IFSM 100 A (8.3 ms single half sine-wave, rated load üzerine bindirilmiş).",
+    "Standby_Akimi_ve_Aktif_Akim": "Geçerli değildir. Ters kaçak akım IR: Rated VR'de TJ = 25 °C için Max 0.4 mA; TJ = 125 °C için Typ 26 mA, Max 40 mA.",
+    "Guc_Tuketimi_ve_Modlari": "Datasheet'te belirtilmemiştir (Fig. 2 Forward Power Loss Characteristics grafiği var, sayısal değer aktarılmamış).",
+    "OVP_UVP_OCP_SCP_OTP_reverse_protection": "Guardring for overvoltage protection (Features). Başka koruma özelliği belirtilmemiştir.",
+    "Enable_Reset_Ozellikleri": "Geçerli değildir.",
+    "Logic_HIGH_LOW_Seviyeleri": "Geçerli değildir.",
+    "Input_output_empedans_bilgileri": "Geçerli değildir.",
+    "Pull_up_pull_down_gereksinimleri": "Geçerli değildir.",
+    "Direction_Bilgileri": "Anot → katot iletim yönü; color band katot ucudur (Cathode / Anode).",
+    "Response_Time_Bilgileri": "Datasheet'te belirtilmemiştir. dV/dt (rated VR) 10 000 V/μs.",
+    "Sampling_Rate_Bilgileri": "Geçerli değildir.",
+    "Cozunurluk_Bilgileri": "Geçerli değildir.",
+    "Kazanc_Oranlari": "Geçerli değildir.",
+    "Frekans_Bant_Genisligi_ve_Diger_Frekans_Saat_Ozellikleri": "Sayısal değer yoktur. Typical Applications 'high frequency inverters' der; Fig. 6 Typical Junction Capacitance grafiği var, sayı aktarılmamış.",
+    "Slave_Master_Ozelligi": "Geçerli değildir.",
+    "Device_Address_ve_Diger_Adres_Secenekleri": "Geçerli değildir.",
+    "CRC_Checksum_Bilgileri": "Geçerli değildir.",
+    "Setup_Holt_Rise_Fall_Time_Timeout_Ozellikleri": "Datasheet'te belirtilmemiştir.",
+    "Sicaklik_Araligi": "Operating junction and storage temperature range (TJ, TSTG): -65 to +150 °C; TJ max. 150 °C.",
+    "Nem_Araligi": "Datasheet'te belirtilmemiştir. Meets MSL level 1, per J-STD-020, LF maximum peak of 260 °C.",
+    "ESD_Rating_Bilgileri": "Datasheet'te belirtilmemiştir.",
+    "Malzeme_Icin_Onemli_Diger_Elektriksel_Ozellikler": [
+      "VF (3.0 A, TJ = 25 °C): Typ 0.43 V, Max 0.45 V; VF (3.0 A, TJ = 125 °C): Typ 0.34 V, Max 0.38 V (pulse test: 300 μs pulse width, 1 % duty cycle).",
+      "IR (Rated VR): TJ = 25 °C Max 0.4 mA; TJ = 125 °C Typ 26 mA, Max 40 mA (pulse test: pulse width ≤ 40 ms).",
+      "RθJA Typ 70 °C/W; RθJL Typ 25 °C/W.",
+      "Device marking code: B34.",
+      "Sipariş: B340LB-E3/52T, package code 52T, 750 adet, 7\" diameter tape and reel; B340LB-E3/5BT, package code 5BT, 3200 adet, 13\" diameter tape and reel.",
+      "Molding compound UL 94 V-0; E3 ve M3 suffix JESD 201 class 2 whisker test'i karşılar."
+    ]
+  },
+  "4_PINLER_VE_PIN_FONKSIYONLARI": {
+    "Aciklama": "SMB (DO-214AA) paketi, 2 terminal. Md'de ayrı bir pin tablosu yoktur; terminaller şekil etiketlerinden (Cathode / Anode) ve 'Polarity: color band denotes cathode end' ifadesinden alınmıştır. Pin numarası md'de verilmemiştir.",
+    "Pin_Listesi": [
+      {
+        "Pin_Numarasi": "Datasheet'te belirtilmemiştir.",
+        "Pin_Adi": "Anode",
+        "Gorevi": "Anot terminali; ileri yönde akım girişi (addan çıkarım).",
+        "Elektriksel_Karakteristigi": "Datasheet'te belirtilmemiştir.",
+        "Baglanti_Sekli": "Datasheet'te belirtilmemiştir.",
+        "Onemli_Diger_Elektriksel_Ayrintilar": "KRİTİK PİN: Polarite ters bağlanırsa diyot iletmez/bloklar; color band olmayan uçtur (çıkarım). Katoda göre ters gerilim VRRM 40 V ve VDC 40 V'u aşmamalıdır."
+      },
+      {
+        "Pin_Numarasi": "Datasheet'te belirtilmemiştir.",
+        "Pin_Adi": "Cathode",
+        "Gorevi": "Katot terminali; color band bu ucu belirtir.",
+        "Elektriksel_Karakteristigi": "Datasheet'te belirtilmemiştir.",
+        "Baglanti_Sekli": "Datasheet'te belirtilmemiştir.",
+        "Onemli_Diger_Elektriksel_Ayrintilar": "KRİTİK PİN: Footprint'te color band'in katot tarafına denk geldiği doğrulanmalı; ters montaj polariteyi ters çevirir."
+      }
+    ]
+  },
+  "5_MUTLAK_MAKSIMUM_DEGERLER": "Stres sınırıdır; çalışma sınırı değildir.\n\nMd'de ayrı bir \"Absolute Maximum Ratings\" tablosu yoktur; aşağıdaki \"MAXIMUM RATINGS\" tablosu (TA = 25 °C unless otherwise noted) bu amaçla kullanılmıştır. Tablo B340LB sütunu için tek değer verir (Min/Max ayrımı yok).\n\n### MAXIMUM RATINGS (TA = 25 °C unless otherwise noted) — B340LB\n\n| Parametre | Sembol | Min | Max | Birim | Koşul/not |\n|---|---|---|---|---|---|\n| Device marking code | - | - | B34 | - | - |\n| Maximum repetitive peak reverse voltage | VRRM | - | 40 | V | Değer tek sütunda (B340LB) |\n| Maximum RMS voltage | VRMS | - | 28 | V | Değer tek sütunda (B340LB) |\n| Maximum DC blocking voltage | VDC | - | 40 | V | Değer tek sütunda (B340LB) |\n| Maximum average forward rectified current at TL (fig. 1) | IF(AV) | - | 3.0 | A | TL'ye bağlı, fig. 1 |\n| Peak forward surge current 8.3 ms single half sine-wave superimposed on rated load | IFSM | - | 100 | (birim md'de boş) | ⚠ ŞÜPHELİ: Birim hücresi boş; Primary Characteristics'te IFSM = 100 A |\n| Voltage rate of change (rated VR) | dV/dt | - | 10 000 | V/μs | rated VR |\n| Operating junction and storage temperature range | TJ, TSTG | -65 | +150 | °C | - |",
+  "6_ONERILEN_CALISMA_KOSULLARI": "Datasheet'te ayrı bir \"Recommended Operating Conditions\" tablosu belirtilmemiştir. Çalışma sınırlarına ilişkin md'deki değerler Bölüm 5 tablosundadır (ör. IF(AV) 3.0 A, TJ max. 150 °C).",
+  "7_ELEKTRIKSEL_KARAKTERISTIKLER": "### ELECTRICAL CHARACTERISTICS (TA = 25 °C unless otherwise noted) — B340LB\n\n| Parametre | Sembol | Koşul | Kosul (TJ) | Min | Typ | Max | Birim |\n|---|---|---|---|---|---|---|---|\n| Maximum instantaneous forward voltage | VF(1) | IF = 3.0 A | TJ = 25 °C | - | 0.43 | 0.45 | V |\n| Maximum instantaneous forward voltage | VF(1) | IF = 3.0 A | TJ = 125 °C | - | 0.34 | 0.38 | V |\n| Maximum reverse current at | IR(2) | Rated VR | TJ = 25 °C | - | - | 0.4 | mA |\n| Maximum reverse current at | IR(2) | Rated VR | TJ = 125 °C | - | 26 | 40 | mA |\n\nDipnot: (1) Pulse test: 300 μs pulse width, 1 % duty cycle\nDipnot: (2) Pulse test: Pulse width ≤ 40 ms\n\nNot: Test koşulu sütununda \"3.0 A\" yazar; IF olarak okunması addan çıkarımdır.\n\n### THERMAL CHARACTERISTICS (TA = 25 °C unless otherwise noted) — B340LB\n\n| Parametre | Sembol | Min | Typ | Max | Birim |\n|---|---|---|---|---|---|\n| Typical thermal resistance | RθJA | - | 70 | - | °C/W |\n| Typical thermal resistance | RθJL | - | 25 | - | °C/W |\n\nNot: Md tabloda \"Typical\" der; değer tek sütunda verilmiştir, Typ olarak yazılmıştır.\n\n### PRIMARY CHARACTERISTICS\n\n| Parametre | Değer |\n|---|---|\n| IF(AV) | 3.0 A |\n| VRRM | 40 V |\n| IFSM | 100 A |\n| VF at IF = 3.0 A | 0.34 V |\n| TJ max. | 150 °C |\n| Package | SMB (DO-214AA) |\n| Circuit configurations | Single |\n\n⚠ ÇELİŞKİ: Primary Characteristics'te VF at IF = 3.0 A = 0.34 V (koşul sıcaklığı belirtilmemiş); Electrical Characteristics'te 0.34 V yalnızca Typ, TJ = 125 °C için, TJ = 25 °C'de Typ 0.43 V / Max 0.45 V. Karar verilmedi.\n\nJunction capacitance, forward/reverse karakteristik eğrileri md'de yalnızca grafik olarak vardır; sayısal değer aktarılmamıştır.",
+  "8_ZAMANLAMA": "Datasheet'te belirtilmemiştir. (Yalnızca dV/dt (rated VR) = 10 000 V/μs maksimum rating olarak verilmiştir; reverse recovery süresi md'de yoktur.)",
+  "9_GUC_BASLATMA_VE_SIRALAMA": "- Besleme rayı, sıralama, POR/UVLO, enable ve boot-strap pini: Geçerli değildir (pasif iki uçlu diyot).\n- Ters polarite / koruma: Typical Applications içinde \"polarity protection application\" geçer; ayrıntı md'de yoktur.\n- Overvoltage: \"Guardring for overvoltage protection\" (Features).\n- Latch-up, kısa devre ve ısıl koruma davranışı: Datasheet'te belirtilmemiştir.\n- Surge: IFSM 100 A (8.3 ms single half sine-wave superimposed on rated load); Fig. 3 grafiği sayısal aktarılmamış.",
+  "10_KULLANILMAYAN_VE_OZEL_PIN_KURALLARI": "- Kullanılmayan pin / NC / thermal pad / dahili pull-up-down: Geçerli değildir (iki terminalli diyot).\n- Polarite:\n> \"Polarity: color band denotes cathode end\"\n- Datasheet'te başka özel pin kuralı belirtilmemiştir.",
+  "11_UYGULAMA_DEVRESI_VE_HARICI_ELEMANLAR": "- Md'de tipik uygulama devresi, harici eleman, decoupling önerisi veya formül yoktur.\n- Uygulama alanları:\n> \"For use in low voltage, high frequency inverters, freewheeling, DC/DC converters, and polarity protection application.\"\n- Netlist özeti: Datasheet'te belirtilmemiştir.\n- Mounting Pad Layout (kaynak: şekil; ölçü-ok eşleşmesi görselden net değil): 0.085 (2.159) MAX., 0.086 (2.18) MIN., 0.060 (1.52) MIN., 0.220 (5.59 REF.) iki pad boyunca toplam referans ölçü.",
+  "12_YERLESIM_TERMAL_EMI": "- RθJA Typ 70 °C/W; RθJL Typ 25 °C/W (TA = 25 °C; tabloda \"Typical thermal resistance\").\n- TJ max. 150 °C; TJ, TSTG -65 ile +150 °C.\n- IF(AV) 3.0 A, TL'ye bağlı (Fig. 1 Forward Current Derating Curve; sayısal değer aktarılmamış).\n- Mounting pad ölçüleri: Bölüm 11'e bakınız (kaynak: şekil, ⚠ ŞÜPHELİ: ölçü eşleşmesi net değil).\n- Package outline (md ham metin): 0.155 (3.94), 0.130 (3.30) MAX., 0.086 (2.18) MIN., 0.012 (0.305), 0.006 (0.152), 0.096 (2.44), 0.084 (2.13), 0.060 (1.52), 0.030 (0.76), 0.008 (0.2), 0 (0), 0.220 (5.59), 0.205 (5.21) (inch (millimeters)). Şekil modelinde ayrıca 0.180 (4.57) / 0.160 (4.06) ve 0.086 (2.20) / 0.077 (1.95) yazar (kaynak: şekil).\n- Bakır alan, ΨJT, güç limiti ve derating sayıları: Datasheet'te belirtilmemiştir.\n- Lehimleme: MSL level 1 (J-STD-020), LF maximum peak 260 °C.\n- EMI önerisi: Datasheet'te belirtilmemiştir.",
+  "13_REGISTER_KOMUT_ARAYUZ": "Uygulanamaz — parça register tabanlı değil.",
+  "14_DOGRULAMA_KONTROL_LISTESI": "- [ ] Color band (katot) footprint silkscreen'inde ve devredeki katot düğümüyle eşleşiyor mu? (Bölüm 4, 10)\n- [ ] Çalışma ters gerilimi (geçici tepeler dahil) VRRM / VDC = 40 V altında mı? (Bölüm 5)\n- [ ] Sürekli RMS gerilim VRMS = 28 V sınırı içinde mi? (Bölüm 5)\n- [ ] Ortalama ileri akım TL'ye göre IF(AV) = 3.0 A (Fig. 1) altında mı? (Bölüm 5)\n- [ ] Tepe/surge akımı IFSM = 100 A (8.3 ms half sine) sınırını aşmıyor mu? (Bölüm 5)\n- [ ] IFSM birimi md'de boş; Primary Characteristics'e göre A olarak doğrulandı mı? (Bölüm 5, 15)\n- [ ] Yüksek sıcaklıkta IR (125 °C'de Typ 26 mA, Max 40 mA) devre için kabul edilebilir mi? (Bölüm 7)\n- [ ] VF kaybı (IF = 3.0 A'de 25 °C Max 0.45 V, 125 °C Max 0.38 V) güç bütçesine ve termale uygun mu? (Bölüm 7)\n- [ ] TJ hesabı RθJA 70 °C/W / RθJL 25 °C/W ile yapıldı ve 150 °C altında mı? (Bölüm 12)\n- [ ] dV/dt 10 000 V/μs sınırı anahtarlama kenarlarında aşılıyor mu? (Bölüm 5)\n- [ ] Pad ölçüleri Mounting Pad Layout ile uyumlu mu (ölçü eşleşmesi görselden net değil, resmi çizimden doğrula)? (Bölüm 11, 12)\n- [ ] Lehim profili MSL 1 / 260 °C peak sınırı içinde mi? (Bölüm 12)\n- [ ] Doğru sipariş kodu (52T 750 adet 7\" / 5BT 3200 adet 13\") seçildi mi? (Bölüm 3)",
+  "15_DATASHEETTE_OLMAYAN_VE_BELIRSIZ": "Md'de bulunamayanlar:\n- Ayrı Absolute Maximum / Recommended Operating Conditions tabloları\n- Reverse recovery süresi, switching zamanlamaları\n- Junction capacitance sayısal değerleri (yalnızca Fig. 6 grafiği)\n- Forward derating, power loss, surge, forward/reverse karakteristik eğrilerinin sayıları\n- ESD rating, nem aralığı (MSL 1 dışında), ΨJT, bakır alan önerisi\n- Tipik uygulama devresi, harici eleman önerisi, pin numaraları\n\nİşaretlenenler:\n- Bölüm 5: IFSM birim hücresi boş (⚠ ŞÜPHELİ); Primary Characteristics'te A.\n- Bölüm 7: ⚠ ÇELİŞKİ — VF = 0.34 V (Primary Characteristics, koşul belirtilmemiş) ile VF Typ 0.43 V (25 °C) / 0.34 V (125 °C) tablo değerleri.\n- Bölüm 7: VF test koşulu sütununda \"3.0 A\" semboldüz yazılmış, IF olarak okuma çıkarım.\n- Bölüm 11, 12: Mounting pad ölçü eşleşmesi görselden net değil (kaynak: şekil).\n- Bölüm 12: Package outline'da md ham metni ile şekil modelinin bazı ölçüleri farklı/ek (0.086 (2.18) MIN. vs 0.086 (2.20) / 0.077 (1.95)); ⚠ ÇELİŞKİ olarak not edilir, karar verilmedi."
+}

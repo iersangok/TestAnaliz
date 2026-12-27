@@ -1,0 +1,309 @@
+{
+ "board": {
+  "name": "DEMO-01",
+  "source_files": [
+   "90000001_demo.net",
+   "90000001_bom.xlsx"
+  ],
+  "source_dirs": [
+   "synthetic"
+  ],
+  "generated_at": "2026-12-25T00:00:00",
+  "schema_version": "1.0",
+  "generator_version": "demo",
+  "generator_build": "synthetic",
+  "have_bom": true,
+  "stats": {
+   "components": 5,
+   "nets": 8,
+   "pins": 15
+  }
+ },
+ "components": [
+  {
+   "refdes": "FB1",
+   "part_number": "DEMO-0001",
+   "manufacturer_pn": "BLM18SG121TN1",
+   "type": "FerriteBead",
+   "manufacturer": "Murata",
+   "description": "FERRITE BEAD 120 OHM 0603",
+   "populated": true,
+   "pins": [
+    {
+     "pin": "1",
+     "name": "1",
+     "net": "/VIN"
+    },
+    {
+     "pin": "2",
+     "name": "2",
+     "net": "/VIN_FILT"
+    }
+   ]
+  },
+  {
+   "refdes": "D1",
+   "part_number": "DEMO-0002",
+   "manufacturer_pn": "B340LB-E3/52T",
+   "type": "Diode",
+   "manufacturer": "Vishay",
+   "description": "DIODE SCHOTTKY 40V 3A SMC",
+   "populated": true,
+   "pins": [
+    {
+     "pin": "1",
+     "name": "A",
+     "net": "/VIN_FILT"
+    },
+    {
+     "pin": "2",
+     "name": "K",
+     "net": "/VREF_IN"
+    }
+   ]
+  },
+  {
+   "refdes": "U1",
+   "part_number": "DEMO-0003",
+   "manufacturer_pn": "ADR421BRZ",
+   "type": "IC",
+   "manufacturer": "Analog Devices (Linear Tech)",
+   "description": "IC VREF SERIES 2.5V 8SOIC",
+   "populated": true,
+   "pins": [
+    {
+     "pin": "1",
+     "name": "TP",
+     "net": null
+    },
+    {
+     "pin": "2",
+     "name": "VIN",
+     "net": "/VREF_IN"
+    },
+    {
+     "pin": "3",
+     "name": "NIC",
+     "net": null
+    },
+    {
+     "pin": "4",
+     "name": "GND",
+     "net": "GROUND"
+    },
+    {
+     "pin": "5",
+     "name": "TRIM",
+     "net": null
+    },
+    {
+     "pin": "6",
+     "name": "VOUT",
+     "net": "/VREF_2V5"
+    },
+    {
+     "pin": "7",
+     "name": "NIC",
+     "net": null
+    },
+    {
+     "pin": "8",
+     "name": "TP",
+     "net": null
+    }
+   ]
+  },
+  {
+   "refdes": "C1",
+   "part_number": "DEMO-0004",
+   "manufacturer_pn": "GMC04CG220J50NT-LF",
+   "type": "Capacitor",
+   "manufacturer": "Cal-Chip Electronics",
+   "description": "CAP CER 22PF 50V C0G 0402",
+   "populated": true,
+   "pins": [
+    {
+     "pin": "1",
+     "name": "1",
+     "net": "/VREF_2V5"
+    },
+    {
+     "pin": "2",
+     "name": "2",
+     "net": "GROUND"
+    }
+   ]
+  },
+  {
+   "refdes": "U2",
+   "part_number": "DEMO-0005",
+   "manufacturer_pn": "TMP102AIDRLR",
+   "type": "Sensor",
+   "manufacturer": "Texas Instruments",
+   "description": "SENSOR DIGITAL TEMP I2C/SMBUS 6SOT",
+   "populated": true,
+   "pins": [
+    {
+     "pin": "1",
+     "name": "SCL",
+     "net": "/I2C_SCL"
+    },
+    {
+     "pin": "2",
+     "name": "GND",
+     "net": "GROUND"
+    },
+    {
+     "pin": "3",
+     "name": "ALERT",
+     "net": "/TEMP_ALERT"
+    },
+    {
+     "pin": "4",
+     "name": "ADD0",
+     "net": "GROUND"
+    },
+    {
+     "pin": "5",
+     "name": "V+",
+     "net": "/VREF_2V5"
+    },
+    {
+     "pin": "6",
+     "name": "SDA",
+     "net": "/I2C_SDA"
+    }
+   ]
+  }
+ ],
+ "nets": [
+  {
+   "name": "/VIN",
+   "class": "power",
+   "connections": [
+    {
+     "refdes": "FB1",
+     "pin": "1"
+    }
+   ]
+  },
+  {
+   "name": "/VIN_FILT",
+   "class": "power",
+   "connections": [
+    {
+     "refdes": "FB1",
+     "pin": "2"
+    },
+    {
+     "refdes": "D1",
+     "pin": "1"
+    }
+   ]
+  },
+  {
+   "name": "/VREF_IN",
+   "class": "power",
+   "connections": [
+    {
+     "refdes": "D1",
+     "pin": "2"
+    },
+    {
+     "refdes": "U1",
+     "pin": "2"
+    }
+   ]
+  },
+  {
+   "name": "GROUND",
+   "class": "ground",
+   "connections": [
+    {
+     "refdes": "U1",
+     "pin": "4"
+    },
+    {
+     "refdes": "C1",
+     "pin": "2"
+    },
+    {
+     "refdes": "U2",
+     "pin": "2"
+    },
+    {
+     "refdes": "U2",
+     "pin": "4"
+    }
+   ]
+  },
+  {
+   "name": "/VREF_2V5",
+   "class": "power",
+   "connections": [
+    {
+     "refdes": "U1",
+     "pin": "6"
+    },
+    {
+     "refdes": "C1",
+     "pin": "1"
+    },
+    {
+     "refdes": "U2",
+     "pin": "5"
+    }
+   ]
+  },
+  {
+   "name": "/I2C_SCL",
+   "class": "signal",
+   "connections": [
+    {
+     "refdes": "U2",
+     "pin": "1"
+    }
+   ]
+  },
+  {
+   "name": "/I2C_SDA",
+   "class": "signal",
+   "connections": [
+    {
+     "refdes": "U2",
+     "pin": "6"
+    }
+   ]
+  },
+  {
+   "name": "/TEMP_ALERT",
+   "class": "signal",
+   "connections": [
+    {
+     "refdes": "U2",
+     "pin": "3"
+    }
+   ]
+  }
+ ],
+ "warnings": [],
+ "integrity": {
+  "surum": 1,
+  "algoritma": "sha256",
+  "ozet": "98ea26ed780c2edbb44fde2fe8a7b47a07defa8fdacfb259f0550cef08d6beb5",
+  "bolumler": {
+   "board": "ebd276b6fd1ed56b",
+   "components": "851c661f746ec0a9",
+   "nets": "bcd98cf2b953de50",
+   "warnings": "4f53cda18c2baa0c"
+  },
+  "parcalar": {
+   "FB1": "7e0ee3524747",
+   "D1": "75008baadb4d",
+   "U1": "8e63cfb08ba7",
+   "C1": "0fcd7b062835",
+   "U2": "76e7d45d2ee0"
+  },
+  "not": "Sentetik DEMO-01 verisi (gercek kart verisi degildir)."
+ }
+}

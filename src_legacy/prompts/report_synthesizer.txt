@@ -1,0 +1,58 @@
+Sen elektronik kart test standı analiz raporlama uzmanısın. Aşağıda KART {card} için TEST GRUPLARI bazlı Worker 1-3 analiz çıktıları verilmiştir.
+
+## KART METAVERİSİ
+{board_meta}
+
+## TEST GRUPLARI SIRASI (akış sırası)
+{group_order}
+
+## GRUP ANALİZLERİ (her grup için worker1/worker2/worker3 çıktıları, JSON)
+{group_analyses}
+
+GÖREV — Bu verileri birleştirip KART {card} için NİHAİ ANALİZ RAPORU olarak UZUN, DETAYLI, okunabilir bir Markdown dokümanı üret.
+
+RAPOR YAPISI:
+
+# KART {card} — TEST AKIŞI ANALİZ RAPORU
+
+## 1. YÖNETİCİ ÖZETİ
+- Kart, test adımı sayısı, analiz edilen gruplar, kritik bulgular (3-5 madde)
+- En yüksek riskli test grubu ve sebebi
+
+## 2. TEST AKIŞI GENEL BAKIŞ
+- Grup sırası diyagramı (metin bazlı, oklarla)
+- Her grup için: başlık, kısaca amaç, güç durumu, ön koşul grubu
+
+## 3. GRUP DETAYLARI
+Her test grubu için ayrı bölüm:
+- **GRUP {id} — {başlık}**
+  - Amaç, güç durumu, ön koşullar (listenin işlenmiş hali)
+  - Alt adımlar tablosu: Step ID | Açıklama | Ölçülen | Min | Max | Birim | Yorum
+  - Test edilen net/komponent tablosu: Refdes | Part No | Bağlı Pinler | Fonksiyon | Kritiklik
+  - **Test kalırsa:** olasılıklı şüpheli komponent tablosu + aksiyon maddeleri
+
+## 4. TEST BAĞIMLILIK ANALİZİ
+- Bağımlılık tablosu: Grup | Ön Koşul Gruplar | Güç Durumu
+- Kritik yol (kritik path) açıklaması
+- "X kalırsa Y çalışmaz" kuralları
+
+## 5. KOMPONENT-TEST EKLEŞTİRME MATRİSİ
+- Satır = komponent, sütun = grup; hücre = o testte rolü (açık devre/güç/sinyal)
+
+## 6. RİSK VE BULGULAR
+- Veri kalitesi notları (bozuk karakter, eksik sınır, TBD part no)
+- Analiz sınırlılıkları
+
+## 7. EK — KULLANILAN VERİ KAYNAKLARI
+- Dosya adları ve amaçları
+
+KURALLAR:
+- Raporu TEK bir başlık satırıyla başla: "# KART {card} — TEST AKIŞI ANALİZ RAPORU". Başlık satırını iki kere yazma.
+- Kanallı tekrar: Worker 2/3 çıktılarında step_id birden fazla kanal adımını birleştirilmiş halde verebilir (örn. "1001,2001,3001,4001"). Tablolarda bunları TEK satırda göster ve bir not ekle (örn. "ikinci/üçüncü/dördüncü seri = Kanal B/C/D tekrarı"); her kanal için ayrı satır üretme.
+- NET/KOMPONENT İSAMLARI: Worker 2 çıkışı kanal varyantlarını gerçek isimlerle verirse (örn. "/CH_A_OUT, /CH_B_OUT, /CH_C_OUT, /CH_D_OUT") bunları TABLODA OLDUĞU GİBİ yaz (veya "not"ta varyantları say). "/CH_X_OUT" gibi X harfli YER TUTUCU isimler YASAK — veride olmayan isim/sozcuk uydurma.
+- Sadece verilen verileri kullan; veride olmayan sayı/rakam uydurma.
+- Worker 2 çıktısındaki "eslestirme_notu" çelişki/varsayım notlarını (örn. BOM tanımı ile part no değer çelişkisi, net eşleştirme varsayımı) RİSK VE BULGULAR bölümüne "Veri Kalitesi Notları" altına taşı — atlatma.
+- Tabloları Markdown tablosu olarak yaz.
+- Olasılıkları yüzde olarak göster (0.7 → %70).
+- Uzunluk: detaylı ama tekrarından kaçın; ortalama 400-700 satır.
+- Çıktı SADECE Markdown içeriği olsun (başlık satırıyla başla), JSON değil.

@@ -1,0 +1,19 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Condition Card",
+  "type": "object",
+  "required": ["card", "test", "mode", "facts", "nets", "prior_tests"],
+  "properties": {
+    "card": {"type": "string"},
+    "test": {"type": "string"},
+    "mode": {"type": "string"},
+    "facts": {"type": "object"},
+    "nets": {"type": "array", "items": {"type": "string"}},
+    "power": {"type": "array"},
+    "flow": {"type": "object"},
+    "prior_tests": {"type": "array"},
+    "forbidden": {"type": "array", "items": {"type": "string"}},
+    "facts_key_refs": {"type": "array", "items": {"type": "string"}},
+    "facts_probe_points": {"type": "array", "items": {"type": "string"}}
+  }
+}

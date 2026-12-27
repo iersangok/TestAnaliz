@@ -1,0 +1,163 @@
+# -*- coding: utf-8 -*-
+"""AI API worker runner: chat, tool-calling loop, JSON extraction, logging."""
+import json
+import os
+import re
+import sys
+import time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, 'agent'))
+import agent_decide as ad  # noqa: E402
+
+
+def load_cfg():
+    return ad.load_env()
+
+
+def chat(cfg, messages, max_tokens=None, temperature=0.0, extra=None, timeout=None):
+    return ad.chat(cfg, messages, max_tokens=max_tokens, temperature=temperature,
+                   extra=extra, timeout=timeout)
+
+
+def extract_json(text):
+    if not text:
+        return None
+    t = text.strip()
+    t = re.sub(r'^```(?:json)?\s*', '', t, flags=re.I)
+    t = re.sub(r'\s*```$', '', t)
+    try:
+        return json.loads(t)
+    except Exception:
+        pass
+    i, j = t.find('{'), t.rfind('}')
+    if i >= 0 and j > i:
+        try:
+            return json.loads(t[i:j + 1])
+        except Exception:
+            return None
+    return None
+
+
+def _assistant_msg(msg):
+    out = {'role': 'assistant', 'content': msg.get('content') or ''}
+    if msg.get('tool_calls'):
+        out['tool_calls'] = msg['tool_calls']
+    return out
+
+
+def _digest(results, limit=14000):
+    """Tool sonuclarinin k final icin kompakt ozeti (context sismesini onler)."""
+    rows = []
+    used = 0
+    for name, args, result in reversed(results):
+        row = '%s(%s) -> %s' % (name, json.dumps(args, ensure_ascii=False),
+                                json.dumps(result, ensure_ascii=False))
+        row = row[:2000]
+        if used + len(row) > limit:
+            break
+        rows.append(row)
+        used += len(row) + 1
+    return '\n'.join(reversed(rows))
+
+
+def run_tool_loop(cfg, system, user, tools, impls, max_rounds=6, log_path=None,
+                  max_tokens=None, temperature=0.0, thinking=False):
+    messages = [{'role': 'system', 'content': system},
+                {'role': 'user', 'content': user}]
+    log = []
+    last_content = ''
+    submitted = None
+    results = []
+    pending = False
+    for rnd in range(max_rounds):
+        extra = {}
+        if tools:
+            extra['tools'] = tools
+            extra['tool_choice'] = 'auto'
+        if not thinking:
+            extra['chat_template_kwargs'] = {'enable_thinking': False}
+        data = chat(cfg, messages, extra=(extra or None), max_tokens=max_tokens,
+                    temperature=temperature)
+        ch = (data.get('choices') or [{}])[0]
+        msg = ch.get('message') or {}
+        last_content = msg.get('content') or last_content
+        log.append({'round': rnd, 'message': msg,
+                    'usage': data.get('usage'), 'finish': ch.get('finish_reason')})
+        calls = msg.get('tool_calls') or []
+        if not calls:
+            pending = False
+            break
+        pending = True
+        messages.append(_assistant_msg(msg))
+        for call in calls:
+            fn = (call.get('function') or {})
+            name = fn.get('name')
+            try:
+                args = json.loads(fn.get('arguments') or '{}')
+            except Exception:
+                args = {}
+            if name == 'submit_analysis':
+                submitted = args.get('analysis') or args
+                if isinstance(submitted, str):
+                    parsed = extract_json(submitted)
+                    if parsed is not None:
+                        submitted = parsed
+            impl = impls.get(name)
+            if impl is None:
+                result = {'error': 'bilinmeyen arac: %s' % name}
+            else:
+                try:
+                    result = impl(**args)
+                except Exception as e:
+                    result = {'error': str(e)[:300]}
+            messages.append({'role': 'tool', 'tool_call_id': call.get('id'),
+                             'name': name,
+                             'content': json.dumps(result, ensure_ascii=False)[:120000]})
+            results.append((name, args, result))
+    # tur butcesi dolduysa: toolsuz son tur ile toplanan kaniti JSON'a cevir.
+    if pending and submitted is None and results:
+        digest = _digest(results)
+        fin_user = (user + '\n\nTOPLANAN ARAC KANITI (ozet):\n' + digest +
+                    '\n\nArac kullanma. Yukaridaki kanita dayanarak YALNIZ istenen '
+                    'JSON semasini dondur; aciklama veya giris cumlesi yazma.')
+        extra = {}
+        if not thinking:
+            extra['chat_template_kwargs'] = {'enable_thinking': False}
+        try:
+            data = chat(cfg, [{'role': 'system', 'content': system},
+                              {'role': 'user', 'content': fin_user}],
+                        extra=(extra or None), max_tokens=max_tokens,
+                        temperature=temperature)
+            fin = (((data.get('choices') or [{}])[0].get('message') or {}).get('content')
+                   or '')
+        except Exception as e:
+            fin = ''
+            log.append({'round': max_rounds, 'finalize': True,
+                        'error': str(e)[:300]})
+        if fin.strip():
+            last_content = fin
+            log.append({'round': max_rounds, 'finalize': True,
+                        'message': {'role': 'assistant', 'content': fin},
+                        'usage': data.get('usage'),
+                        'finish': (((data.get('choices') or [{}])[0]).get('finish_reason'))})
+    if log_path:
+        os.makedirs(os.path.dirname(log_path), exist_ok=True)
+        with open(log_path, 'a', encoding='utf-8') as f:
+            for row in log:
+                f.write(json.dumps(row, ensure_ascii=False) + '\n')
+    if submitted is not None:
+        return json.dumps(submitted, ensure_ascii=False)
+    return last_content
+
+
+def tool(name, desc, props, required):
+    return {'type': 'function', 'function': {
+        'name': name, 'description': desc,
+        'parameters': {'type': 'object', 'properties': props, 'required': required}}}
+
+
+def log_event(path, obj):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, 'a', encoding='utf-8') as f:
+        f.write(json.dumps(obj, ensure_ascii=False) + '\n')

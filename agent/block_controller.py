@@ -1,0 +1,963 @@
+# -*- coding: utf-8 -*-
+"""Blok Denetleyici (eski ad: Katman E / Layer E) — Aile Denetçisi.
+
+Aynı test ailesinin (sekans) analiz özetlerini thinking AÇIK bir AI denetçiye
+verir; aile içi tutarlılık/kaçmış hata bulgularını toplar. Major bulgu gelen
+testler `agentic.escalate_test` ile thinking AÇIK ikinci tura (gerekirse üçüncü
+tura) alınır; minor bulgular yalnız raporlanır.
+
+Kimlik ve durum modeli:
+- Sonuçlar occurrence-aware anahtarla (step_id / step_id__hash) tutulur.
+- Her bulgu finding_id, occurrence_key, status, eid, attempts, last_error,
+  verifier_pass, repair_rounds, resolved_at alanlarını taşır.
+- esc_done türetilmiştir: yalnız tüm major bulgular terminal durumdaysa True.
+- Legacy (eski layer_e) chunk'ları okuma uyumludur; esc_done eksikse bitmiş
+  sayılmaz, major bulgular result trigger'larıyla eşleştirilerek taşınır.
+"""
+import argparse
+import hashlib
+import io
+import json
+import os
+import re
+import sys
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, 'agent'))
+import agentic  # noqa: E402
+import evidence  # noqa: E402
+import runner  # noqa: E402
+
+OUT = os.path.join(ROOT, 'output', 'agent', 'block_controller')
+LEGACY_OUT = os.path.join(ROOT, 'output', 'agent', 'layer_e')
+CHUNK = 15
+AUDIT_WORKERS = 6
+ESC_WORKERS = 4
+STATE_VERSION = 2
+
+TERMINAL_MAJOR = {'resolved', 'already_escalated', 'skipped_aggregate',
+                  'deferred_max_rounds'}
+NONTERMINAL_MAJOR = {'major_open', 'escalated', 'failed'}
+
+
+def _short(s, n):
+    return re.sub(r'\s+', ' ', str(s or '')).strip()[:n]
+
+
+def _slug(s):
+    t = re.sub(r'[^A-Za-z0-9]+', '_', str(s or '')).strip('_')
+    return t[:40] or 'aile'
+
+
+def _norm_text(s):
+    return re.sub(r'\s+', ' ', str(s or '')).strip().lower()
+
+
+def _save_json(path, obj):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + '.tmp'
+    with io.open(tmp, 'w', encoding='utf-8') as f:
+        json.dump(obj, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, path)
+
+
+def _load_json(path):
+    try:
+        with io.open(path, encoding='utf-8') as f:
+            return json.load(f)
+    except Exception:
+        return None
+
+
+def _display_test(key):
+    return str(key or '').split('__')[0]
+
+
+def _result_path(card, key):
+    return os.path.join(agentic.RESULTS, str(card), '%s.json' % str(key))
+
+
+def _read_result(card, key):
+    return _load_json(_result_path(card, key))
+
+
+def _is_major(sev):
+    return str(sev or '').lower() in ('major', 'critical', 'kritik')
+
+
+def _safe_find_occurrence(card, key):
+    try:
+        return evidence.find_occurrence(card, key)
+    except Exception:
+        return None
+
+
+def _safe_occurrence_keys_by_step(card, sid):
+    try:
+        return evidence.occurrence_keys_by_step(card, sid)
+    except Exception:
+        return []
+
+
+def families(card):
+    """sekans_adi -> benzersiz occurrence anahtarlari (akis sirasi)."""
+    fam = {}
+    for sp in evidence.occurrence_specs(card, include_headers=True, include_info=True):
+        name = str(sp.get('sequence') or 'diger')
+        fam.setdefault(name, [])
+        if sp['key'] not in fam[name]:
+            fam[name].append(sp['key'])
+    return fam
+
+
+def _is_aggregate(card, key):
+    """Container/aggregate adim mi? Cagri hedefine bakan deterministik kural."""
+    k = str(key or '')
+    step = _safe_find_occurrence(card, k)
+    if step is None:
+        ks = _safe_occurrence_keys_by_step(card, k)
+        if ks:
+            step = _safe_find_occurrence(card, ks[0])
+    if step is None:
+        return False
+    return bool(evidence.is_container_step(card, step))
+
+
+def _finding_id(card, key, severity, issue):
+    raw = '%s|%s|%s|%s' % (card, key, severity, _norm_text(issue))
+    return '%s#%s' % (key, hashlib.sha1(raw.encode('utf-8')).hexdigest()[:10])
+
+
+def _row_eid(key, issues):
+    keytxt = '|'.join(sorted(str(x or '') for x in issues))
+    return '%s:%s' % (key, hashlib.sha1(keytxt.encode('utf-8')).hexdigest()[:12])
+
+
+def _resolve_finding_key(card, chunk_keys, fd):
+    ck = set(chunk_keys)
+    for f in ('occurrence', 'key', 'occurrence_key'):
+        v = fd.get(f)
+        if v and str(v) in ck:
+            return str(v)
+    tid = str(fd.get('test') or '')
+    if tid in ck:
+        return tid
+    matches = [k for k in chunk_keys if _display_test(k) == tid]
+    if len(matches) == 1:
+        return matches[0]
+    if matches:
+        desc = _norm_text(fd.get('description') or '')
+        if desc:
+            for k in matches:
+                st = _safe_find_occurrence(card, k)
+                if st is not None and _norm_text(evidence._desc(st)) == desc:
+                    return k
+        return matches[0]
+    if _safe_find_occurrence(card, tid) is not None:
+        return tid
+    return tid
+
+
+def _new_finding(card, key, fd):
+    sev = str(fd.get('severity') or '').lower()
+    if sev in ('kritik',):
+        sev = 'critical'
+    if sev not in ('critical', 'major', 'minor'):
+        sev = 'major'
+    issue = str(fd.get('issue') or fd.get('message') or '').strip()
+    correction = str(fd.get('correction') or '').strip()
+    st = _safe_find_occurrence(card, key)
+    display = str(st.get('step_id')) if st is not None else _display_test(key)
+    return {
+        'finding_id': _finding_id(card, key, sev, issue),
+        'test': display,
+        'occurrence_key': key,
+        'severity': sev,
+        'issue': issue,
+        'correction': correction,
+        'area': str(fd.get('area') or ''),
+        'status': 'minor' if sev == 'minor' else 'major_open',
+        'eid': None,
+        'attempts': 0,
+        'last_error': '',
+        'verifier_pass': None,
+        'repair_rounds': None,
+        'resolved_at': None,
+    }
+
+
+def _triggers_of(res):
+    return [t for t in ((res or {}).get('triggers') or []) if isinstance(t, dict)]
+
+
+def _trigger_matches_finding(tr, fd):
+    if not isinstance(tr, dict):
+        return False
+    if tr.get('eid') and fd.get('eid') and str(tr.get('eid')) == str(fd.get('eid')):
+        return True
+    fids = tr.get('finding_ids') or []
+    if fd.get('finding_id') and fd['finding_id'] in fids:
+        return True
+    fb = _norm_text(tr.get('feedback'))
+    issue = _norm_text(fd.get('issue'))
+    if fb and issue and len(issue) >= 12 and issue in fb:
+        return True
+    return False
+
+
+def _result_state(card, key):
+    res = _read_result(card, key)
+    if res is None:
+        return {'exists': False, 'ok': False, 'triggers': [],
+                'verifier_pass': False, 'repair_rounds': 0, 'incomplete': True}
+    ver = res.get('verifier') or {}
+    ok = bool(ver.get('pass')) and not (res.get('deterministic_issues') or []) \
+        and not res.get('incomplete')
+    return {
+        'exists': True, 'ok': ok, 'res': res,
+        'triggers': _triggers_of(res),
+        'verifier_pass': bool(ver.get('pass')),
+        'repair_rounds': int(res.get('repair_rounds') or 0),
+        'incomplete': bool(res.get('incomplete')),
+        'det': len(res.get('deterministic_issues') or []),
+    }
+
+
+def _dossier(card, keys):
+    items = []
+    for key in keys:
+        d = _read_result(card, key)
+        if d is None:
+            continue
+        cc = d.get('condition_card') or {}
+        a = d.get('analysis') or {}
+        ex = cc.get('execution_step') or {}
+        occ = cc.get('occurrence') or {}
+        q4 = []
+        for r in (a.get('q4') or [])[:6]:
+            if isinstance(r, dict):
+                q4.append('%s(%s): %s' % (
+                    r.get('ref'), _short(r.get('pin'), 18), _short(r.get('reason'), 65)))
+        minors = [_short(agentic._op_text(i.get('message')), 90)
+                  for i in (d.get('verifier') or {}).get('issues') or []
+                  if str(i.get('severity') or '').lower() == 'minor'][:2]
+        prior = []
+        pts = list(cc.get('prior_tests') or [])
+        pts.sort(key=lambda x: (0 if x.get('precondition') else
+                                (1 if x.get('same_net') else 2), -(x.get('order') or 0)))
+        for p in pts[:6]:
+            prior.append({'test': p.get('test'), 'order': p.get('order'),
+                          'description': _short(p.get('description'), 48),
+                          'mode': p.get('mode'), 'same_net': p.get('same_net'),
+                          'limit_text': _short(p.get('limit_text'), 40)})
+        flow = cc.get('flow') or {}
+        before = [{'order': x.get('order'), 'test': x.get('test'),
+                   'description': _short(x.get('description'), 42)}
+                  for x in (flow.get('numbered_before') or [])[-4:]]
+        setup = [{'order': x.get('order'), 'group': x.get('group'),
+                  'description': _short(x.get('description'), 45)}
+                 for x in (cc.get('setup_cleanup') or [])[:4]]
+        state_all = [sa for sa in (cc.get('state_actions') or [])
+                     if sa.get('kind') != 'power_relay']
+        # En yakin onceki/sonraki durum adimlarini sikistir (ozet baglam).
+        st_before = [sa for sa in state_all if sa.get('relation') == 'before'][-4:]
+        st_after = [sa for sa in state_all if sa.get('relation') == 'after'][:2]
+        state = []
+        for sa in st_before + st_after:
+            state.append({'relation': sa.get('relation'), 'kind': sa.get('kind'),
+                          'test': sa.get('step_id'), 'order': sa.get('order'),
+                          'description': _short(sa.get('description'), 46)})
+        items.append({
+            'key': key,
+            'test': str(d.get('test') or _display_test(key)),
+            'aggregate': _is_aggregate(card, key),
+            'desc': _short(ex.get('description') or occ.get('description'), 90),
+            'sequence': occ.get('sequence'),
+            'order': occ.get('order'),
+            'mode': cc.get('mode'),
+            'intent': cc.get('intent'),
+            'measured_nets': cc.get('measured_nets'),
+            'test_points': [(tp.get('ref'), tp.get('net'))
+                            for tp in (cc.get('test_points') or [])],
+            'q4': q4,
+            'q5': [_short(x, 120) for x in (a.get('q5') or [])[:2]],
+            'q6_prev': _short(a.get('q6_prev'), 150),
+            'q6_next': _short(a.get('q6_next'), 150),
+            'prior_tests': prior,
+            'numbered_before': before,
+            'setup_cleanup': setup,
+            'state_actions': state,
+            'verifier_minor': minors,
+            'verifier_pass': bool((d.get('verifier') or {}).get('pass')),
+            'repair_rounds': d.get('repair_rounds'),
+            'analysis_error': a.get('error'),
+        })
+    return items
+
+
+def audit_chunk(card, fam, keys, cfg, logp=None):
+    dossier = _dossier(card, keys)
+    if not dossier:
+        return None
+    defs, impls, _led = agentic._tools(card)
+    defs = [d for d in defs
+            if (d.get('function') or {}).get('name') != 'submit_analysis']
+    impls.pop('submit_analysis', None)
+    user = ('Aile: %s\nAsagidaki ayni ailedeki test analizi ozetlerini aile-tutarlilik '
+            've kacmis hata acisindan denetle. Her kaydin `key` alani ic occurrence '
+            'anahtaridir; ayni step_id birden fazla kez gecerse finding.occurrence '
+            'alanina ilgili kaydin `key` degerini kopyala. Supheli ref/net/pin icin '
+            'tool kullan. Sonunda YALNIZ JSON dondur.\nAILE_OZETI:\n' % fam +
+            json.dumps(dossier, ensure_ascii=False))
+    content = runner.run_tool_loop(
+        cfg, agentic.system_prompt('block_controller_system.md'), user, defs, impls,
+        max_rounds=4, log_path=logp, max_tokens=100000, thinking=True)
+    out = runner.extract_json(content)
+    if not isinstance(out, dict):
+        out = {'error': 'JSON alinamadi', 'findings': [], 'family_notes': []}
+    out['family'] = fam
+    out['tests'] = list(keys)
+    out['state_version'] = STATE_VERSION
+    if not isinstance(out.get('findings'), list):
+        out['findings'] = []
+    if not isinstance(out.get('family_notes'), list):
+        out['family_notes'] = []
+    notes = list(out['family_notes'])
+    findings = []
+    for fd in out['findings']:
+        if not isinstance(fd, dict):
+            continue
+        key = _resolve_finding_key(card, keys, fd)
+        if key not in set(keys):
+            notes.append('kapsam disi bulgu yok sayildi: %s %s' % (
+                fd.get('test'), _short(fd.get('issue'), 80)))
+            continue
+        findings.append(_new_finding(card, key, fd))
+    out['findings'] = findings
+    out['family_notes'] = notes
+    out['escalated'] = list(out.get('escalated') or [])
+    out['aggregate_skipped'] = list(out.get('aggregate_skipped') or [])
+    out['esc_done'] = False
+    return out
+
+
+def _ensure_findings(card, keys, res):
+    """Earlier/raw audit_chunk ciktisini (veya test ciftlerini) bulgu modeline normalize et."""
+    fs = [fd for fd in (res.get('findings') or []) if isinstance(fd, dict)]
+    if all(('finding_id' in fd and 'status' in fd and 'occurrence_key' in fd)
+           for fd in fs):
+        res['findings'] = fs
+        return False
+    ck = set(keys)
+    out = []
+    for fd0 in fs:
+        key = _resolve_finding_key(card, keys, fd0)
+        if key not in ck:
+            continue
+        out.append(_new_finding(card, key, fd0))
+    res['findings'] = out
+    return True
+
+
+def _derive_chunk_state(card, res):
+    """Bulgu durumlarindan turetilen alanlar; esc_done turetilmistir."""
+    findings = [fd for fd in (res.get('findings') or []) if isinstance(fd, dict)]
+    for fd in findings:
+        key = fd.get('occurrence_key') or str(fd.get('test') or '')
+        fd.setdefault('occurrence_key', key)
+        if str(fd.get('severity') or '').lower() == 'minor':
+            fd['status'] = 'minor'
+            continue
+        if _is_aggregate(card, key) and fd.get('status') in (
+                'major_open', 'escalated', 'failed', None, ''):
+            fd['status'] = 'skipped_aggregate'
+    majors = [fd for fd in findings if _is_major(fd.get('severity'))]
+    res['esc_done'] = all(fd.get('status') in TERMINAL_MAJOR for fd in majors)
+    res['aggregate_skipped'] = [
+        {'test': fd.get('test'), 'occurrence_key': fd.get('occurrence_key'),
+         'issue': fd.get('issue')}
+        for fd in findings if fd.get('status') == 'skipped_aggregate']
+    res['legacy_unverified'] = bool(res.get('legacy_missing_esc')) and not res['esc_done']
+    return res
+
+
+def _normalize_loaded(card, data):
+    """Eski (legacy) chunk'i bulgu-bazli durum modeline tasir. (degisti: bool)."""
+    if not isinstance(data, dict):
+        return False
+    if data.get('state_version') == STATE_VERSION:
+        return False
+    legacy_missing = ('esc_done' not in data) or (data.get('esc_done') is None)
+    old_tests = list(data.get('tests') or [])
+    new_keys = []
+    for t in old_tests:
+        tt = str(t)
+        if _safe_find_occurrence(card, tt) is not None:
+            k = tt
+        else:
+            ks = _safe_occurrence_keys_by_step(card, tt)
+            k = ks[0] if ks else tt
+        if k not in new_keys:
+            new_keys.append(k)
+    data['tests'] = new_keys
+    old_rows = [r for r in (data.get('escalated') or []) if isinstance(r, dict)]
+    old_agg = [str(x.get('issue')) for x in (data.get('aggregate_skipped') or [])
+               if isinstance(x, dict)]
+    new_findings = []
+    for fd0 in data.get('findings') or []:
+        if not isinstance(fd0, dict):
+            continue
+        key = _resolve_finding_key(card, new_keys, fd0)
+        fd = _new_finding(card, key, fd0)
+        if fd['severity'] == 'minor':
+            fd['status'] = 'minor'
+        elif _is_aggregate(card, key):
+            fd['status'] = 'skipped_aggregate'
+        else:
+            st = _result_state(card, key)
+            matched_trig = [tr for tr in st['triggers']
+                            if _trigger_matches_finding(tr, fd)]
+            row_match = None
+            for r in old_rows:
+                rt = str(r.get('test') or '')
+                if rt not in (str(fd['test']), str(key)):
+                    continue
+                rissues = r.get('issues') or ([r.get('issue')] if r.get('issue') else [])
+                if any(_norm_text(fd['issue']) == _norm_text(x) or
+                       (_norm_text(fd['issue']) and _norm_text(fd['issue']) in _norm_text(x))
+                       for x in rissues):
+                    row_match = r
+                    break
+            if matched_trig:
+                tr = matched_trig[0]
+                if tr.get('eid'):
+                    fd['eid'] = tr.get('eid')
+                if st['ok']:
+                    fd['status'] = 'already_escalated'
+                    fd['verifier_pass'] = st['verifier_pass']
+                    fd['repair_rounds'] = st['repair_rounds']
+                else:
+                    fd['status'] = 'failed'
+                    fd['last_error'] = 'legacy trigger var, sonuc basarisiz'
+                    fd['verifier_pass'] = st['verifier_pass']
+                    fd['repair_rounds'] = st['repair_rounds']
+            elif row_match is not None and row_match.get('ok'):
+                fd['status'] = 'resolved'
+                fd['verifier_pass'] = bool(row_match.get('verifier_pass', True))
+                fd['repair_rounds'] = row_match.get('repair_rounds')
+                fd['resolved_at'] = row_match.get('at') or time.strftime('%Y-%m-%d %H:%M:%S')
+                fd['attempts'] = 1
+                if row_match.get('eid'):
+                    fd['eid'] = row_match.get('eid')
+            else:
+                fd['status'] = 'major_open'
+                if str(fd['issue']) in old_agg and not _is_aggregate(card, key):
+                    fd['status'] = 'major_open'
+        new_findings.append(fd)
+    data['findings'] = new_findings
+    data['state_version'] = STATE_VERSION
+    data['migrated_from_legacy'] = True
+    data['legacy_missing_esc'] = bool(legacy_missing)
+    data['escalated'] = old_rows  # legacy satirlar korunur; sonra normalize edilir
+    _derive_chunk_state(card, data)
+    return True
+
+
+def _chunk_descs(card, chunk_size, family_filter):
+    descs = []
+    for fam, keys in families(card).items():
+        if family_filter and family_filter.lower() not in fam.lower():
+            continue
+        done = [k for k in keys if os.path.exists(_result_path(card, k))]
+        if not done:
+            continue
+        for i in range(0, len(done), chunk_size):
+            sub = done[i:i + chunk_size]
+            fname = 'block_controller_%s_%s_%02d.json' % (card, _slug(fam), i // chunk_size)
+            lname = 'layer_e_%s_%s_%02d.json' % (card, _slug(fam), i // chunk_size)
+            descs.append({
+                'idx': len(descs), 'fam': fam, 'sub': sub, 'fname': fname,
+                'fpath': os.path.join(OUT, fname),
+                'legacy_path': os.path.join(LEGACY_OUT, lname),
+            })
+    return descs
+
+
+def _audit_one(card, cfg, desc, force):
+    fpath = desc['fpath']
+    if os.path.exists(fpath) and not force:
+        res = _load_json(fpath)
+        if res is not None:
+            changed = _normalize_loaded(card, res)
+            _derive_chunk_state(card, res)
+            if changed:
+                _save_json(fpath, res)
+            return desc, res, True
+    if os.path.exists(desc.get('legacy_path') or '') and not force:
+        res = _load_json(desc['legacy_path'])
+        if res is not None:
+            _normalize_loaded(card, res)
+            _derive_chunk_state(card, res)
+            _save_json(fpath, res)
+            return desc, res, True
+    logp = os.path.join(agentic.WORK, str(card), '_block_controller_chunks',
+                        desc['fname'][:-5] + '.jsonl')
+    try:
+        res = audit_chunk(card, desc['fam'], desc['sub'], cfg, logp=logp)
+    except Exception as e:
+        res = {'family': desc['fam'], 'tests': desc['sub'], 'error': str(e)[:200],
+               'findings': [], 'family_notes': [], 'escalated': [],
+               'aggregate_skipped': []}
+    if res is None:
+        return desc, None, False
+    res['tests'] = list(res.get('tests') or desc['sub'])
+    _ensure_findings(card, res['tests'], res)
+    res['state_version'] = STATE_VERSION
+    _derive_chunk_state(card, res)
+    _save_json(fpath, res)
+    return desc, res, False
+
+
+def _row_issues(row):
+    iss = row.get('issues')
+    if isinstance(iss, list) and iss:
+        return iss
+    if isinstance(iss, str) and iss.strip():
+        return [iss.strip()]
+    s = row.get('issue')
+    if isinstance(s, str) and s.strip():
+        return [x.strip() for x in s.split('|') if x.strip()]
+    return []
+
+
+def audit_card(card, cfg, chunk_size=CHUNK, escalate=True, family_filter=None,
+               force=False, workers=AUDIT_WORKERS, esc_workers=ESC_WORKERS):
+    os.makedirs(OUT, exist_ok=True)
+    descs = _chunk_descs(card, chunk_size, family_filter)
+    results = {}
+    if descs:
+        with ThreadPoolExecutor(max_workers=max(1, int(workers))) as ex:
+            futs = {ex.submit(_audit_one, card, cfg, d, force): d for d in descs}
+            for fut in as_completed(futs):
+                d = futs[fut]
+                try:
+                    desc, res, existing = fut.result()
+                except Exception as e:
+                    desc, res, existing = d, None, False
+                    print('  [BC] HATA %s / %s: %s' % (card, _slug(d['fam']),
+                                                       str(e)[:160]), flush=True)
+                if res is None:
+                    continue
+                results[desc['idx']] = res
+                if not existing:
+                    print('  [BC] denetim %s / %s: %d bulgu, %d not' % (
+                        card, _slug(desc['fam']),
+                        len(res.get('findings') or []),
+                        len(res.get('family_notes') or [])), flush=True)
+    ordered = [d for d in descs if d['idx'] in results]
+    for d in ordered:
+        _derive_chunk_state(card, results[d['idx']])
+        _save_json(d['fpath'], results[d['idx']])
+
+    save_lock = threading.Lock()
+
+    def _save_chunk_idx(idx):
+        res = results.get(idx)
+        if res is None:
+            return
+        _derive_chunk_state(card, res)
+        _save_json(descs[idx]['fpath'], res)
+
+    if escalate and ordered:
+        tasks = {}
+        for d in ordered:
+            idx = d['idx']
+            res = results[idx]
+            for fi, fd in enumerate(res.get('findings') or []):
+                if not isinstance(fd, dict):
+                    continue
+                if not _is_major(fd.get('severity')):
+                    continue
+                if fd.get('status') in TERMINAL_MAJOR:
+                    continue
+                key = fd.get('occurrence_key') or str(fd.get('test') or '')
+                if _is_aggregate(card, key):
+                    fd['status'] = 'skipped_aggregate'
+                    _save_chunk_idx(idx)
+                    continue
+                st = _result_state(card, key)
+                if not st['exists']:
+                    fd['status'] = 'failed'
+                    fd['last_error'] = 'sonuc dosyasi yok'
+                    _save_chunk_idx(idx)
+                    continue
+                if st['repair_rounds'] >= 2:
+                    fd['status'] = 'deferred_max_rounds'
+                    fd['repair_rounds'] = st['repair_rounds']
+                    _save_chunk_idx(idx)
+                    continue
+                matched = [tr for tr in st['triggers']
+                           if _trigger_matches_finding(tr, fd)]
+                good = [tr for tr in matched if st['ok']]
+                if good:
+                    fd['status'] = 'already_escalated'
+                    if not fd.get('eid') and good[0].get('eid'):
+                        fd['eid'] = good[0].get('eid')
+                    fd['verifier_pass'] = st['verifier_pass']
+                    fd['repair_rounds'] = st['repair_rounds']
+                    _save_chunk_idx(idx)
+                    continue
+                if len(matched) >= 1 and not st['ok']:
+                    fd['last_error'] = 'onceki trigger sonucu basarisiz'
+                tasks.setdefault(key, []).append((idx, fi))
+
+        def _run_esc_group(key, refs):
+            entries = []
+            seen_fid = set()
+            all_idx_ids = sorted({idx for idx, _fi in refs})
+            for idx, fi in refs:
+                res = results.get(idx)
+                if res is None:
+                    continue
+                fds = res.get('findings') or []
+                if fi >= len(fds):
+                    continue
+                fd = fds[fi]
+                fid = fd.get('finding_id')
+                if fid in seen_fid:
+                    continue
+                seen_fid.add(fid)
+                entries.append((idx, fd))
+            if not entries:
+                return None
+            uniq_issues = {}
+            for _idx, fd in entries:
+                uniq_issues.setdefault(_norm_text(fd.get('issue')), fd)
+            issues_list = sorted(uniq_issues.values(), key=lambda x: x.get('issue') or '')
+            issue_strs = [x.get('issue') for x in issues_list]
+            entry_fids = {x.get('finding_id') for _i, x in entries
+                          if x.get('finding_id')}
+            finding_ids = sorted(entry_fids)
+            eid = _row_eid(key, issue_strs)
+            idx_ids = all_idx_ids
+            with save_lock:
+                for idx in idx_ids:
+                    res = results.get(idx)
+                    if res is None:
+                        continue
+                    for fd in res.get('findings') or []:
+                        if fd.get('finding_id') in entry_fids:
+                            fd['status'] = 'escalated'
+                            fd['attempts'] = int(fd.get('attempts') or 0) + 1
+                            fd['eid'] = eid
+                            fd['last_error'] = ''
+                    _save_chunk_idx(idx)
+            parts = []
+            for fd in issues_list:
+                parts.append('[block_controller:%s] %s (duzeltme: %s)' % (
+                    fd.get('area') or 'aile', fd.get('issue'), fd.get('correction')))
+            fb = '\n'.join(parts)
+            display = _display_test(key)
+            r = None
+            err = ''
+            try:
+                r = agentic.escalate_test(
+                    card, display, cfg, feedback=fb, source='block_controller',
+                    occurrence=key, key=key, eid=eid, finding_ids=finding_ids)
+                if r is None:
+                    err = 'eskalasyon sonucu yok (result dosyasi bulunamadi)'
+            except Exception as e:
+                err = str(e)[:200]
+            st = _result_state(card, key)
+            trigger_added = any(
+                (tr.get('eid') and str(tr.get('eid')) == str(eid)) or
+                (tr.get('finding_ids') and
+                 set(finding_ids) & set(tr.get('finding_ids') or []))
+                for tr in st['triggers'])
+            deferred = False
+            if r is not None and not trigger_added:
+                deferred = any(
+                    str(dd.get('source') or '') == 'block_controller' and
+                    dd.get('reason') == 'max_rounds'
+                    for dd in (r.get('deferred_escalations') or []) if isinstance(dd, dict))
+            with save_lock:
+                for idx in idx_ids:
+                    res = results.get(idx)
+                    if res is None:
+                        continue
+                    for fd in res.get('findings') or []:
+                        if fd.get('finding_id') not in entry_fids:
+                            continue
+                        if deferred:
+                            fd['status'] = 'deferred_max_rounds'
+                            fd['repair_rounds'] = st['repair_rounds']
+                            continue
+                        fd['verifier_pass'] = st['verifier_pass']
+                        fd['repair_rounds'] = st['repair_rounds']
+                        if err:
+                            fd['status'] = 'failed'
+                            fd['last_error'] = err
+                        elif st['ok']:
+                            fd['status'] = 'resolved'
+                            fd['last_error'] = ''
+                            fd['verifier_pass'] = True
+                            fd['resolved_at'] = time.strftime('%Y-%m-%d %H:%M:%S')
+                        else:
+                            fd['status'] = 'failed'
+                            fd['last_error'] = 'verifier/det bulgusu kaldi'
+                    _save_chunk_idx(idx)
+            if deferred:
+                print('  [BC] ertelendi (max tur) %s / %s' % (card, display), flush=True)
+                return None
+            status = 'failed'
+            if not err and st['ok']:
+                status = 'resolved'
+            row = {
+                'test': display,
+                'occurrence_key': key,
+                'issue': ' | '.join(str(x) for x in issue_strs),
+                'issues': issue_strs,
+                'issue_count': len(issue_strs),
+                'ok': bool(r is not None and not err and st['ok']),
+                'status': status,
+                'trigger_added': bool(trigger_added),
+                'verifier_pass': bool(st['verifier_pass']),
+                'repair_rounds': st['repair_rounds'],
+                'chunks': idx_ids,
+                'eid': eid,
+                'finding_ids': finding_ids,
+                'error': err,
+                'at': time.strftime('%Y-%m-%d %H:%M:%S'),
+            }
+            with save_lock:
+                for idx in idx_ids:
+                    res = results.get(idx)
+                    if res is None:
+                        continue
+                    rows = [rr for rr in (res.get('escalated') or [])
+                            if isinstance(rr, dict) and rr.get('eid') != eid]
+                    rows.append(row)
+                    res['escalated'] = rows
+                    _save_chunk_idx(idx)
+            print('  [BC] eskalasyon %s / %s: %d bulgu, ver=%s, durum=%s' % (
+                card, display, len(issue_strs), row['verifier_pass'], status),
+                flush=True)
+            return row
+
+        if tasks:
+            with ThreadPoolExecutor(max_workers=max(1, int(esc_workers))) as ex:
+                futs = {ex.submit(_run_esc_group, key, refs): key
+                        for key, refs in tasks.items()}
+                for fut in as_completed(futs):
+                    try:
+                        fut.result()
+                    except Exception as e:
+                        print('  [BC] eskalasyon gorevi hata: %s' % str(e)[:180],
+                              flush=True)
+
+    for d in ordered:
+        _derive_chunk_state(card, results[d['idx']])
+        _save_json(d['fpath'], results[d['idx']])
+
+    # ---- summary + kapanis kapisi ----
+    summary = {'card': str(card), 'at': time.strftime('%Y-%m-%d %H:%M:%S'),
+               'state_version': STATE_VERSION,
+               'chunks': [], 'escalations': [], 'findings': []}
+    for d in ordered:
+        res = results[d['idx']]
+        fds = [fd for fd in (res.get('findings') or []) if isinstance(fd, dict)]
+        summary['chunks'].append({
+            'family': d['fam'],
+            'tests': [_display_test(k) for k in (res.get('tests') or [])],
+            'occurrence_keys': list(res.get('tests') or []),
+            'file': d['fname'],
+            'findings': len(fds),
+            'notes': len(res.get('family_notes') or []),
+            'error': res.get('error'),
+            'esc_done': bool(res.get('esc_done')),
+            'legacy_unverified': bool(res.get('legacy_unverified')),
+            'migrated_from_legacy': bool(res.get('migrated_from_legacy')),
+        })
+        for fd in fds:
+            row = dict(fd)
+            row['family'] = d['fam']
+            summary['findings'].append(row)
+    seen_eid = {}
+    for d in ordered:
+        res = results[d['idx']]
+        for row in res.get('escalated') or []:
+            if not isinstance(row, dict):
+                continue
+            row = dict(row)
+            key = row.get('occurrence_key') or _display_test(row.get('test'))
+            row.setdefault('occurrence_key', key)
+            if not row.get('eid'):
+                iss = []
+                if row.get('issues'):
+                    iss = row.get('issues')
+                elif row.get('issue'):
+                    iss = [row.get('issue')]
+                row['eid'] = _row_eid(key, iss)
+            eid = row['eid']
+            prev = seen_eid.get(eid)
+            if prev is None or (prev.get('status') != 'resolved' and
+                                row.get('status') == 'resolved'):
+                seen_eid[eid] = row
+    summary['escalations'] = list(seen_eid.values())
+
+    # result trigger uzlastirmasi
+    result_eids = set()
+    legacy_no_eid = 0
+    all_keys = set()
+    for d in ordered:
+        all_keys.update(results[d['idx']].get('tests') or [])
+    for key in sorted(all_keys):
+        st = _result_state(card, key)
+        for tr in st['triggers']:
+            if str(tr.get('source') or '') not in ('block_controller', 'layer_e'):
+                continue
+            if tr.get('eid'):
+                result_eids.add(str(tr['eid']))
+            else:
+                legacy_no_eid += 1
+    for row in summary['escalations']:
+        eid = str(row.get('eid') or '')
+        if 'trigger_added' not in row or row.get('trigger_added') is None:
+            row['trigger_added'] = eid in result_eids
+        elif eid not in result_eids and row.get('status') in ('resolved', 'already_escalated'):
+            row['trigger_added'] = False
+    # Ozetin trigger iddiasi: basariyla tamamlanmis satirlar her zaman bir trigger
+    # olayi iddia eder (result'ta eksikse uzlastirma FAIL). Basarisiz satirlar
+    # yalniz trigger gercekten eklendiyse sayilir.
+    summary_eids = {str(r.get('eid')) for r in summary['escalations']
+                    if r.get('eid') and
+                    (r.get('trigger_added') or
+                     r.get('status') in ('resolved', 'already_escalated'))}
+    reconciled = (summary_eids == result_eids) and (legacy_no_eid == 0)
+
+    by_status = {}
+    for fd in summary['findings']:
+        stt = fd.get('status') or 'major_open'
+        by_status[stt] = by_status.get(stt, 0) + 1
+    major_statuses = ['major_open', 'escalated', 'failed', 'resolved',
+                      'already_escalated', 'skipped_aggregate', 'deferred_max_rounds']
+    major_by_status = {s: by_status.get(s, 0) for s in major_statuses}
+    unprocessed = sum(major_by_status[s] for s in ('major_open', 'escalated', 'failed'))
+    failed_count = major_by_status['failed']
+    major_open_count = major_by_status['major_open']
+    legacy_unverified_chunks = sum(
+        1 for c in summary['chunks'] if c.get('legacy_unverified'))
+    chunk_errors = sum(1 for c in summary['chunks'] if c.get('error'))
+    complete = bool(unprocessed == 0 and failed_count == 0 and
+                    major_open_count == 0 and reconciled and
+                    legacy_unverified_chunks == 0 and chunk_errors == 0)
+    summary['counts'] = {
+        'findings': len(summary['findings']),
+        'minor': by_status.get('minor', 0),
+        'major_total': sum(major_by_status.values()),
+        'major_by_status': major_by_status,
+        'escalation_rows': len(summary['escalations']),
+        'escalation_resolved': sum(1 for r in summary['escalations']
+                                   if r.get('status') == 'resolved'),
+        'escalation_failed': sum(1 for r in summary['escalations']
+                                 if r.get('status') == 'failed'),
+    }
+    summary['unprocessed_major'] = unprocessed
+    summary['failed'] = failed_count
+    summary['major_open'] = major_open_count
+    summary['legacy_unverified_chunks'] = legacy_unverified_chunks
+    summary['chunk_errors'] = chunk_errors
+    summary['trigger_reconciliation'] = {
+        'summary_trigger_events': len(summary_eids),
+        'result_trigger_events': len(result_eids),
+        'summary_eids': sorted(summary_eids),
+        'result_eids': sorted(result_eids),
+        'legacy_result_triggers_without_eid': legacy_no_eid,
+        'match': bool(reconciled),
+    }
+    summary['complete'] = complete
+    summary['status'] = 'complete' if complete else 'incomplete'
+    rp = _write_summary(card, summary)
+    print('  [BC] ozet: %s (chunk %d, bulgu %d, eskalasyon %d, durum %s, '
+          'islenmemis major %d, failed %d)' % (
+              rp, len(summary['chunks']), len(summary['findings']),
+              len(summary['escalations']), summary['status'],
+              unprocessed, failed_count), flush=True)
+    if not complete:
+        print('  [BC] UYARI: kapanis kapisi KAPALI: %s' % json.dumps({
+            'unprocessed_major': unprocessed, 'failed': failed_count,
+            'major_open': major_open_count,
+            'legacy_unverified_chunks': legacy_unverified_chunks,
+            'chunk_errors': chunk_errors,
+            'trigger_reconciled': reconciled}), flush=True)
+    return summary
+
+
+def _write_summary(card, summary):
+    rp = os.path.join(OUT, 'block_controller_summary_%s.json' % card)
+    _save_json(rp, summary)
+    return rp
+
+
+def audit_legacy_chunks(card, cfg, escalate=True, esc_workers=ESC_WORKERS):
+    """Legacy layer_e chunk dosyalarini (yeni family bolunmesinden bagimsiz) tara.
+
+    24C icin: eski layer_e_<kart>_*.json dosyalarini bulgu durum modeline tasir,
+    yeni OUT dizinine yazar ve acik major'lari eskalasyona alir.
+    """
+    os.makedirs(OUT, exist_ok=True)
+    if not os.path.isdir(LEGACY_OUT):
+        return {'card': str(card), 'legacy_files': 0}
+    files = sorted(f for f in os.listdir(LEGACY_OUT)
+                   if f.startswith('layer_e_%s_' % card) and f.endswith('.json'))
+    migrated = 0
+    for fn in files:
+        src = os.path.join(LEGACY_OUT, fn)
+        data = _load_json(src)
+        if not isinstance(data, dict):
+            continue
+        dst = os.path.join(OUT, 'block_controller_' + fn[len('layer_e_'):])
+        existing = _load_json(dst)
+        if existing is not None:
+            continue
+        _normalize_loaded(card, data)
+        _derive_chunk_state(card, data)
+        _save_json(dst, data)
+        migrated += 1
+    return audit_card(card, cfg, escalate=escalate, esc_workers=esc_workers)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--cards', required=True)
+    ap.add_argument('--chunk', type=int, default=CHUNK)
+    ap.add_argument('--no-escalate', action='store_true')
+    ap.add_argument('--family', default=None,
+                    help='yalniz adi bu metni iceren aileyi denetle (test icin)')
+    ap.add_argument('--force', action='store_true',
+                    help='mevcut chunk dosyalarini yok say, yeniden denetle')
+    ap.add_argument('--workers', type=int, default=AUDIT_WORKERS,
+                    help='paralel chunk denetim worker sayisi')
+    ap.add_argument('--esc-workers', type=int, default=ESC_WORKERS,
+                    help='paralel test eskalasyon worker sayisi')
+    ap.add_argument('--legacy-scan', action='store_true',
+                    help='eski layer_e chunk dosyalarini tara/tasit')
+    args = ap.parse_args()
+    cfg = runner.load_cfg()
+    for card in [c.strip() for c in args.cards.split(',') if c.strip()]:
+        print('== BLOK DENETLEYICI %s ==' % card, flush=True)
+        if args.legacy_scan:
+            audit_legacy_chunks(card, cfg, escalate=not args.no_escalate,
+                                esc_workers=args.esc_workers)
+        else:
+            audit_card(card, cfg, chunk_size=args.chunk,
+                       escalate=not args.no_escalate,
+                       family_filter=args.family, force=args.force,
+                       workers=args.workers, esc_workers=args.esc_workers)
+
+
+if __name__ == '__main__':
+    main()

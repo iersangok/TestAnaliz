@@ -1,0 +1,25 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Test Analysis",
+  "type": "object",
+  "required": ["q1", "q2", "q3", "q4", "q5", "q6", "facts"],
+  "properties": {
+    "q1": {"type": "string"},
+    "q2": {"type": "string"},
+    "q3": {"type": "string"},
+    "q4": {"type": "array", "items": {"type": "object", "required": ["ref", "reason"],
+      "properties": {"ref": {"type": "string"}, "pin": {"type": "string"}, "reason": {"type": "string"}}}},
+    "q5": {"type": "array", "items": {"type": "string"}},
+    "q6": {"type": "string"},
+    "facts": {"type": "object", "properties": {
+      "measurement": {"type": "string"}, "value_text": {"type": "string"},
+      "unit": {"type": "string"}, "mode": {"type": "string"},
+      "source": {"type": "string"}, "key_refs": {"type": "array", "items": {"type": "string"}},
+      "probe_points": {"type": "array", "items": {"type": "string"}}}},
+    "conditional": {"type": "array", "items": {"type": "object", "properties": {
+      "if_test": {"type": "string"}, "if_status": {"type": "string"}, "then": {"type": "string"}}}},
+    "claims": {"type": "array", "items": {"type": "object"}},
+    "flags": {"type": "array", "items": {"type": "string"}},
+    "open_questions": {"type": "array", "items": {"type": "string"}}
+  }
+}

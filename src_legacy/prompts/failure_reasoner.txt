@@ -1,0 +1,82 @@
+Sen elektronik kart test standı arıza analizi uzmanısın. Aşağıda TEST GRUBU {group_id} için Worker 1 (Test Step Identifier) ve Worker 2 (Component Mapper) çıktıları verilmiştir.
+
+KART: {card}
+
+## WORKER 1 ÇIKTISI (JSON)
+{worker1_output}
+
+## WORKER 2 ÇIKTISI (JSON)
+{worker2_output}
+
+## GRUP SIRASI (test akışındaki konum)
+{group_sequence}
+
+## ÖLÇÜM/KAPI ADIMLARI (pencereden, JSON)
+{measurement_steps}
+
+GÖREV — TEST GRUBU {group_id} için arıza çıkarımı yap:
+
+ÖNEMLİ: Kanal tekrarlı alt adımlar (ör. aynı ölçümün 1001/2001/3001/4001 gibi 4 kanalda tekrarı; Worker 2 bu adımları birleştirilmiş step_id ile verebilir) için AYRI ayrı muhtemel komponent listesi ÜRETME; Worker 2'nin birleşik maddelerini olduğu gibi kullan.
+
+1. **ÖNCEKİ grubun sonuçlarını eleme:**
+   - grup_sirasi.onceki_grup başarılı olmuşsa, o grubun kapsamındaki devreler/arızalar ELENDİRİLMİŞTİR. Bunu "eliminated" listesine yaz (örn. önceki grup "Açık Devre" ise: kısa devre ve açık devre dışındaki arızalar eleme kapsamına girmez — kısa/açık devre O grupta yakalanır, bu grupta elemez).
+   - Bu grup kalırken önceki grup GEÇTİYSE: sorun bu grubun özgün konusundadır (örn. gerilim regülasyonu, sinyal bütünlüğü). "narrowed_to" alanına daralan alanı yaz.
+
+2. **if_fails (bu grup/alt adım kalırsa):** Her alt adım için ve grup seviyesinde:
+   - likely_components: [{refdes, manufacturer_pn, probability, reason}] — probability 0-1 arası, GRUP TOPLAMI 1.0 olmalı (tüm komponentler üzerinden dağıl).
+   - root_causes: Olası kök nedenler (fiziksel: lehim, ESD, aşınma, tolerans, kaynak hatası...), her biri en olası komponentle ilişkilendirilmiş.
+   - action_items: SOMUT, sıralı, ölçülebilir aksiyonlar — araç + yerleşim + beklenen değer belirt (örn. "DMM ile FB101 pin 1-2 arası direnç ölç; beklenen < 1Ω (açık devre olmalıysa > 10MΩ)").
+   - replace_candidates: Değiştirme adayı komponentler (muhtemel + riskli).
+   - measurement_sequence: Ölçüm sıralaması (önce en olasılıklı, en az invaziv).
+
+3. **if_passes_next_fails (bu grup geçti ama SONRAKİ grup kaldıysa):**
+   - eliminated: Bu grubun geçtiği için ELENDİRİLEN şüpheliler.
+   - suspects: Kalan şüpheli alanlar (sonraki grubun kapsamına göre).
+
+4. **group_failure_summary**:
+   - top_3_first_look: En sık görülme olasılığına göre İLK bakılacak 3 nokta (araç + pin + beklenen).
+   - most_likely_root_cause: Tek en muhtemel kök neden cümlesi.
+   - severity: KRITIK/ORTA/DUSUK + gerekçe.
+
+ÇIKTI KURALI: SADECE geçerli bir JSON nesnesi. Şema:
+
+{
+  "group_id": "{group_id}",
+  "eliminated": ["string"],
+  "narrowed_to": "string",
+  "if_fails_by_substep": [
+    {
+      "step_id": "string",
+      "likely_components": [
+        {"refdes": "string", "manufacturer_pn": "string|null", "probability": 0.0, "reason": "string"}
+      ],
+      "root_causes": ["string"],
+      "action_items": ["string"],
+      "replace_candidates": ["string"],
+      "measurement_sequence": ["string"]
+    }
+  ],
+  "if_fails_group": {
+    "likely_components": [{"refdes": "string", "manufacturer_pn": "string|null", "probability": 0.0, "reason": "string"}],
+    "root_causes": ["string"],
+    "action_items": ["string"],
+    "replace_candidates": ["string"]
+  },
+  "if_passes_next_fails": {
+    "eliminated": ["string"],
+    "suspects": ["string"]
+  },
+  "group_failure_summary": {
+    "top_3_first_look": ["string"],
+    "most_likely_root_cause": "string",
+    "severity": "KRITIK|ORTA|DUSUK",
+    "severity_reason": "string"
+  }
+}
+
+Notlar:
+- Olasılıkları Worker 2'nin criticality değerleriyle TUTARLI dağıt (YUKSEK kritiklik → yüksek olasılık).
+- Olasılık değerlerini TEMİZ sayılarla ver: 0.05 katları (0.05, 0.10, 0.15, 0.40 gibi); uzun ondalık yazma (örn. 0.04285714 YASAK).
+- Veride olmayan komponente olasılık verme; Worker 2'nin listesi referans alınır.
+- Kanallı ölçümlerde (Worker 2'nin birleşik maddeleri) refdes alanına kanalları virgülle yazabilirsin (örn. "U1, U2, U3, U4"); replace_candidates'te de aynı biçim geçerli.
+- Action items OPERATÖR tarafından uygulanabilir somutlukta olmalı.

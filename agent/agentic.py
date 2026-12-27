@@ -1,0 +1,1120 @@
+# -*- coding: utf-8 -*-
+"""Full AI API worker agentic orkestrasyonu.
+
+Katman A: controller/kanit (evidence) + card synthesis
+Katman B: analist worker (tool-calling)
+Katman C: akilli verifier + repair
+Katman D: deterministik guardrail
+"""
+import json
+import os
+import re
+import sys
+import time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, 'agent'))
+import evidence  # noqa: E402
+import runner  # noqa: E402
+
+WORK = os.path.join(ROOT, 'output', 'agent', 'work')
+CACHE = os.path.join(ROOT, 'output', 'agent', 'cache')
+RESULTS = os.path.join(ROOT, 'output', 'agent', 'results')
+DOCS = os.path.join(ROOT, 'docs', 'analysis')
+
+
+def _read(path):
+    with open(path, encoding='utf-8') as f:
+        return f.read()
+
+
+def system_prompt(name):
+    return _read(os.path.join(ROOT, 'agent', 'prompts', name))
+
+
+def _norm(s):
+    t = (s or '').lower().replace(',', '.')
+    t = t.replace('–', '-').replace('—', '-').replace('≤', '<=').replace('≥', '>=')
+    return re.sub(r'\s+', ' ', t).strip()
+
+
+def _nums(s):
+    return set(re.findall(r'-?\d+(?:\.\d+)?', _norm(s)))
+
+
+def _floats(s):
+    return [float(x) for x in re.findall(r'-?\d+(?:\.\d+)?', _norm(s))]
+
+
+def _refs(s):
+    return set(re.findall(r'(?<![A-Za-z0-9_.])([A-Z]{1,4}\d{1,5})(?![A-Za-z0-9])', s or ''))
+
+
+_CHAN_SEQ_RE = re.compile(r'\bKANAL[ _-]?([A-D])\b', re.I)
+_CHAN_ROLE_RES = (
+    re.compile(r'\b([A-D])\s*\(', re.I),
+    re.compile(r'\b([A-D])\s*kanal', re.I),
+    re.compile(r'kanal[ıi]?\s*([A-D])\b', re.I),
+)
+_CHAN_NET_RE = re.compile(r'_(?:CH|IN|OUT|SENSE)_([A-D])(?:_|$)')
+
+
+def _test_channel(cc):
+    """Testin ait oldugu kanal (A-D): once sekans adi, sonra aciklama."""
+    seq = str(((cc.get('flow') or {}).get('sequence')) or '')
+    for s in (seq, str(cc.get('test') or '')):
+        m = _CHAN_SEQ_RE.search(s)
+        if m:
+            return m.group(1).upper()
+    return None
+
+
+def _chan_letters(comp):
+    """Bilesen role/pin netlerinden cikarilan kanal harfleri."""
+    out = set()
+    role = str((comp or {}).get('role') or '')
+    for rx in _CHAN_ROLE_RES:
+        for m in rx.finditer(role):
+            out.add(m.group(1).upper())
+    for net in ((comp or {}).get('pins') or {}).values():
+        m = _CHAN_NET_RE.search(str(net))
+        if m:
+            out.add(m.group(1).upper())
+    return out
+
+
+def _compact_tool(name, res):
+    if not isinstance(res, dict):
+        return res
+    if name == 'get_net':
+        if res.get('component'):
+            comp = res['component']
+            return {'input': res.get('input'), 'resolved_as': 'component',
+                    'ref': comp.get('ref'), 'type': comp.get('type'),
+                    'block_id': comp.get('block_id'), 'nets': comp.get('nets'),
+                    'pins': comp.get('pins')}
+        ctx = res.get('context') or {}
+        return {'input': res.get('input'), 'net': res.get('net'),
+                'count': ctx.get('count'),
+                'members': [(m.get('ref'), m.get('pin'))
+                            for m in (ctx.get('members') or [])][:20],
+                'related_rails': (res.get('related_rails') or [])[:10],
+                'candidates': (res.get('candidates') or [])[:10],
+                'error': res.get('error')}
+    if name in ('get_component', 'resolve_ref'):
+        return {k: res.get(k) for k in (
+            'ref', 'type', 'value', 'block_id', 'block_name', 'nets', 'pins',
+            'test_point', 'error', 'candidates')}
+    if name == 'get_block':
+        return {'block_id': res.get('block_id'), 'name': res.get('name'),
+                'kind': res.get('kind'),
+                'function': (res.get('function') or '')[:300],
+                'component_count': len(res.get('components') or []),
+                'components': (res.get('components') or [])[:30],
+                'supply_rails': res.get('supply_rails')}
+    if name == 'get_power':
+        return [{'rail': p.get('rail'),
+                 'source': (p.get('power_tree') or {}).get('source'),
+                 'expected': (p.get('power_tree') or {}).get('expected_voltage')}
+                for p in (res or [])][:10]
+    if name == 'get_prior':
+        return {'prior_tests': [(p.get('test'), p.get('description'), p.get('nets'),
+                                 p.get('limit_text'))
+                                for p in (res.get('prior_tests') or [])][:12],
+                'mode': res.get('mode')}
+    return res
+
+
+def _tools(card):
+    c = evidence.card_obj(card)
+
+    def get_net(net):
+        raw = str(net or '').strip()
+        if raw in (c.comp or {}):
+            comp = evidence.component_context(card, raw)
+            return {'input': raw, 'resolved_as': 'component', 'component': comp}
+        resolved, cands = evidence.resolve_net_name(card, raw)
+        if not resolved:
+            return {'input': raw, 'error': 'net bulunamadi', 'candidates': cands}
+        return {'input': raw, 'net': resolved,
+                'context': evidence.net_context(card, resolved),
+                'related': evidence.related_context(card, resolved),
+                'related_rails': sorted(evidence.related_nets(card, [resolved]))}
+
+    def get_component(ref):
+        return evidence.component_context(card, ref)
+
+    def resolve_ref(ref):
+        cc = evidence.component_context(card, ref)
+        if cc.get('error'):
+            return cc
+        return {'ref': cc.get('ref'), 'type': cc.get('type'), 'value': cc.get('value'),
+                'block_id': cc.get('block_id'), 'block_name': cc.get('block_name'),
+                'nets': cc.get('nets'), 'pins': cc.get('pins'),
+                'test_point': cc.get('test_point'), 'neighbor_refs': cc.get('neighbor_refs')}
+
+    def get_block(block_id):
+        b = (c.blocks or {}).get(block_id)
+        return b or {'error': 'blok yok'}
+
+    def get_power(rail):
+        resolved, cands = evidence.resolve_net_name(card, rail)
+        if not resolved:
+            return {'error': 'ray bulunamadi', 'input': rail, 'candidates': cands}
+        return evidence.power_context(card, [resolved])
+
+    def get_prior(test, occurrence=None):
+        cc = evidence.condition_card(card, test,
+                                     occurrence if occurrence else None)
+        if cc.get('error'):
+            return {'error': cc.get('error')}
+        return {'prior_tests': cc.get('prior_tests'), 'flow': cc.get('flow'),
+                'facts': cc.get('facts'), 'mode': cc.get('mode'),
+                'state_actions': cc.get('state_actions'),
+                'occurrence': cc.get('occurrence'),
+                'context_pack': cc.get('context_pack')}
+
+    def submit_analysis(analysis):
+        return {'ok': True, 'note': 'analiz alindi'}
+
+    defs = [
+        runner.tool('get_net', 'Bir agin uyeleri/rolleri ve iliskili raylar; '
+                               'ref verilirse malzemenin netlerini dondurur.',
+                    {'net': {'type': 'string'}}, ['net']),
+        runner.tool('get_component',
+                    'Bir malzemenin tip/deger/rol/blok/pin-net/komsu bilgisi.',
+                    {'ref': {'type': 'string'}}, ['ref']),
+        runner.tool('resolve_ref',
+                    'Ref -> pin netleri + blok + komsu ref listesi.',
+                    {'ref': {'type': 'string'}}, ['ref']),
+        runner.tool('get_block', 'Bir blogun adi/islevi/komponent listesi.',
+                    {'block_id': {'type': 'string'}}, ['block_id']),
+        runner.tool('get_power', 'Bir rayin guc agaci/iliskili elemanlari.',
+                    {'rail': {'type': 'string'}}, ['rail']),
+        runner.tool('get_prior', 'Bir testin onceki test baglami; occurrence '
+                                  'anahtari verilirse o occurrence baglami.',
+                    {'test': {'type': 'string'},
+                     'occurrence': {'type': 'string'}}, ['test']),
+        runner.tool('submit_analysis', 'Q1-Q6 analiz JSONunu teslim et.',
+                    {'analysis': {'type': 'object'}}, ['analysis']),
+    ]
+    impls = {'get_net': get_net, 'get_component': get_component,
+             'resolve_ref': resolve_ref, 'get_block': get_block,
+             'get_power': get_power, 'get_prior': get_prior,
+             'submit_analysis': submit_analysis}
+    ledger = []
+    wrapped = {}
+    for name, fn in impls.items():
+        def _make(n, f):
+            def _call(**kw):
+                res = f(**kw)
+                try:
+                    ledger.append({'tool': n, 'args': kw,
+                                   'result': _compact_tool(n, res)})
+                    if len(ledger) > 80:
+                        del ledger[:20]
+                except Exception:
+                    ledger.append({'tool': n, 'args': kw,
+                                   'result': {'error': 'compact edilemedi'}})
+                return res
+            return _call
+        wrapped[name] = _make(name, fn)
+    return defs, wrapped, ledger
+
+
+CARD_NOTES_PATH = os.path.join(ROOT, 'agent', 'card_notes.json')
+
+
+def card_note(card):
+    try:
+        with open(CARD_NOTES_PATH, encoding='utf-8') as f:
+            return (json.load(f) or {}).get(str(card)) or ''
+    except Exception:
+        return ''
+
+
+def _user_analyst(cc, feedback=None, previous=None):
+    parts = [
+        'CARD=%s TEST=%s MODE=%s' % (cc.get('card'), cc.get('test'), cc.get('mode')),
+        'Asagidaki condition_card kanittir. Q1-Q6 analizini sistem promptundaki '
+        'JSON semasina gore yaz. Olgulari (limit/birim/mod/kaynak) degistirme.',
+        'ZORUNLU (kural 3c): Analizde adi gececek her malzeme refi icin '
+        'get_component(ref), her net icin get_net(<net>) cagir; get_block listesi '
+        'tek basina kanit degildir. condition_cardda hazir verilen alanlar '
+        '(named_components, test_points, facts_key_refs, nets, facts_probe_points) '
+        'dogrulanmis sayilir.',
+        'BAGLAM KURALI: Onceki testlerde gercekten ne yapildigini context_pack '
+        '(prior_tests, sequence_prior, preconditions, setup_cleanup, state_actions) '
+        've flow alanlarindan oku. Test adi veya step_id tek basina yorum nedeni '
+        'degildir; ayni step_id farkli sequence/description baglaminda AYRI bir test '
+        'olabilir (occurrence.all bu occurrencelari listeler). state_actions '
+        'relation=before/after kayitlari durum degistiren adimlari verir (or. onceki '
+        'FPGA Yazilim Silme, sonraki FPGA Yazilim Yukleme, Configure, LED, guc/role). '
+        'LED/yazilim/configure gibi baglama duyarli testlerde yorumunu bu duruma gore '
+        'kur; gerekli durum adimi contextte hic yoksa open_questions alanina zorunlu '
+        'not yaz.',
+        'YORUM DILI: Uretilen metinlerde Q1, Q2, Q3, Q4, Q5, Q6 veya "Q4 listesi" '
+        'gibi ic kisaltmalar kullanma; uzun adlari kullan: "testte fiziksel olarak '
+        'ne yapildigi", "olculen blok veya ag", "testin amaci ve ozeti", "kontrol '
+        'edilecek malzemeler listesi", "ariza kontrol sirasi", "onceki ve sonraki '
+        'testlerin etkisi". uid degerinden, ic occurrence anahtarindan (step_id__hash) '
+        've ic surec adlarindan soz etme.',
+    ]
+    note = card_note(cc.get('card'))
+    if note:
+        parts.append('KART-SPESIFIK SAHA NOTU (operasyon gercegi; yorumda esas al):')
+        parts.append(note)
+    if cc.get('led_expected_off'):
+        parts.append('TEST-SPESIFIK NOT (zorunlu): ' + cc.get('test_note'))
+    parts += [
+        'CONDITION_CARD:',
+        json.dumps(cc, ensure_ascii=False),
+    ]
+    if previous:
+        parts.append('ONCEKI ANALIZ:')
+        parts.append(json.dumps(previous, ensure_ascii=False))
+    if feedback:
+        parts.append('DUZELTME TALIMATI (zorunlu):')
+        parts.append(feedback)
+    return '\n'.join(parts)
+
+
+_TERM_RULES = [
+    (re.compile(r'\bkısa\s+dalı\b', re.I), 'kısa devre dalı'),
+    (re.compile(r'\bkısa\s+dal\b', re.I), 'kısa devre dalı'),
+    (re.compile(r'\bkısa\s+kol\b', re.I), 'kısa devre yolu'),
+    (re.compile(r'\baçık\s+yol\b', re.I), 'açık devre'),
+    (re.compile(r'\bshort\s+branch\b', re.I), 'kısa devre dalı'),
+]
+
+
+def _term_fix(s):
+    if not isinstance(s, str):
+        return s
+    for pat, rep in _TERM_RULES:
+        s = pat.sub(rep, s)
+    return s
+
+
+def normalize_analysis(a):
+    """Turkce teknik terim + operator dili normalizasyonu (uydurma metin uretmez)."""
+    if not isinstance(a, dict):
+        return a
+    for k in ('q1', 'q2', 'q3', 'q6', 'q6_prev', 'q6_next'):
+        if isinstance(a.get(k), str):
+            a[k] = _op_text(_term_fix(a[k]))
+    if isinstance(a.get('q5'), list):
+        a['q5'] = [_op_text(_term_fix(x)) for x in a['q5']]
+    if isinstance(a.get('q4'), list):
+        for r in a['q4']:
+            if isinstance(r, dict):
+                for k in ('reason', 'pin', 'role', 'note'):
+                    if isinstance(r.get(k), str):
+                        r[k] = _op_text(_term_fix(r[k]))
+            elif isinstance(r, str):
+                pass
+        a['q4'] = [_op_text(x) if isinstance(x, str) else x for x in a['q4']]
+    for k in ('open_questions', 'flags'):
+        if isinstance(a.get(k), list):
+            a[k] = [_op_text(x) if isinstance(x, str) else x for x in a[k]]
+    if isinstance(a.get('conditional'), list):
+        for c in a['conditional']:
+            if isinstance(c, dict) and isinstance(c.get('then'), str):
+                c['then'] = _op_text(c['then'])
+    if isinstance(a.get('claims'), list):
+        for c in a['claims']:
+            if isinstance(c, dict) and isinstance(c.get('text'), str):
+                c['text'] = _op_text(c['text'])
+    f = a.get('facts')
+    if isinstance(f, dict):
+        for k in ('source', 'value_text', 'measurement'):
+            if isinstance(f.get(k), str):
+                f[k] = _op_text(_term_fix(f[k]))
+        if isinstance(f.get('probe_points'), list):
+            f['probe_points'] = [_op_text(x) if isinstance(x, str) else x
+                                 for x in f['probe_points']]
+    if not a.get('q6') and (a.get('q6_prev') or a.get('q6_next')):
+        a['q6'] = ' '.join(x for x in (a.get('q6_prev'), a.get('q6_next')) if x).strip()
+    return a
+
+
+def analyst(card, test, occurrence, cfg, feedback=None, previous=None, thinking=False):
+    cc = evidence.condition_card(card, test, occurrence)
+    if cc.get('error'):
+        return {'error': cc['error']}, cc
+    defs, impls, ledger = _tools(card)
+    logp = os.path.join(WORK, str(card), '%s.jsonl' % test)
+    content = runner.run_tool_loop(
+        cfg, system_prompt('analyst_system.md'), _user_analyst(cc, feedback, previous),
+        defs, impls, max_rounds=8, log_path=logp, max_tokens=100000,
+        thinking=thinking)
+    analysis = runner.extract_json(content)
+    if analysis is None:
+        # tek retry: yalniz JSON
+        content2 = runner.run_tool_loop(
+            cfg, system_prompt('analyst_system.md'),
+            _user_analyst(cc, feedback, previous) + '\nYALNIZ JSON dondur; aciklama yazma.',
+            defs, impls, max_rounds=3, log_path=logp, max_tokens=100000,
+            thinking=thinking)
+        analysis = runner.extract_json(content2)
+    if analysis is None:
+        analysis = {'error': 'JSON alinamadi', 'raw': (content or '')[:2000]}
+    if not isinstance(analysis, dict):
+        analysis = {'error': 'JSON obje degil', 'raw': str(analysis)[:2000]}
+    analysis = normalize_analysis(analysis)
+    analysis['_meta'] = {'card': str(card), 'test': str(test),
+                         'occurrence': cc.get('occurrence'), 'at': time.strftime('%Y-%m-%d %H:%M:%S')}
+    return analysis, cc, ledger
+
+
+def deterministic_issues(cc, analysis):
+    issues = []
+    if analysis.get('error'):
+        issues.append({'severity': 'critical', 'area': 'analysis',
+                       'message': analysis['error'], 'correction': 'Gecerli JSON analiz dondur.'})
+        return issues
+    facts = cc.get('facts') or {}
+    exp = facts.get('limit_text') or ''
+    af = analysis.get('facts') or {}
+    val = af.get('value_text') or ''
+    unit = af.get('unit') or ''
+    # limit / birim
+    if exp:
+        if not val:
+            issues.append({'severity': 'critical', 'area': 'limit',
+                           'message': 'facts.value_text bos; beklenen %s' % exp,
+                           'correction': 'facts.value_text ve unit alanlarini kanittan doldur.'})
+        else:
+            en, an = _floats(exp), _floats(val)
+            if en and not all(any(abs(e - a) <= 1e-6 for a in an) for e in en):
+                issues.append({'severity': 'critical', 'area': 'limit',
+                               'message': 'limit degeri uyusmuyor: beklenen %s, yazilan %s' % (exp, val),
+                               'correction': 'Limit degerini condition_card.facts.limit_text ile aynen kullan.'})
+        if facts.get('unit') and unit and _norm(unit) != _norm(facts.get('unit')):
+            issues.append({'severity': 'critical', 'area': 'unit',
+                           'message': 'birim uyusmuyor: beklenen %s, yazilan %s' % (facts.get('unit'), unit),
+                           'correction': 'Birimi condition_card.facts.unit ile aynen kullan.'})
+        if facts.get('unit') and not unit and facts.get('unit') not in _norm(val):
+            issues.append({'severity': 'major', 'area': 'unit',
+                           'message': 'birim yazilmamis; beklenen %s' % facts.get('unit'),
+                           'correction': 'Birimi belirt.'})
+    if af.get('mode') and cc.get('mode') and af.get('mode') != cc.get('mode'):
+        _pair = {str(af.get('mode')), str(cc.get('mode'))}
+        if _pair not in ({'other', 'none'},):
+            issues.append({'severity': 'major', 'area': 'mode',
+                           'message': 'mod uyusmuyor: beklenen %s, yazilan %s' % (cc.get('mode'), af.get('mode')),
+                           'correction': 'facts.mode alanini condition_card.mode ile aynen kullan.'})
+    # yasaklar: oneriler Q5'te yasar; negasyon-farkinda, yalniz Q5 taranir.
+    blob = ' '.join([str(analysis.get(k) or '') for k in ('q1', 'q2', 'q3', 'q6')] +
+                    [str(x) for x in (analysis.get('q5') or [])])
+    q5join = ' '.join(str(x) for x in (analysis.get('q5') or []))
+    for f in evidence.forbidden_hits(q5join, cc.get('forbidden') or []):
+        issues.append({'severity': 'critical', 'area': 'relevance',
+                       'message': 'yasak kontrol gecmis: %s' % f,
+                       'correction': 'Bu test moduna uygun olmayan bu kontrolu kaldir.'})
+    # Q5 disi malzeme: yalniz kanit-erisimli ref'ler serbest.
+    q4refs = set()
+    for r in (analysis.get('q4') or []):
+        if isinstance(r, dict) and r.get('ref'):
+            q4refs.add(str(r['ref']))
+    # test noktasi olcumu: olculen dugum test_points[].net olmali; Q4 bu zincirle kesismeli.
+    tps = cc.get('test_points') or []
+    if tps:
+        tp_nets = [t.get('net') for t in tps if t.get('net')]
+        mblob = ' '.join([
+            str(analysis.get('q2') or ''),
+            str((analysis.get('facts') or {}).get('source') or ''),
+            ' '.join(str(x) for x in ((analysis.get('facts') or {}).get('probe_points') or [])),
+        ])
+        if tp_nets and not any(n in mblob for n in tp_nets):
+            issues.append({'severity': 'major', 'area': 'q2',
+                           'message': 'olculen test noktasi neti analizde yok: %s' % ', '.join(tp_nets),
+                           'correction': 'Q2 ve facts.source icinde olculen dugumu test_points[].net '
+                                         'olarak aynen yaz: %s.' % ', '.join(tp_nets)})
+        cobj = evidence.card_obj(cc['card'])
+        scope = set()
+        for net in tp_nets:
+            for ref, _pin in (cobj.nets.get(net) or []):
+                scope.add(str(ref))
+            for ref, _pin in (cobj.nets.get(net) or []):
+                for n2 in ((cobj.comp.get(ref) or {}).get('pins') or {}).values():
+                    if not n2:
+                        continue
+                    for r2, _p2 in (cobj.nets.get(n2) or [])[:80]:
+                        scope.add(str(r2))
+        if q4refs and scope and not (q4refs & scope):
+            issues.append({'severity': 'major', 'area': 'q4',
+                           'message': 'Q4 olculen test noktasi zinciriyle kesismiyor: %s' % ', '.join(tp_nets),
+                           'correction': 'Q4e olculen dugumun kendisini, seri/pull-up elemanini ve '
+                                         'ust-kaynak aktif elemanini ekle.'})
+    # Q4 alan tipi: ref alanina net adi yazilamaz; ayni ref/pin tekrarlanmaz.
+    seen_q4 = set()
+    for row in (analysis.get('q4') or []):
+        if not isinstance(row, dict):
+            continue
+        ref = str(row.get('ref') or '')
+        pin = str(row.get('pin') or '')
+        if ref.startswith('/'):
+            issues.append({'severity': 'major', 'area': 'q4',
+                           'message': 'Q4 ref alaninda net adi var: %s' % ref,
+                           'correction': 'Q4 ref alanina malzeme refi yaz; net adini reason icinde an.'})
+        key = (ref, pin)
+        if key in seen_q4:
+            issues.append({'severity': 'minor', 'area': 'q4',
+                           'message': 'Q4 satiri tekrar ediyor: %s %s' % (ref, pin),
+                           'correction': 'Ayni ref/pin satirini tekrarlama.'})
+        seen_q4.add(key)
+    # kanal testi: Q4'e yalniz testin kanalinin elemanlari girer.
+    comps = evidence.card_obj(cc['card']).comp or {}
+    chan = _test_channel(cc)
+    if chan:
+        for ref in sorted(q4refs):
+            letters = _chan_letters(comps.get(ref))
+            letters.discard(chan)
+            if letters:
+                issues.append({
+                    'severity': 'major', 'area': 'q4',
+                    'message': 'test KANAL_%s iken Q4te %s kanalina ait ref var: %s'
+                               % (chan, ','.join(sorted(letters)), ref),
+                    'correction': 'Q4te yalniz KANAL_%s elemanlarini kullan; %s baska '
+                                  'kanala aittir.' % (chan, ref)})
+                break
+    # direnc topolojisi: pull-up/pull-down seri eleman gibi anlatilamaz.
+    for row in (analysis.get('q4') or []):
+        if not isinstance(row, dict):
+            continue
+        ref = str(row.get('ref') or '')
+        comp = comps.get(ref) or {}
+        if str(comp.get('type') or '').lower() != 'resistor':
+            continue
+        role = _norm(comp.get('role') or '')
+        reason = _norm(row.get('reason') or '')
+        if any(k in role for k in ('pull-up', 'pull up', 'pullup',
+                                   'pull-down', 'pull down', 'pulldown')):
+            m = re.search(r'seri\s+(?:diren[cç]|eleman)', reason)
+            if m:
+                tail = reason[m.start():m.start() + 80]
+                if 'değil' not in tail and 'degil' not in tail:
+                    issues.append({
+                        'severity': 'major', 'area': 'q5',
+                        'message': '%s role bilgisine gore pull-up/pull-down; analizde '
+                                   'seri eleman olarak anlatilmis' % ref,
+                        'correction': '%s kanit role bilgisine gore pull-up/pull-down; '
+                                      'bunu seri direnc gibi anlatma.' % ref})
+    # isimdas entegreler (ray adini tasiyan IC'ler) Q4'te olmali (voltage/hv).
+    if cc.get('mode') in ('voltage', 'hv'):
+        missing = [r for r in (cc.get('namesake_refs') or []) if r not in q4refs]
+        for ref in missing:
+            issues.append({'severity': 'major', 'area': 'q4',
+                           'message': 'olculen rayin isimdas entegresi Q4te yok: %s' % ref,
+                           'correction': 'Olculen rayi besleyen/tasiyan tum isimdas IC '
+                                         've regülatörleri Q4e ekle: %s.' % ', '.join(missing)})
+            break
+    nets = set(cc.get('nets') or [])
+    related = evidence.related_nets(cc['card'], nets) if nets else set()
+    reach = set()
+    for net in (nets | related):
+        for row in evidence.net_context(cc['card'], net, limit=90)['members']:
+            reach.add(str(row.get('ref')))
+    allowed = q4refs | set(cc.get('facts_key_refs') or []) | reach
+    # bir hop komsuluk: Q4/ana ref'lerle ayni neti paylasan ref'ler de kanit kapsaminda.
+    card_comps = evidence.card_obj(cc['card']).comp or {}
+    netmap = {}
+    for net, members in (evidence.card_obj(cc['card']).nets or {}).items():
+        for ref, _pin in members:
+            netmap.setdefault(str(ref), set()).add(net)
+    seeds = q4refs | set(cc.get('facts_key_refs') or [])
+    # onceki test adlarinda gecen ref'ler (or. '30070 (LA01 ...)') baglam referansidir.
+    prior_desc_refs = set()
+    for p in (cc.get('prior_tests') or []):
+        prior_desc_refs |= _refs(p.get('description') or '')
+    allowed |= prior_desc_refs
+    for ref in seeds:
+        for net in netmap.get(ref, ()):
+            for row in evidence.net_context(cc['card'], net, limit=90)['members']:
+                allowed.add(str(row.get('ref')))
+    # Q5 ref uydurma denetimi verifier'a birakildi (card_known_refs gorur); burada
+    # deterministik ref kontrolu yok, boylece PS1/DIO1 gibi enstruman/bank adlari
+    # ve kartta olan TP/parcalar yanlis pozitif uretmez.
+    q5text = ' '.join(str(x) for x in (analysis.get('q5') or []))
+    _ = q4refs  # scope bilgisi (verifier icin condition_card'da mevcut)
+    # ezber
+    if 'oncelik: en ucuz' in _norm(q5text) or 'öncelik: en ucuz' in (q5text or '').lower():
+        issues.append({'severity': 'major', 'area': 'style',
+                       'message': 'ezber "Oncelik: en ucuz..." cumlesi',
+                       'correction': 'Test-spesifik, gerekceli bir oncelik sirasi yaz.'})
+    return issues
+
+
+def _user_verifier(cc, analysis, ledger=None, det=None):
+    note = card_note(cc.get('card'))
+    head = ''
+    if note:
+        head = ('KART-SPESIFIK SAHA NOTU (operasyon gercegi; kanit say):\n' + note + '\n\n')
+    parts = [head + 'Asagidaki kanit ve analizi denetle. Gerekirse tool kullan; '
+             'sonunda yalniz JSON verdict dondur.\n'
+             'BAGLAM KURALI: Onceki testlerin ne yaptigini context_pack '
+             '(prior_tests, sequence_prior, preconditions, setup_cleanup, '
+             'state_actions before/after) ve flow alanlarindan dogrula; yalniz test '
+             'adi veya step_id yetmez. Ayni step_id farkli sequence/description '
+             'baglaminda ayri test olabilir (occurrence.all). LED/yazilim/configure '
+             'testlerinde durum adimlari (yazilim yukleme/silme, configure, LED) '
+             'contextte yoksa veya analiz bunlari yok saymissa major issue yaz; '
+             'analiz open_questions durum notu tasimiyorsa bunu da issue yap. '
+             'Uretilen issue/correction metinlerinde Q1-Q6 veya "Q4 listesi" gibi ic '
+             'kisaltmalar kullanma; uzun adlari kullan. uid ve ic occurrence '
+             'anahtarindan soz etme.\n'
+             'CONDITION_CARD:\n' + json.dumps(cc, ensure_ascii=False) +
+             '\nANALYSIS:\n' + json.dumps(analysis, ensure_ascii=False)]
+    if ledger:
+        parts.append('\nTOOL_EVIDENCE (analistin gercek tool cagrilari; kanit say):')
+        parts.append(json.dumps(ledger[-60:], ensure_ascii=False))
+    if det:
+        parts.append('\nDETERMINISTIK BULGULAR (analist metnine karsi otomatik kontroller; '
+                     'her birini analiz metni ve kanitla karsilastir; gercek ihlal mi '
+                     'false positive mi karar ver ve det_reviews listesinde isaretle):')
+        parts.append(json.dumps(det, ensure_ascii=False))
+    return '\n'.join(parts)
+
+
+def _severity_pass(issues):
+    """pass yalniz kritik/major issue yoksa true."""
+    for i in issues or []:
+        if str(i.get('severity') or '').lower() in ('critical', 'major'):
+            return False
+    return True
+
+
+def _confirm_det(det, ver):
+    """Verifier'in det_reviews hakemligi: false positive isaretlenenleri ayirir.
+
+    Eslestirme: mesaj metni (normalize) ortusmesi + alan uyumu. Eslesmeyen veya
+    verdict'i false_positive olmayan bulgular TRUE POSITIVE kalir (guvenli taraf).
+    """
+    def _n(s):
+        return re.sub(r'\s+', ' ', str(s or '')).strip().lower()
+
+    reviews = (ver or {}).get('det_reviews') or []
+    confirmed, fps = [], []
+    for i in det or []:
+        msg = _n(i.get('message'))
+        area = str(i.get('area') or '').lower()
+        fp = None
+        for r in reviews:
+            if not isinstance(r, dict):
+                continue
+            verdict = _n(r.get('verdict') or r.get('result'))
+            if verdict not in ('false_positive', 'false positive', 'fp', 'false', 'yanlis'):
+                continue
+            rmsg = _n(r.get('message') or r.get('issue') or '')
+            rarea = str(r.get('area') or '').lower()
+            if rarea and area and rarea != area:
+                continue
+            same = bool(rmsg) and (
+                rmsg == msg or
+                (len(rmsg) >= 10 and rmsg in msg) or
+                (len(msg) >= 10 and msg in rmsg) or
+                (len(rmsg) >= 14 and len(msg) >= 14 and
+                 (rmsg[:30] in msg or msg[:30] in rmsg)))
+            if same:
+                fp = r
+                break
+        if fp is not None:
+            fps.append({'issue': i,
+                        'verifier_reason': fp.get('reason') or fp.get('why') or ''})
+        else:
+            confirmed.append(i)
+    return confirmed, fps
+
+
+def ai_verify(card, test, cc, analysis, cfg, ledger=None, thinking=False, det=None):
+    logp = os.path.join(WORK, str(card), '%s_verify.jsonl' % test)
+    defs, impls, _vledger = _tools(card)
+    defs = [d for d in defs if (d.get('function') or {}).get('name') != 'submit_analysis']
+    impls.pop('submit_analysis', None)
+    user = _user_verifier(cc, analysis, ledger, det=det)
+    content = runner.run_tool_loop(cfg, system_prompt('verifier_system.md'),
+                                   user, defs, impls,
+                                   max_rounds=3, log_path=logp, max_tokens=100000,
+                                   thinking=thinking)
+    ver = runner.extract_json(content)
+    if ver is None:
+        # JSON gelmezse toolsuz son bir tur; thinking ayni sekilde korunur.
+        content2 = runner.run_tool_loop(
+            cfg, system_prompt('verifier_system.md'),
+            user + '\nYALNIZ JSON verdict dondur; aciklama yazma.',
+            [], {}, max_rounds=1, log_path=logp, max_tokens=100000,
+            thinking=thinking)
+        ver = runner.extract_json(content2)
+    if ver is None:
+        return {'pass': False, 'issues': [{
+                    'severity': 'major', 'area': 'style',
+                    'message': 'verifier JSON verdict uretemedi',
+                    'correction': 'Verifier tekrar calistirilmali; analiz denetlenmedi.'}],
+                'corrections': ['Verifier gecerli JSON verdict donduremedi.'],
+                'note': 'verifier JSON alinamadi'}
+    ver.setdefault('issues', [])
+    ver.setdefault('corrections', [])
+    ver.setdefault('det_reviews', [])
+    # Operator metninde Q1..Q6/uid gibi ic kisaltmalar kalmasin (depolanan verdict dahil).
+    for i in ver.get('issues') or []:
+        if isinstance(i, dict):
+            for k in ('message', 'correction'):
+                if isinstance(i.get(k), str):
+                    i[k] = _op_text(i[k])
+    ver['corrections'] = [_op_text(c) if isinstance(c, str) else c
+                          for c in (ver.get('corrections') or [])]
+    # pass yalniz issue siddetinden hesaplanir (modelin celiskili pass beyani gecersiz).
+    ver['model_pass'] = bool(ver.get('pass'))
+    ver['pass'] = _severity_pass(ver['issues'])
+    return ver
+
+
+def _repair_feedback(det, ver):
+    lines = []
+    for i in det or []:
+        lines.append('[det:%s] %s (duzeltme: %s)' % (
+            i.get('area'), i.get('message'), i.get('correction')))
+    if ver and not ver.get('pass'):
+        for i in (ver.get('issues') or []):
+            sev = str(i.get('severity') or '').lower()
+            if sev in ('critical', 'major'):
+                lines.append('[%s:%s] %s (duzeltme: %s)' % (
+                    sev, i.get('area'), i.get('message'), i.get('correction')))
+        for c in (ver.get('corrections') or []):
+            if c not in lines:
+                lines.append('[ver] ' + str(c))
+    return '\n'.join(lines)
+
+
+def _save_result(card, test, result, key=None):
+    rk = str(key or test)
+    for path in (os.path.join(CACHE, str(card), '%s.json' % rk),
+                 os.path.join(RESULTS, str(card), '%s.json' % rk)):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        tmp = path + '.tmp'
+        with open(tmp, 'w', encoding='utf-8') as f:
+            json.dump(result, f, ensure_ascii=False, indent=1)
+        os.replace(tmp, path)
+
+
+def _result_obj(card, test, cc, analysis, det, ver, rounds, ledger,
+                incomplete=False, triggers=None, det_fp=None, key=None):
+    r = {'card': str(card), 'test': str(test), 'condition_card': cc,
+         'analysis': analysis, 'deterministic_issues': det,
+         'det_false_positives': det_fp or [],
+         'verifier': ver, 'repair_rounds': rounds, 'tool_evidence': ledger,
+         'incomplete': bool(incomplete),
+         'occurrence_key': str(key or test),
+         'at': time.strftime('%Y-%m-%d %H:%M:%S')}
+    if triggers is not None:
+        r['triggers'] = triggers
+    return r
+
+
+def _repair_loop(card, test, occurrence, cfg, analysis, cc, ledger,
+                 det, ver, rounds, max_repairs, first_feedback='', on_round=None,
+                 det_fp=None):
+    """Onarim/eskalasyon turu: analist + verifier thinking ACIK."""
+    fb = first_feedback
+    while rounds < max_repairs:
+        if not fb:
+            fb = _repair_feedback(det, ver)
+        if not fb:
+            break
+        analysis2, cc2, ledger2 = analyst(card, test, occurrence, cfg,
+                                          feedback=fb, previous=analysis,
+                                          thinking=True)
+        fb = ''
+        if analysis2.get('error'):
+            break
+        analysis, cc = analysis2, cc2
+        if ledger2:
+            ledger = (ledger or []) + ledger2
+        rounds += 1
+        det_raw = deterministic_issues(cc, analysis)
+        ver = ai_verify(card, test, cc, analysis, cfg, ledger=ledger,
+                        thinking=True, det=det_raw)
+        det, det_fp = _confirm_det(det_raw, ver)
+        if on_round is not None:
+            on_round(analysis, cc, ledger, det, ver, rounds, det_fp)
+        if det or not ver.get('pass'):
+            fb = _repair_feedback(det, ver)
+    return analysis, cc, ledger, det, ver, rounds, det_fp
+
+
+def run_test(card, test, occurrence, cfg, force=False, max_repairs=2,
+             result_key=None):
+    key = str(result_key or test)
+    cachep = os.path.join(CACHE, str(card), '%s.json' % key)
+    cached = None
+    if os.path.exists(cachep) and not force:
+        with open(cachep, encoding='utf-8') as f:
+            cached = json.load(f)
+        if not cached.get('incomplete'):
+            return cached
+    triggers = None
+    det_fp = []
+    if cached is not None:
+        # Yarim kalan tur: son kaydedilen tur durumundan devam (tur 1 tekrar edilmez).
+        cc = cached.get('condition_card') or {}
+        analysis = cached.get('analysis') or {}
+        ledger = cached.get('tool_evidence') or []
+        det = cached.get('deterministic_issues') or []
+        det_fp = cached.get('det_false_positives') or []
+        ver = cached.get('verifier') or {}
+        rounds = int(cached.get('repair_rounds') or 0)
+        triggers = cached.get('triggers')
+    else:
+        # Tur 1 (hizli): analist ve verifier thinking KAPALI.
+        analysis, cc, ledger = analyst(card, test, occurrence, cfg, thinking=False)
+        det_raw = deterministic_issues(cc, analysis)
+        ver = ai_verify(card, test, cc, analysis, cfg, ledger=ledger,
+                        thinking=False, det=det_raw)
+        det, det_fp = _confirm_det(det_raw, ver)
+        rounds = 0
+        need = bool(det or not ver.get('pass'))
+        _save_result(card, test, _result_obj(card, test, cc, analysis, det, ver,
+                                             rounds, ledger, incomplete=need,
+                                             det_fp=det_fp, key=key), key=key)
+
+    def _on_round(a_, cc_, led_, det_, ver_, r_, fp_):
+        need_more = bool(det_ or not ver_.get('pass')) and r_ < max_repairs
+        _save_result(card, test, _result_obj(
+            card, test, cc_, a_, det_, ver_, r_, led_,
+            incomplete=need_more, triggers=triggers, det_fp=fp_, key=key), key=key)
+
+    # Major/det varsa tur 2 ve gerekirse tur 3 thinking ACIK.
+    if det or not ver.get('pass'):
+        analysis, cc, ledger, det, ver, rounds, det_fp = _repair_loop(
+            card, test, occurrence, cfg, analysis, cc, ledger, det, ver,
+            rounds, max_repairs, on_round=_on_round, det_fp=det_fp)
+    final_incomplete = bool(det or not ver.get('pass')) and rounds < max_repairs
+    result = _result_obj(card, test, cc, analysis, det, ver, rounds, ledger,
+                         incomplete=final_incomplete, triggers=triggers,
+                         det_fp=det_fp, key=key)
+    _save_result(card, test, result, key=key)
+    return result
+
+
+def escalate_test(card, test, cfg, feedback='', source='block_controller',
+                  max_repairs=2, occurrence=None, key=None, eid=None,
+                  finding_ids=None):
+    """Blok Denetleyici veya dis tetikleyici: var olan sonucu thinking ACIK turla ilerlet.
+
+    Tur 1 sonrasi cagrilirsa: tur 2 (thinking acik) -> verifier hata bulursa
+    tur 3 (thinking acik) -> sonra mevcut davranisla durur (max 2 onarim).
+    rounds >= max_repairs ise trigger EKLENMEZ; deferred_escalations'a yazilir.
+    """
+    rk = str(key or test)
+    rp = os.path.join(RESULTS, str(card), '%s.json' % rk)
+    if not os.path.exists(rp):
+        return None
+    with open(rp, encoding='utf-8') as f:
+        res = json.load(f)
+    cc = res.get('condition_card') or evidence.condition_card(card, test, occurrence)
+    analysis = res.get('analysis') or {}
+    ledger = res.get('tool_evidence') or []
+    det = res.get('deterministic_issues') or []
+    det_fp = res.get('det_false_positives') or []
+    ver = res.get('verifier') or {}
+    rounds = int(res.get('repair_rounds') or 0)
+    trig = list(res.get('triggers') or [])
+    fb = _repair_feedback(det, ver)
+    if feedback:
+        fb = (fb + '\n' if fb else '') + feedback
+    if rounds >= max_repairs or not fb:
+        deferred = list(res.get('deferred_escalations') or [])
+        deferred.append({'source': source, 'at': time.strftime('%Y-%m-%d %H:%M:%S'),
+                         'feedback': (feedback or '')[:500],
+                         'reason': 'max_rounds' if rounds >= max_repairs else 'no_feedback'})
+        res['deferred_escalations'] = deferred[-20:]
+        _save_result(card, test, res, key=rk)
+        return res
+    same_eid = bool(eid) and any(
+        isinstance(t, dict) and t.get('eid') == str(eid) and
+        t.get('source') == source for t in trig)
+    if not same_eid:
+        trec = {'source': source, 'at': time.strftime('%Y-%m-%d %H:%M:%S'),
+                'feedback': (feedback or '')[:500]}
+        if eid:
+            trec['eid'] = str(eid)
+        if finding_ids:
+            trec['finding_ids'] = [str(x) for x in finding_ids]
+        trig.append(trec)
+
+    def _on_round(a_, cc_, led_, det_, ver_, r_, fp_):
+        need_more = bool(det_ or not ver_.get('pass')) and r_ < max_repairs
+        _save_result(card, test, _result_obj(
+            card, test, cc_, a_, det_, ver_, r_, led_,
+            incomplete=need_more, triggers=trig, det_fp=fp_, key=rk), key=rk)
+
+    analysis, cc, ledger, det, ver, rounds, det_fp = _repair_loop(
+        card, test, occurrence, cfg, analysis, cc, ledger, det, ver,
+        rounds, max_repairs, first_feedback=fb, on_round=_on_round,
+        det_fp=det_fp)
+    final_incomplete = bool(det or not ver.get('pass')) and rounds < max_repairs
+    out = _result_obj(card, test, cc, analysis, det, ver, rounds, ledger,
+                      incomplete=final_incomplete, triggers=trig, det_fp=det_fp,
+                      key=rk)
+    _save_result(card, test, out, key=rk)
+    return out
+
+
+def synthesize(card, cfg, force=False):
+    cachep = os.path.join(CACHE, str(card), '_card_synthesis.json')
+    if os.path.exists(cachep) and not force:
+        with open(cachep, encoding='utf-8') as f:
+            return json.load(f)
+    cs = evidence.card_summary(card)
+    user = ('Asagidaki kart kanit ozetinden 03 on bloklarini uret. Yalniz JSON dondur.\n'
+            'CARD_SUMMARY:\n' + json.dumps(cs, ensure_ascii=False))
+    note = card_note(card)
+    if note:
+        user = ('KART-SPESIFIK SAHA NOTU (operasyon gercegi; yorumda esas al):\n' + note +
+                '\n\n' + user)
+    logp = os.path.join(WORK, str(card), '_card_synthesis.jsonl')
+    content = runner.run_tool_loop(cfg, system_prompt('card_synthesis_system.md'),
+                                   user, [], {}, max_rounds=1, log_path=logp,
+                                   max_tokens=16000)
+    syn = runner.extract_json(content) or {}
+    syn['_meta'] = {'card': str(card), 'at': time.strftime('%Y-%m-%d %H:%M:%S')}
+    os.makedirs(os.path.dirname(cachep), exist_ok=True)
+    with open(cachep, 'w', encoding='utf-8') as f:
+        json.dump(syn, f, ensure_ascii=False, indent=1)
+    return syn
+
+
+_OP_LONG = {
+    '1': 'testte fiziksel olarak ne yapıldığı',
+    '2': 'ölçülen blok veya ağ',
+    '3': 'testin amacı ve özeti',
+    '4': 'kontrol edilecek malzemeler listesi',
+    '5': 'arıza kontrol sırası',
+    '6': 'önceki ve sonraki testlerin etkisi',
+}
+_OP_TERMS = [
+    ('Q1–Q6', 'test analizi'), ('Q1-Q6', 'test analizi'),
+    ('Q1–Q5', 'test analizi'), ('Q1-Q5', 'test analizi'),
+    ('Q4 listesindeki', 'kontrol edilecek malzemeler listesindeki'),
+    ('Q4 listesine', 'kontrol edilecek malzemeler listesine'),
+    ('Q4 listesini', 'kontrol edilecek malzemeler listesini'),
+    ('Q4 listesi', 'kontrol edilecek malzemeler listesi'),
+    ('Q4 listesinde', 'kontrol edilecek malzemeler listesinde'),
+    ('Q4 satırı', 'kontrol edilecek malzeme satırı'),
+    ('Q4 satırları', 'kontrol edilecek malzeme satırları'),
+    ('Q5 adımları', 'arıza kontrol sırası adımları'),
+    ('Q5 adımı', 'arıza kontrol sırası adımı'),
+]
+_OP_AREAS = {'q1': 'fiziksel test', 'q2': 'ölçülen blok/ağ',
+             'q3': 'test amacı', 'q4': 'kontrol edilecek malzemeler',
+             'q5': 'arıza kontrol sırası', 'q6': 'önceki/sonraki test etkisi'}
+
+
+def _q_phrase(n, suf=''):
+    """Q kısaltması + Türkçe ekini operatör dilindeki uzun ada çevir."""
+    suf = (suf or '').lower()
+    if n == '4':
+        table = {
+            '': 'kontrol edilecek malzemeler listesi',
+            'te': 'kontrol edilecek malzemeler listesinde',
+            'ta': 'kontrol edilecek malzemeler listesinde',
+            'de': 'kontrol edilecek malzemeler listesinde',
+            'da': 'kontrol edilecek malzemeler listesinde',
+            'teki': 'kontrol edilecek malzemeler listesindeki',
+            'deki': 'kontrol edilecek malzemeler listesindeki',
+            'taki': 'kontrol edilecek malzemeler listesindeki',
+            'daki': 'kontrol edilecek malzemeler listesindeki',
+            'e': 'kontrol edilecek malzemeler listesine',
+            'a': 'kontrol edilecek malzemeler listesine',
+            'i': 'kontrol edilecek malzemeler listesini',
+            'ı': 'kontrol edilecek malzemeler listesini',
+            'u': 'kontrol edilecek malzemeler listesini',
+            'ü': 'kontrol edilecek malzemeler listesini',
+            'in': 'kontrol edilecek malzemeler listesinin',
+            'ın': 'kontrol edilecek malzemeler listesinin',
+            'nin': 'kontrol edilecek malzemeler listesinin',
+            'nın': 'kontrol edilecek malzemeler listesinin',
+        }
+        return table.get(suf, table[''])
+    if n == '5':
+        table = {
+            '': 'arıza kontrol sırası',
+            'te': 'arıza kontrol sırasında',
+            'ta': 'arıza kontrol sırasında',
+            'de': 'arıza kontrol sırasında',
+            'da': 'arıza kontrol sırasında',
+            'teki': 'arıza kontrol sırasındaki',
+            'deki': 'arıza kontrol sırasındaki',
+            'e': 'arıza kontrol sırasına',
+            'a': 'arıza kontrol sırasına',
+            'i': 'arıza kontrol sırasını',
+            'ı': 'arıza kontrol sırasını',
+            'u': 'arıza kontrol sırasını',
+            'ü': 'arıza kontrol sırasını',
+            'in': 'arıza kontrol sırasının',
+            'ın': 'arıza kontrol sırasının',
+            'nin': 'arıza kontrol sırasının',
+            'nın': 'arıza kontrol sırasının',
+        }
+        return table.get(suf, table[''])
+    long = _OP_LONG[n]
+    if not suf:
+        return long
+    if n == '6':
+        t = {'te': 'etkisinde', 'ta': 'etkisinde', 'de': 'etkisinde',
+             'da': 'etkisinde', 'teki': 'etkisindeki', 'deki': 'etkisindeki'}
+        if suf in t:
+            return 'önceki ve sonraki testlerin ' + t[suf]
+        return long
+    if suf in ('te', 'de', 'ta', 'da', 'teki', 'deki'):
+        return long + ' bölümünde'
+    if suf in ('e', 'a', 'i', 'ı', 'in', 'ın'):
+        return long + ' bölümü'
+    return long
+
+
+def _op_text(s):
+    """Operatör metninden Q1..Q6 / uid / ic occurrence anahtari sizintisini temizler."""
+    t = str(s or '')
+    if not t:
+        return t
+    for a, b in _OP_TERMS:
+        t = t.replace(a, b)
+    t = re.sub(r'\bQ([1-6])\s*[-–—/]\s*Q([1-6])\b', 'test analizi', t)
+    t = re.sub(r"\bQ([1-6])(?:['’]([A-Za-zÇĞİÖŞÜçğıöşü]+))?",
+               lambda m: _q_phrase(m.group(1), (m.group(2) or '')), t)
+    # ic occurrence anahtari (step_id__hash) gorunurse yalniz step_id'yi birak
+    t = re.sub(r'\b(\d{3,9})__[0-9a-f]{6,12}\b', r'\1', t)
+    # uid ic terimi operatore/ajana yorum metninde gosterilmez
+    t = re.sub(r'(?i)\buid\b\s*', '', t)
+    return t
+
+
+def _op_area(a):
+    k = str(a or '').lower()
+    return _OP_AREAS.get(k, str(a or ''))
+
+
+def render(card, syn, results, validation=None):
+    lines = ['# %s — Agentic Test Analizi (AI API worker)' % card, '']
+    lines.append('**Kaynaklar:** analyzedschems + test programı (full.json); '
+                 'test analizi AI API worker tarafından, kanıt paketi + akıllı verifier ile üretildi.')
+    lines.append('')
+    lines.append('## 1. Temel Kavramlar — Kartın Çalışma Mantığı')
+    lines.append(_op_text(syn.get('working_logic_md')) or '_uretilmedi_')
+    lines.append('')
+    lines.append('## 2. Güç')
+    lines.append(_op_text(syn.get('power_md')) or '_uretilmedi_')
+    lines.append('')
+    lines.append('## 3. Sinyal Zinciri')
+    lines.append(_op_text(syn.get('signal_md')) or '_uretilmedi_')
+    lines.append('')
+    lines.append('## 4. Test Akışının Genel Resmi')
+    lines.append(_op_text(syn.get('test_flow_md')) or '_uretilmedi_')
+    lines.append('')
+    if syn.get('power_rails'):
+        lines.append('### Güç Rayları')
+        for r in syn['power_rails']:
+            lines.append(_op_text('- **%s** (%s): kaynak %s; giriş %s; kontrol %s; yükler %s; sıra %s' % (
+                r.get('rail'), r.get('kind'), r.get('source'), r.get('input'),
+                r.get('control'), ', '.join(r.get('loads') or []), r.get('sequence'))))
+        lines.append('')
+    lines.append('## 5. Test Analizleri')
+    lines.append('')
+    id_counts = {}
+    for res in results:
+        id_counts[str(res.get('test'))] = id_counts.get(str(res.get('test')), 0) + 1
+    for res in results:
+        a = res.get('analysis') or {}
+        cc = res.get('condition_card') or {}
+        lines.append('### Test %s — %s' % (res.get('test'), (cc.get('execution_step') or {}).get('description', '')))
+        occ = cc.get('occurrence') or {}
+        if id_counts.get(str(res.get('test')), 0) > 1 or res.get('occurrence_key') not in (None, str(res.get('test'))):
+            if occ.get('sequence'):
+                lines.append('_Sekans: %s (sıra %s)_' % (_op_text(occ.get('sequence')), occ.get('order')))
+        lines.append('')
+        if a.get('error'):
+            lines.append('_Analiz alınamadı: %s_' % a['error'])
+            continue
+        lines.append('**Testte fiziksel olarak ne yapılır**')
+        lines.append(_op_text(a.get('q1') or ''))
+        lines.append('')
+        lines.append('**Şemanın hangi bloğu / ağı ölçülür**')
+        lines.append(_op_text(a.get('q2') or ''))
+        lines.append('')
+        lines.append('**Testin amacı ve özeti**')
+        lines.append(_op_text(a.get('q3') or ''))
+        lines.append('')
+        lines.append('**Kontrol edilecek malzemeler**')
+        for r in (a.get('q4') or []):
+            if isinstance(r, dict):
+                lines.append('- %s%s: %s' % (r.get('ref'), (' ' + str(r.get('pin'))) if r.get('pin') else '',
+                                             _op_text(r.get('reason') or '')))
+            else:
+                lines.append('- %s' % _op_text(r))
+        lines.append('')
+        lines.append('**Test kalırsa hangi malzeme hangi sırada kontrol edilmeli**')
+        for i, step in enumerate(a.get('q5') or [], 1):
+            lines.append('%d. %s' % (i, _op_text(step)))
+        lines.append('')
+        lines.append('**Önceki ve sonraki testlerin etkisi**')
+        prev = a.get('q6_prev') or a.get('q6') or ''
+        nxt = a.get('q6_next') or ''
+        lines.append('**Önceki testler ile bağlam:**')
+        lines.append(_op_text(prev) if prev else 'Önceki bağımsız kanıt yok.')
+        lines.append('')
+        lines.append('**Sonraki testler ile bağlam:**')
+        lines.append(_op_text(nxt) if nxt else 'Sonraki testlerle doğrudan bağlam yok.')
+        lines.append('')
+        f = a.get('facts') or {}
+        lines.append('_Olgular: limit %s; birim %s; mod %s; kaynak %s._' % (
+            f.get('value_text'), f.get('unit'), f.get('mode'), f.get('source')))
+        det = res.get('deterministic_issues') or []
+        det_fp = res.get('det_false_positives') or []
+        ver = res.get('verifier') or {}
+        lines.append('_Denetim: deterministik %d sorun; verifier %s%s._' % (
+            len(det), 'PASS' if ver.get('pass') else 'FAIL',
+            (' (%d det false-positive verifier tarafından elendi)' % len(det_fp))
+            if det_fp else ''))
+        issues = ver.get('issues') or []
+        hard = [i for i in issues if str(i.get('severity') or '').lower()
+                in ('critical', 'major')]
+        minors = [i for i in issues if str(i.get('severity') or '').lower() == 'minor']
+        if hard or det or not ver.get('pass'):
+            lines.append('')
+            lines.append('**Denetçi bulguları (major/kritik):**')
+            for i in list(det) + hard:
+                lines.append('- [%s:%s] %s%s' % (
+                    i.get('severity'), _op_area(i.get('area')), _op_text(i.get('message')),
+                    (' (öneri: %s)' % _op_text(i.get('correction'))) if i.get('correction') else ''))
+        if det_fp:
+            lines.append('')
+            lines.append('**Verifier tarafından elenen det bulguları (false positive):**')
+            for x in det_fp:
+                i = x.get('issue') or {}
+                lines.append('- [%s:%s] %s (gerekçe: %s)' % (
+                    i.get('severity'), _op_area(i.get('area')), _op_text(i.get('message')),
+                    _op_text(x.get('verifier_reason') or '')))
+        if minors:
+            lines.append('')
+            lines.append('**Denetçi notları (minor):**')
+            for i in minors:
+                lines.append('- [%s] %s%s' % (
+                    _op_area(i.get('area')), _op_text(i.get('message')),
+                    (' (öneri: %s)' % _op_text(i.get('correction'))) if i.get('correction') else ''))
+        lines.append('')
+    if validation:
+        lines.append('## 6. Doğrulama Özeti')
+        lines.append('Doğruluk: **%.1f%%** (%d test).' % (
+            validation.get('accuracy', 0) * 100, validation.get('count', 0)))
+        for d in validation.get('details', []):
+            lines.append('- %s: %.0f%% %s' % (d['test'], d['score'] * 100,
+                                              'PASS' if d['score'] >= 0.95 else 'FAIL'))
+        lines.append('')
+    outdir = os.path.join(DOCS, str(card))
+    os.makedirs(outdir, exist_ok=True)
+    path = os.path.join(outdir, 'agentic_%s.md' % card)
+    with open(path, 'w', encoding='utf-8', newline='\n') as f:
+        f.write('\n'.join(lines))
+    return path

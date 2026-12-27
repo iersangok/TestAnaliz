@@ -1,0 +1,395 @@
+# Test Analiz — Agentic Kart Test Analiz Sistemi (v2 · Sanitized Şablon)
+
+Elektronik kart test standlarının (TestStand) test akışlarını, kart şemasının blok/malzeme
+analiziyle eşleştirerek **kanıta dayalı test analizi** üreten ajan tabanlı sistem.
+
+Bu klasör, gerçek projenin **temizlenmiş çalışma kopyasıdır**:
+
+> **Veri güvenliği notu:** Burada gerçek kartlara ait şematik, BOM, netlist, test akışı
+> veya test analizi çıktısı **yoktur**. Tüm gerçek veriler dışarıda bırakılmıştır; yapıyı
+> ve akışı göstermek için tamamen sentetik **`DEMO-01` (`90000001`)** kartı üretilmiştir.
+> `data/datasheets/` altında yalnızca bu örnek kartta kullanılan 5 gerçek ticari malzemenin
+> herkese açık üretici datasheet JSON'ları vardır. `.git` geçmişi taşınmamıştır.
+
+---
+
+## 1. Proje ne yapıyor?
+
+Bir kart ve bir test numarası verildiğinde operatöre/bakım mühendisine şu altı sorunun
+cevabını **kanıt göstererek** üretir:
+
+| # | Soru | Cevabın dayanağı |
+|---|------|------------------|
+| Q1 | Bu testte **fiziksel olarak ne yapıldı**? (hangi hat, hangi ölçüm, hangi limit) | `data/testseqs/*_full.json` adım metinleri, limitler, Setup/Cleanup, `PreCond` |
+| Q2 | Testin **şematik karşılığı** hangi blok/ağ? | `data/analyzedschems/` blokları + `data/netlists/` pin-net haritası |
+| Q3 | Testin **amacı ve özeti** ne? | Q1 + Q2 sentezi |
+| Q4 | Test hangi **malzemeleri** hangi bacaklarıyla kontrol ediyor? | Blok bileşenleri, pin→net, ölçüm noktası zinciri |
+| Q5 | Test **kalırsa** hangi malzeme hangi **sırayla** kontrol edilmeli? | Topoloji, `fault_hints`, güç ağacı, ölçüm niyeti |
+| Q6 | **Önceki/sonraki testlerin etkisi** ne? | Akış topolojisi, `prior_tests`, `state_actions`, koşullu eleme |
+
+Temel ilke: **“Akıl ajanda, el araçta.”** Deterministik Python kodu yalnızca veriyi okur,
+kanıt paketini üretir, kayıt/cache işlerini yönetir ve guardrail uygular; yorumu ve tanı
+muhakemesini AI analist ajanı yapar, bağımsız AI verifier denetler.
+
+### Neden ajan tabanlı?
+
+Eski yaklaşımda (bkz. `src_legacy/`) tüm akıl Python kurallarına gömülüydü: hangi
+malzemenin önemli olduğu, hangi önerinin yazılacağı sabit şablonlarla belirleniyordu.
+Bu, bağlamı kaçıran ve her testte benzer klişeler üreten bir yapı doğuruyordu. Yeni
+yaklaşımda:
+
+- deterministik katman yalnızca **olguları** çıkarır: limit, birim, net, pin, önkoşul,
+  tekrar/occurrence, güç ağacı;
+- AI analist testin fiziğini ve topolojisini araç çağırarak doğrular;
+- AI verifier bağımsız olarak analizi denetler ve düzeltme talimatı üretir;
+- Blok Denetleyici (eski adı **Layer E**) aynı test ailesindeki analizleri topluca
+  tutarlılık açısından denetler.
+
+---
+
+## 2. Katmanlar / bloklar
+
+Sistem beş ana katmandan oluşur:
+
+### Katman A — Controller / Kanıt çıkarıcı (`agent/evidence.py`)
+
+Girdi dosyalarını okur ve her test için `condition_card` üretir:
+
+- `data/analyzedschems/<kart>_analyzedschems.json` içindeki blokları, malzemeleri,
+  pin→net bağlantılarını, `verified_rails`, `power_tree`, `expected_measurements`,
+  `fault_hints`, `test_points`, `dc_operating_points` alanlarını yükler
+  (`docs/analysis/_analiz_core.py` içindeki `AnCard`).
+- `data/testseqs/<kart>_full.json` içindeki TestStand adımlarını gezer.
+- **Occurrence modeli:** aynı `step_id` farklı açıklama/sekansla geçiyorsa ayrı
+  occurrence olur; ilk occurrence anahtarı `step_id`, sonrakiler `step_id__<hash>`.
+- **Akış sırası:** `module.sekans` / `calls_subsequence` alt-sekans bağları DFS ile
+  gezilir; iç içe sekans yapısından kanonik test sırası çıkarılır.
+- **Limit/olgu çıkarımı:** `olcumler` > `aciklama_metni` > `limit` alanı önceliğiyle
+  limit, birim, mod (`voltage`, `current`, `unpowered_resistance`, `monitor`,
+  `threshold_sweep`, `led`, `temp`, `hv`...) belirlenir; çelişki ve sembolik limit
+  işaretlenir.
+- **Ölçüm niyeti:** `verify_open`, `verify_no_short`, `verify_continuity`,
+  `verify_short_path`, `measure`.
+- **Bağlam paketi (`context_pack`):** `sequence_prior`, `setup_cleanup`,
+  `preconditions`, `state_actions` (firmware/configure/LED/güç-role, relation=before/after),
+  `prior_tests` (aynı net > ilişkili net > aynı sekans > aynı üst grup).
+- Ayrıca ajan araçlarının kullandığı yardımcı sorgular: `get_component`,
+  `get_net`, `resolve_ref`, `get_block`, `get_power`, `get_prior`, `card_summary`.
+
+### Katman A2 — Card Synthesis (`agentic.synthesize`)
+
+Kart başına bir kez çalışır (`_card_synthesis.json` cache'lenir) ve blok/güç/test akışı
+özetinden şu bölümleri üretir:
+
+- `working_logic_md` — kartın çalışma mantığı
+- `power_md` — güç mimarisi
+- `signal_md` — sinyal zinciri
+- `test_flow_md` — test akışının genel resmi
+- `power_rails` — ray/kaynak/giriş/kontrol/yük/sıra tablosu
+- `claims`, `open_questions`
+
+### Katman B — Analist AI ajanı (`agentic.analyst`)
+
+Bir testin `condition_card`'ını ve sistem promptunu (`agent/prompts/analyst_system.md`)
+alır, tool-calling döngüsüyle çalışır (`runner.run_tool_loop`):
+
+- Sağlanan akılsız araçlar: `get_component`, `get_net`, `resolve_ref`, `get_block`,
+  `get_power`, `get_prior`, `submit_analysis`.
+- **Kanıt zorunluluğu:** analizde adı geçen her ref/net için ilgili aracın çağrılması
+  ve sonucunun görülmesi gerekir; tool çağrıları `tool_evidence` defterine yazılır ve
+  verifier'a taşınır.
+- Model tool-calling döngüsünü `submit_analysis` çağırmadan bitirirse veya tur bütçesi
+  dolarsa son bir araçsız turda toplanan kanıt özeti verilerek JSON çıktısı istenir.
+- Çıktı şeması: `q1`, `q2`, `q3`, `q4[{ref,pin,reason}]`, `q5[]`, `q6_prev`, `q6_next`,
+  `facts`, `conditional`, `claims`, `flags`, `open_questions`.
+- `normalize_analysis` Türkçe teknik terimleri ve operatör dilini düzeltir; Q1–Q6/uid/
+  iç occurrence anahtarı gibi iç kısaltmaları metinden temizler.
+
+### Katman C — Bağımsız AI Verifier (`agentic.ai_verify`)
+
+Analistin çıktısını `condition_card`, `tool_evidence` ve deterministik bulgularla birlikte
+`agent/prompts/verifier_system.md` promptuyla denetler:
+
+- Limit/birim/mod tutarlılığı, kaynak yönü, test noktası/ölçülen düğüm, Q4 kapsamı,
+  Q5 ⊆ Q4 kapsamı, Q6 önceki/sonraki ayrımı, alaka, ezber cümle, operatör dili.
+- Şüpheli ref/net/pin için verifier da araç çağırabilir.
+- **`det_reviews` hakemliği:** deterministik guardrail'lerin ürettiği her bulgu için
+  `true_positive` / `false_positive` kararı verir. `false_positive` işaretlenen bulgu
+  onarımı tetiklemez; eşleşmeyen veya `true_positive` kalan bulgular korunur.
+- `pass` alanı modelin beyanına değil, kalan kritik/major issue listesine göre yeniden
+  hesaplanır (`model_pass` saklanır).
+
+### Katman D — Deterministik Guardrail (`agentic.deterministic_issues`)
+
+Analiz metnine karşı otomatik kontroller çalıştırır (`agent/evidence.py` destekli):
+
+- limit/birim/mode uyuşmazlığı,
+- `forbidden` listedeki yasak kontrollerin olumlu bağlamda önerilmesi,
+- Q4 satırlarında ref yerine net adı yazılması / tekrar eden ref+pin,
+- kanal testlerinde başka kanala ait ref kullanımı,
+- pull-up/pull-down direncinin seri eleman gibi anlatılması,
+- ray adını taşıyan (“isimdaş”) entegrelerin Q4'te eksik olması,
+- ölçülen test noktası netinin analizde/açıklamada bulunmaması,
+- Q4'ün ölçülen test noktası zinciriyle kesişmemesi,
+- ezber “Öncelik: en ucuz...” cümlesi.
+
+### Katman E — Blok Denetleyici (eski adı: Layer E) (`agent/block_controller.py`)
+
+Tekil verifier bir testi incelerken, aynı **test ailesindeki** (genellikle aynı sekans)
+testler arasındaki tutarsızlıkları ve kaçmış hataları topluca denetleyen aile
+denetçisidir. `agent/layer_e.py` yalnızca eski import/CLI uyumluluğu için ince bir
+yönlendirmedir.
+
+Çalışma şekli:
+
+1. **Aile çıkarımı:** `occurrence_specs` üzerinden `sekans_adi` → occurrence anahtarları
+   gruplanır; yalnız sonucu olan testler işlenir.
+2. **Parçalama:** aileler `CHUNK=15`'lik parçalara bölünür; `AUDIT_WORKERS=6` ile paralel
+   denetlenir. Sonuçlar `output/agent/block_controller/` altında
+   `block_controller_<kart>_<aile>_<nn>.json` olarak tutulur.
+   Eski `output/agent/layer_e/layer_e_*.json` dosyaları okunup yeni bulgu modeline
+   otomatik normalize edilir (`state_version=2`).
+3. **Dossier (kanıt özeti):** her test için sıra, sekans, mod, intent, ölçülen netler,
+   Q4 özeti, Q5 ilk adımları, Q6 önceki/sonraki, prior testler, numbered_before,
+   setup/cleanup, state_actions, verifier minor notları ve aggregate/container bilgisi
+   sıkıştırılarak denetçiye verilir.
+4. **AI aile denetimi:** `prompts/block_controller_system.md` ile düşünme (thinking) açık
+   tool-calling turu (`max_rounds=4`) çalışır; gerekirse `get_component`/`get_net` ile
+   kanıt doğrulanır.
+5. **Bulgu durum modeli:** her bulgu `finding_id`, `test`, `occurrence_key`, `severity`,
+   `issue`, `correction`, `area`, `status`, `eid`, `attempts`, `last_error`,
+   `verifier_pass`, `repair_rounds`, `resolved_at` taşır.
+   Durumlar: `major_open`, `minor`, `skipped_aggregate`, `escalated`, `resolved`,
+   `already_escalated`, `failed`, `deferred_max_rounds`.
+   `esc_done` yalnız tüm major bulgular terminal durumdaysa `true` olur.
+6. **Eskalasyon:** major bulgular occurrence anahtarına göre gruplanır; ilgili teste
+   `agentic.escalate_test(...)` ile thinking açık onarım turu başlatılır; feedback
+   bulgudan üretilir, sonuca `triggers` (source=`block_controller`, `eid`, `finding_ids`)
+   işlenir. `repair_rounds >= 2` ise eskalasyon `deferred_escalations`'a yazılır ve
+   bulgu `deferred_max_rounds` olur. Aggregate/container testlerine ait major bulgular
+   tek ölçüm gibi ele alınmaz, `skipped_aggregate` olarak not edilir.
+7. **Kalıcılık:** mevcut chunk dosyaları tekrar koşuda cache'ten okunur; `force=True`
+   yeniden denetler. Legacy (eski `layer_e`) dosyalar migration ile taşınır
+   (`--legacy-scan`).
+8. **Kapanış kapısı ve özet:** tüm parçalar birleştirilip
+   `output/agent/block_controller/block_controller_summary_<kart>.json` yazılır.
+   Özet; chunk dosyaları, bulgu durum sayıları, eskalasyon satırları ve sonuç
+   kayıtlarındaki `block_controller` trigger'larının `eid`/`finding_ids` uzlaşmasını
+   (`trigger_reconciliation`) içerir. İşlenmemiş major, `failed`, `major_open`,
+   doğrulanmamış legacy chunk veya trigger uzlaşmazlığı varsa kart durumu
+   `incomplete`, aksi halde `complete` olur.
+
+### Context Gates (`agent/context_gates.py`)
+
+Bağlam ve occurrence kalitesini denetleyen deterministik kapılar:
+
+- `occurrence_collision`: aynı `step_id` farklı açıklama/sekansla geçiyorsa ayrı
+  occurrence anahtarları üretildiğini ve her testin sonucunun olduğunu kontrol eder.
+- `context_completeness`: `sequence_prior`, `setup_cleanup`, `state_actions`,
+  `prior_tests` (özellikle `same_net` satırları) context_pack'te eksiksiz mi?
+- `state_sensitive_check`: LED/yazılım/configure gibi durum-duyarlı testlerde durum
+  adımı yoksa analizin `open_questions` alanında zorunlu not var mı?
+
+---
+
+## 3. Akış: ilk aşamadan çıktıya
+
+```
+Veri katmanı
+  analyzedschems + testseqs(*_full.json) + netlist + bom + datasheets
+        │
+        ▼
+Katman A: evidence.condition_card  ──►  Katman A2: card synthesis (kart başına 1 kez)
+        │                                      │
+        ▼                                      │
+Katman B: analist ajanı (tool loop)            │
+        │  analysis + tool_evidence             │
+        ▼                                      │
+Katman C: verifier ajanı (det_reviews hakemliği)│
+        │  pass? ── hayır ──► onarım turu (thinking açık, max 2)
+        ├── evet ───────────► sonuç kaydı (cache + results)
+        ▼
+Katman D: deterministik guardrail (her turda)
+        │
+        ▼
+Katman E: Blok Denetleyici (aile denetimi → gerekirse escalate_test)
+        │
+        ▼
+Birleştirme / Render: kart sentezi + test sonuçları + bulgular + doğrulama
+        │
+        ▼
+docs/analysis/<kart>/agentic_<kart>.md  +  docs/reviews/agentic_validation_<tarih>.md
+```
+
+### Turlar ve onarım mantığı
+
+- **Tur 1:** analist ve verifier `thinking=False` (hızlı). Sonuç hemen cache ve
+  `results` altına yazılır; major/det bulgu varsa `incomplete=True` işaretlenir.
+- **Tur 2 / Tur 3:** `thinking=True`. Deterministik bulgular + verifier issue'ları
+  düzeltme talimatına dönüştürülür; analist önceki analizi görerek yeniden yazar,
+  verifier tekrar denetler. Varsayılan `max_repairs=2` (toplam 3 tur).
+- **Yarıda kesilme:** `incomplete` kayıtlardan kaldığı tur/round devam eder; tur 1
+  tekrar edilmez. `--force` cache'i yoksayar.
+- **Eskalasyon:** Blok Denetleyici veya dış tetikleyici, sonucu `escalate_test` ile
+  mevcut round'dan devam ettirir; max tur dolmuşsa yeni trigger eklenmez, ertelenir.
+
+### Birleştirme (merge) işleri
+
+1. **Occurrence birleştirme:** aynı `(step_id, description)` çifti tek occurrence;
+   farklı açıklama/sekans `step_id__<hash>` ile ayrı kayıt olur. İç içe sekanslardan
+   DFS ile kanonik sıra üretilir; `run_agentic.load_results` sonuçları bu sıraya göre
+   dizer; eksik occurrence'lar `context_gates`/`integrity_report` ile raporlanır.
+2. **Bağlam birleştirme:** `prior_tests`, `sequence_prior`, `setup_cleanup`,
+   `state_actions` ve `preconditions` tek `context_pack` altında toplanır; analist ve
+   verifier aynı kanıtı görür.
+3. **Sonuç birleştirme:** her test için `condition_card + analysis + deterministic_issues
+   + det_false_positives + verifier + tool_evidence + repair_rounds + triggers` tek JSON
+   kaydında birleştirilir; cache ve results aynı anda güncellenir.
+4. **Blok Denetleyici birleştirme:** aynı test için birden fazla aileden/parçadan gelen
+   major bulgular occurrence anahtarıyla gruplanır; `eid`/`finding_ids` ile mevcut
+   trigger'larla eşleştirilir; çözülen/eskalasyon bekleyen/ertelenen durumlar bulgu
+   bazında işlenir.
+5. **Son birleştirme (render):** kart sentezi + tüm test analizleri + deterministik
+   bulgular + verifier issue/minor/false-positive listeleri + varsa golden doğrulama
+   özeti tek Markdown raporuna yazılır (`agentic.render`).
+   Doğrulama sonuçları ayrıca `docs/reviews/agentic_validation_<tarih>.md` raporuna
+   birleştirilir.
+
+### Doğrulama / golden (`agent/validate.py`)
+
+`agent/golden/<kart>.json` varsa ilk occurrence sonuçları beklenen cevapla karşılaştırılır:
+limit değeri, birim, mod/sınıflandırma, kaynak referansı, Q4 ref kapsamı, Q5 terimleri,
+yasak ifadeler, ezber tekrar ve önceki test atıfları puanlanır; test başına ≥%95 başarı
+aranır. Golden yoksa (bu şablonda olduğu gibi) doğruluk skoru atlanır.
+
+---
+
+## 4. Tarihsel evreler (özet)
+
+1. **Faz 1 — Prototip:** tek seferlik promptlarla elle denenen analiz.
+2. **Faz 2 — Python pipeline (`src_legacy/`):** sabit worker sırası ve kural tabanlı
+   bağlam/rapor üretimi; bugün yalnız referans olarak durur, çalıştırılmaz.
+3. **Faz 3 — Kalite denetleyicisi:** deterministik doğrulama ve rapor kapıları.
+4. **Faz 4 — Agentic pivot:** kanıtı Python, yorumu AI worker üretir; tool-calling,
+   verifier ve onarım turları gelir.
+5. **Faz 5/6 — Blok Denetleyici (Layer E) ve güvenilirlik:** aile denetimi, occurrence
+   modeli, `context_pack`, bulgu-bazlı durum modeli, operatör dili ve rapor birleştirme.
+
+---
+
+## 5. Örnek kart: `90000001` / `DEMO-01`
+
+Amaç: netlist ↔ BOM ↔ analyzedschems ↔ testseq arasındaki bağı küçük ve anlaşılır bir
+örnekle göstermek. Devre:
+
+- `FB1` (Murata `BLM18SG121TN1` ferrit boncuk) `/VIN` → `/VIN_FILT`
+- `D1` (Vishay `B340LB-E3/52T` Schottky) `/VIN_FILT` → `/VREF_IN`
+- `U1` (Analog Devices `ADR421BRZ`, 2.5 V referans) `/VREF_IN` → `/VREF_2V5`
+- `C1` (Cal-Chip `GMC04CG220J50NT-LF`, 22 pF) `/VREF_2V5` – `GROUND`
+- `U2` (TI `TMP102AIDRLR`, I2C sıcaklık sensörü) `/VREF_2V5` beslemeli
+
+Bloklar: `B01` Giriş Filtre ve Koruma, `B02` 2.5 V Gerilim Referansı, `B03` Sıcaklık
+Sensörü. Test akışı `90000001_full.json` içinde 3 alt sekans ve 7 numaralı testtir:
+
+| Test | Sekans | Mod | Özet |
+|------|--------|-----|------|
+| 1001 | 1000. Açık Devre Testleri | unpowered_resistance | `/VREF_IN` açık devre (100k–1M ohm) |
+| 1002 | 1000. Açık Devre Testleri | unpowered_resistance | `/VREF_2V5`–GROUND kısa devre yok (1k–100k ohm) |
+| 2001 | 2000. Besleme Gerilim Testleri | voltage | `/VREF_IN` 4.75–5.25 V |
+| 2002 | 2000. Besleme Gerilim Testleri | current | `/VIN` 0–30 mA |
+| 2003 | 2000. Besleme Gerilim Testleri | voltage | `/VREF_2V5` 2.49–2.51 V |
+| 2004 | 2000. Besleme Gerilim Testleri | monitor | `/VREF_2V5` 2.4–2.6 V |
+| 3001 | 3000. Sensör Testleri | temp | `U2` sıcaklık 15–45 °C |
+
+Not: Test 2004'ün `nets` alanında komşu testler nedeniyle ek netler görünebilir; bu
+`evidence.py` içindeki `measurement_nets` davranışıdır.
+
+---
+
+## 6. Proje yapısı
+
+```
+├── plan.md                  # kısa canlı plan / mimari özet
+├── README.md                # bu dosya
+├── agent/                   # ajan sistemi
+│   ├── agent_decide.py      # .env okuyan tek giriş; API probe/chat
+│   ├── runner.py            # tool-calling döngüsü, JSON çıkarımı, loglama
+│   ├── agentic.py           # analist + verifier + onarım + synthesize + render
+│   ├── evidence.py          # deterministik kanıt çıkarıcı (condition_card)
+│   ├── block_controller.py  # Blok Denetleyici (eski Katman E)
+│   ├── layer_e.py           # eski isim uyumluluk köprüsü
+│   ├── context_gates.py     # occurrence / bağlam kapıları
+│   ├── run_agentic.py       # CLI
+│   ├── validate.py          # golden karşılaştırma
+│   ├── card_notes.json      # kart başına opsiyonel saha notu
+│   ├── net_aliases.json     # test sinyal adı → şema neti eşlemesi
+│   ├── golden/              # beklenen cevap dosyaları (bu kopyada boş)
+│   ├── prompts/             # sistem promptları
+│   └── schemas/             # çıktı JSON şemaları
+├── data/
+│   ├── analyzedschems/      # 90000001_analyzedschems.json (sentetik DEMO-01)
+│   ├── netlists/            # netlist_90000001.json (sentetik DEMO-01)
+│   ├── boms/                # 90000001_bom.xlsx (sentetik DEMO-01)
+│   ├── testseqs/            # 90000001_full.json (TestStand full export; sentetik)
+│   ├── datasheets/          # yalnız DEMO-01'de kullanılan 5 malzemenin datasheet'i
+│   ├── datash/              # boş yer tutucu
+│   └── draft_analyzedschems/# boş yer tutucu
+├── docs/
+│   ├── analysis/            # _analiz_core.py (AnCard yükleyici) + README
+│   ├── sessions/            # boş (gerçek oturum kayıtları dışarıda)
+│   ├── timeline/            # boş
+│   ├── reviews/             # boş (koşumda doğrulama raporları yazılır)
+│   └── history/             # boş
+├── output/                  # çalışma zamanı çıktıları (şu an boş)
+├── src_legacy/              # eski Faz 2 pipeline (salt referans)
+├── .env.example             # API ayarları şablonu
+├── .gitignore
+└── requirements.txt
+```
+
+---
+
+## 7. Hızlı başlangıç
+
+```powershell
+pip install -r requirements.txt
+
+# .env.example -> .env kopyala ve API bilgilerini doldur
+Copy-Item .env.example .env
+
+# API tool-calling probe
+python -X utf8 agent\agent_decide.py --probe
+
+# Kanıt paketini (condition_card) API'siz denetle
+python -X utf8 -c "import sys; sys.path.insert(0,'agent'); import evidence, json; print(json.dumps(evidence.condition_card('90000001','2003'), ensure_ascii=False, indent=1)[:2000])"
+
+# Ajan koşumu (API gerekir)
+python -X utf8 agent\run_agentic.py --cards 90000001 --tests 2003,2004,3001
+
+# Blok Denetleyici (API gerekir; önce ilgili testlerin sonuçları üretilmiş olmalı)
+python -X utf8 agent\block_controller.py --cards 90000001
+
+# Mevcut sonuçlardan yalnız raporu yeniden üret
+python -X utf8 agent\run_agentic.py --cards 90000001 --render-only
+```
+
+`run_agentic.py` seçenekleri: `--cards`, `--tests`, `--all`, `--all-numbered`,
+`--exact-keys`, `--no-headers`, `--no-info`, `--max-tests`, `--force`, `--no-synth`,
+`--no-validate`, `--render-only`, `--no-render`, `--block-controller` (`--layer-e`
+takma adı).
+
+`output/` altına analiz sonuçları koşum sırasında otomatik yazılır; bu klasörde örnek
+çıktı dosyası bilerek bırakılmamıştır.
+
+---
+
+## 8. Notlar
+
+- `numbered.json` kullanılmaz; yalnız `*_full.json` kullanılır.
+- `agent/card_notes.json` kart başına isteğe bağlı saha notu; `agent/net_aliases.json`
+  test sinyal adı → şema neti eşlemesi tutar.
+- `agent/golden/` doğrulama için isteğe bağlı beklenen cevap dosyaları içindir; bu
+  kopyada gerçek kart golden'ları yoktur.
+- API kimliği yalnız `.env` dosyasından okunur (`agent_decide.py`); `.env.example`
+  içinde gerçek anahtar/URL yoktur.
+- Bu klasörde `.git` geçmişi yoktur.

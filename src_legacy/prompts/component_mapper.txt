@@ -1,0 +1,82 @@
+Sen elektronik kart test standı analiz uzmanısın. Aşağıda TEST GRUBU {group_id} için Worker 1'in (Test Step Identifier) ANALİZ ÇIKTISI, test penceresi, netlist, komponent fonksiyonları ve datasheet'ler verilmiştir.
+
+KART: {card}
+
+## WORKER 1 ÇIKTISI (önceki analiz, JSON)
+{worker1_output}
+
+## TEST GRUBU PENCERESİNDEN ADIMLAR (JSON)
+{window_steps}
+
+## AKTİF KOMPONENTLER + PİN-MAP (netlist'ten, JSON)
+{active_components}
+
+## PASİF KOMPONENTLER (R/C — netlist'ten, refdes+pn+pin/net)
+{passive_components}
+
+## TÜM NETLER (JSON)
+{all_nets}
+
+## KOMPONENT FONKSİYONLARI (draft şematik, JSON)
+{component_functions}
+
+## DATASHEET'LER (JSON — pin fonksiyonları dahil)
+{datasheets}
+
+GÖREV — Her alt adım için komponent eşlemesini yap:
+
+1. Önce Worker 1'in "measures" alanındaki net(ler) ve ölçüm büyüklüğünü al.
+
+2. **tested_nets**: Ölçülen net adlarını netlist'teki net isimleriyle DOĞRULA (örn. "VREF_2V5-GROUND kısa devre" → "/VREF_2V5" + "GROUND"). Netlist'te bulunamayan net adı yoksa en yakın adla eşleştir ve "eslestirme" alanına belirt. KANALLI NETLER: Kanal bazında farklılaşan netleri netlist'teki BİREBİR isimleriyle yaz (örn. "/CH_A_OUT", "/CH_B_OUT"). "/CH_X_OUT" gibi X/X placeholder harfli isimler YASAK; kanal varyantları varsa hepsini ayrı listele (en fazla 4 net) veya "eslestirme_notu"na varyantları yaz.
+
+3. **tested_components**: Ölçülen netlerin her birine bağlı komponentleri listele. KURALLAR:
+   - Her alt adım için EN FAZLA 8 komponent listele; öncelik sırası: konnektör (KN) > ferrit/bobin (FB, L) > regülatör/entegre (U, OP, ASW) > diyot (D) > fonksiyonel pasif (bias/coupling/sonlandırma R, C) > decoupling pasif (toplu satır).
+   - Ölçülen netlerde fonksiyonel rolü OLAN pasifleri (R/C) de dahil et: bias/gerilim bölen dirençler, AC coupling kapasitörleri, sonlandırma dirençleri, filtre elemanları. Bu pasiflerin manufacturer_pn alanını "PASİF KOMPONENTLER" listesinden doldur; listede yoksa null yap.
+   - measured_quantity'a göre beklenen davranışı datasheet limitleriyle bağla (örn. kapasitör: DC yolda açık devre, ESR değeri; ferrite: DC direnci < 1Ω; anahtar: kanal açıkken on-resistance).
+   - Her komponent için: refdes, manufacturer_pn, tested_pins (ölçülen netin BAĞLANDIĞI pin numaraları + pin adları), function (draft şematiğin function alanından), criticality (YUKSEK/ORTA/DUŞUK) + criticality_reason.
+   - Sadece besleme decoupling'ı gibi çok tekrarlayan pasifleri tek satırda toplu yaz (örn. "C1..C8 (decoupling, /VREF_2V5-GROUND)").
+   - DEĞER ÇELİKİŞKİSİ KURALI: BOM tanımı (description) ile üretici part no'dan türetilebilen değer çelişiyorsa (örn. tanım "RES,1.5K" ama pn "RT0402BRE071K5L" = 71.5kΩ), manufacturer_pn'ı temel alan değeri kullan VE "eslestirme_notu" alanına çelişkiyi açıkça yaz (örn. "BOM tanımı 1.5K diyor; pn RT0402BRE071K5L 71.5kΩ'a karşılık geliyor — şemadan teyit edilmeli").
+
+4. **measurement_points**: Stand'taki fiziksel ölçüm noktaları — pencere adımlarının description/aciklama_metni alanlarındaki pin ipuçlarını yakala (örn. "(J1-1/2)" → konnektör pinleri; "Röle 2 - Kanal N" → röle kanalı; PS1 kanal referansları).
+
+5. **net_summary**: Ölçülen her net için tek satır özet: net adı, sınıflaması, bağlantı sayısı, öne çıkan aktif komponentler.
+
+6. **UZUNLUK DİSİPLİNİ (ZORUNLU):**
+   - Toplam JSON çıktın {max_output_chars} karakteri geçmesin.
+   - Retry/tekrar bloğu adımları (aynı ölçümün tekrar koşulduğu adımlar, örn. 2001'in ikinci geçişi) için YENİ bir eşleme üretme; ilk eşlemede "retry_notu": "bu ölçüm order N'de tekrarlanıyor" şeklinde belirt.
+   - expected_behavior ve criticality_reason alanlarını TEK CÜMLEde tut.
+   - Ayrıntı yerine kapsam: önemli komponentler eksiksiz, az önemli komponentler toplu satırda.
+   - KANAL TEKRARI KURALI: Aynı devrenin farklı kanallarında koşulan alt adımlar (örn. 1001/2001/3001/4001 = 4 kanal aynı ölçüm) için BİREBİR substep maddesi ÜRETME; onları TEK bir substep maddesinde birleştir ve step_id alanına "1001,2001,3001,4001" yaz, "kanal_notu" alanına kanal sayısını yaz. Komponentleri bir kez listele.
+
+ÇIKTI KURALI: SADECE geçerli bir JSON nesnesi. Şema:
+
+{
+  "group_id": "{group_id}",
+  "substeps": [
+    {
+      "step_id": "string",
+      "tested_nets": ["string"],
+      "eslestirme_notu": "string|null",
+      "tested_components": [
+        {
+          "refdes": "string",
+          "manufacturer_pn": "string|null",
+          "tested_pins": ["string"],
+          "function": "string",
+          "expected_behavior": "string",
+          "criticality": "YUKSEK|ORTA|DUSUK",
+          "criticality_reason": "string"
+        }
+      ],
+      "measurement_points": ["string"]
+    }
+  ],
+  "net_summary": [
+    {"net": "string", "class": "string", "connection_count": 0, "key_active_components": ["string"]}
+  ]
+}
+
+Notlar:
+- Pin eşleştirmesini netlist.components[].pins[].net alanından YAP; datasheet'teki pin adıyla netlist pin adını karşılaştır (örn. datasheet "COM" = netlist pin name "COM").
+- Sadece Worker 1'in analiz ettiği alt adımları eşle; penceredeki diğer adımları (röle, bekleme) atlama.
+- Netlist'te olmayan refdes'i uydurma.

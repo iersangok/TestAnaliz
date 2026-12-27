@@ -1,0 +1,781 @@
+{
+ "source_file": "90000001_demo.seq",
+ "format": "TestStand API (COM)",
+ "kaynak": "TestStand API",
+ "file_globals": {
+  "Seq": "90000001_demo.seq",
+  "ModelFile": "90000001_demo.seq",
+  "Version": "1.0"
+ },
+ "sekanslar": [
+  {
+   "ad": "MainSequence",
+   "parametreler": {},
+   "locals": {}
+  },
+  {
+   "ad": "1000. Açık Devre Testleri",
+   "parametreler": {},
+   "locals": {}
+  },
+  {
+   "ad": "2000. Besleme Gerilim Testleri",
+   "parametreler": {},
+   "locals": {}
+  },
+  {
+   "ad": "3000. Sensör Testleri",
+   "parametreler": {},
+   "locals": {}
+  }
+ ],
+ "aciklama": "Tum akis: tum adimlar (numarali + numarasiz)",
+ "step_count": 12,
+ "steps": [
+  {
+   "order": 0,
+   "grup": "Setup",
+   "step_id": null,
+   "numara_tipi": null,
+   "is_numbered": false,
+   "description": "Geçme/Kalma Kriterini İlklendir",
+   "aciklama_metni": "StationGlobals.SeqPass = False\n",
+   "is_group_header": false,
+   "uid": "ID#:DEMO0001",
+   "tip": "Statement",
+   "module": null,
+   "ayarlar": {
+    "on_kosul": null,
+    "ifade": null,
+    "veri_kaynagi": null,
+    "durum_ifadesi": null,
+    "on_ifade": null,
+    "son_ifade": null,
+    "dongu_tipi": null,
+    "gecerse": null,
+    "kalirsa": null
+   },
+   "ozellikler": {
+    "Id": "ID#:DEMO0001",
+    "Icon": "Step.ico",
+    "LoadOpt": "PreloadWhenExecuted",
+    "UnloadOpt": "UnloadWithFile",
+    "Mode": "Normal",
+    "PassAct": "Next",
+    "FailAct": "Next",
+    "CustTrueAct": "Next",
+    "CustFalseAct": "Next",
+    "LoopType": "NoLooping",
+    "PrecondIntExe": 0,
+    "Requirements.Links": []
+   },
+   "limit": null,
+   "calls_subsequence": null,
+   "subsequence": null,
+   "text": "Adim: Geçme/Kalma Kriterini İlklendir  Tip: Statement",
+   "sekans_adi": "MainSequence"
+  },
+  {
+   "order": 1,
+   "grup": "Main",
+   "step_id": "1000",
+   "numara_tipi": "ana",
+   "is_numbered": true,
+   "description": "Açık Devre Testleri",
+   "aciklama_metni": "Pass/Fail Test,  Call 1000. Açık Devre Testleri in <Current File>",
+   "is_group_header": false,
+   "uid": "ID#:DEMO0002",
+   "tip": "PassFailTest",
+   "module": {
+    "adaptor": "Sequence",
+    "dosya_yolu": "90000001_demo.seq",
+    "sekans": "1000. Açık Devre Testleri",
+    "dll": null,
+    "fonksiyon": null,
+    "parametreler": [],
+    "parametre_kaynagi": "SData.ActualArgs"
+   },
+   "ayarlar": {
+    "on_kosul": null,
+    "ifade": null,
+    "veri_kaynagi": null,
+    "durum_ifadesi": null,
+    "on_ifade": null,
+    "son_ifade": null,
+    "dongu_tipi": null,
+    "gecerse": null,
+    "kalirsa": null
+   },
+   "ozellikler": {
+    "Id": "ID#:DEMO0002",
+    "Icon": "Step.ico",
+    "LoadOpt": "PreloadWhenExecuted",
+    "UnloadOpt": "UnloadWithFile",
+    "Mode": "Normal",
+    "PassAct": "Next",
+    "FailAct": "Next",
+    "CustTrueAct": "Next",
+    "CustFalseAct": "Next",
+    "LoopType": "NoLooping",
+    "PrecondIntExe": 0,
+    "Requirements.Links": []
+   },
+   "limit": null,
+   "calls_subsequence": {
+    "dosya": "90000001_demo.seq",
+    "sekans": "1000. Açık Devre Testleri"
+   },
+   "subsequence": null,
+   "text": "Adim: Açık Devre Testleri  Tip: PassFailTest",
+   "sekans_adi": "MainSequence"
+  },
+  {
+   "order": 2,
+   "grup": "Main",
+   "step_id": "2000",
+   "numara_tipi": "ana",
+   "is_numbered": true,
+   "description": "Besleme Gerilim Testleri",
+   "aciklama_metni": "Pass/Fail Test,  Call 2000. Besleme Gerilim Testleri in <Current File>",
+   "is_group_header": false,
+   "uid": "ID#:DEMO0003",
+   "tip": "PassFailTest",
+   "module": {
+    "adaptor": "Sequence",
+    "dosya_yolu": "90000001_demo.seq",
+    "sekans": "2000. Besleme Gerilim Testleri",
+    "dll": null,
+    "fonksiyon": null,
+    "parametreler": [],
+    "parametre_kaynagi": "SData.ActualArgs"
+   },
+   "ayarlar": {
+    "on_kosul": null,
+    "ifade": null,
+    "veri_kaynagi": null,
+    "durum_ifadesi": null,
+    "on_ifade": null,
+    "son_ifade": null,
+    "dongu_tipi": null,
+    "gecerse": null,
+    "kalirsa": null
+   },
+   "ozellikler": {
+    "Id": "ID#:DEMO0003",
+    "Icon": "Step.ico",
+    "LoadOpt": "PreloadWhenExecuted",
+    "UnloadOpt": "UnloadWithFile",
+    "Mode": "Normal",
+    "PassAct": "Next",
+    "FailAct": "Next",
+    "CustTrueAct": "Next",
+    "CustFalseAct": "Next",
+    "LoopType": "NoLooping",
+    "PrecondIntExe": 0,
+    "Requirements.Links": []
+   },
+   "limit": null,
+   "calls_subsequence": {
+    "dosya": "90000001_demo.seq",
+    "sekans": "2000. Besleme Gerilim Testleri"
+   },
+   "subsequence": null,
+   "text": "Adim: Besleme Gerilim Testleri  Tip: PassFailTest",
+   "sekans_adi": "MainSequence"
+  },
+  {
+   "order": 3,
+   "grup": "Main",
+   "step_id": "3000",
+   "numara_tipi": "ana",
+   "is_numbered": true,
+   "description": "Sensör Testleri",
+   "aciklama_metni": "Pass/Fail Test,  Call 3000. Sensör Testleri in <Current File>",
+   "is_group_header": false,
+   "uid": "ID#:DEMO0004",
+   "tip": "PassFailTest",
+   "module": {
+    "adaptor": "Sequence",
+    "dosya_yolu": "90000001_demo.seq",
+    "sekans": "3000. Sensör Testleri",
+    "dll": null,
+    "fonksiyon": null,
+    "parametreler": [],
+    "parametre_kaynagi": "SData.ActualArgs"
+   },
+   "ayarlar": {
+    "on_kosul": null,
+    "ifade": null,
+    "veri_kaynagi": null,
+    "durum_ifadesi": null,
+    "on_ifade": null,
+    "son_ifade": null,
+    "dongu_tipi": null,
+    "gecerse": null,
+    "kalirsa": null
+   },
+   "ozellikler": {
+    "Id": "ID#:DEMO0004",
+    "Icon": "Step.ico",
+    "LoadOpt": "PreloadWhenExecuted",
+    "UnloadOpt": "UnloadWithFile",
+    "Mode": "Normal",
+    "PassAct": "Next",
+    "FailAct": "Next",
+    "CustTrueAct": "Next",
+    "CustFalseAct": "Next",
+    "LoopType": "NoLooping",
+    "PrecondIntExe": 0,
+    "Requirements.Links": []
+   },
+   "limit": null,
+   "calls_subsequence": {
+    "dosya": "90000001_demo.seq",
+    "sekans": "3000. Sensör Testleri"
+   },
+   "subsequence": null,
+   "text": "Adim: Sensör Testleri  Tip: PassFailTest",
+   "sekans_adi": "MainSequence"
+  },
+  {
+   "order": 4,
+   "grup": "Cleanup",
+   "step_id": null,
+   "numara_tipi": null,
+   "is_numbered": false,
+   "description": "Ölçüm Cihazlarını Kapat",
+   "aciklama_metni": "StationGlobals.SeqPass = True\n",
+   "is_group_header": false,
+   "uid": "ID#:DEMO0005",
+   "tip": "Statement",
+   "module": null,
+   "ayarlar": {
+    "on_kosul": null,
+    "ifade": null,
+    "veri_kaynagi": null,
+    "durum_ifadesi": null,
+    "on_ifade": null,
+    "son_ifade": null,
+    "dongu_tipi": null,
+    "gecerse": null,
+    "kalirsa": null
+   },
+   "ozellikler": {
+    "Id": "ID#:DEMO0005",
+    "Icon": "Step.ico",
+    "LoadOpt": "PreloadWhenExecuted",
+    "UnloadOpt": "UnloadWithFile",
+    "Mode": "Normal",
+    "PassAct": "Next",
+    "FailAct": "Next",
+    "CustTrueAct": "Next",
+    "CustFalseAct": "Next",
+    "LoopType": "NoLooping",
+    "PrecondIntExe": 0,
+    "Requirements.Links": []
+   },
+   "limit": null,
+   "calls_subsequence": null,
+   "subsequence": null,
+   "text": "Adim: Ölçüm Cihazlarını Kapat  Tip: Statement",
+   "sekans_adi": "MainSequence"
+  },
+  {
+   "order": 10,
+   "grup": "Main",
+   "step_id": "1001",
+   "numara_tipi": "ana",
+   "is_numbered": true,
+   "description": "VREF_IN Giriş Hattı Açık Devre Kontrolü",
+   "aciklama_metni": "Numeric Limit Test, 100000 <= x <= 1000000, ohm, Call MeasureResistance in DMM_MUX1.seq",
+   "is_group_header": false,
+   "uid": "ID#:DEMO0011",
+   "tip": "NumericLimitTest",
+   "module": {
+    "adaptor": "Sequence",
+    "dosya_yolu": "DMM_MUX1.seq",
+    "sekans": "MeasureResistance",
+    "dll": null,
+    "fonksiyon": null,
+    "parametreler": [],
+    "parametre_kaynagi": "SData.ActualArgs"
+   },
+   "ayarlar": {
+    "on_kosul": null,
+    "ifade": null,
+    "veri_kaynagi": "Step.Result.Value",
+    "durum_ifadesi": null,
+    "on_ifade": null,
+    "son_ifade": null,
+    "dongu_tipi": null,
+    "gecerse": null,
+    "kalirsa": null
+   },
+   "ozellikler": {
+    "Id": "ID#:DEMO0011",
+    "Icon": "Step.ico",
+    "LoadOpt": "PreloadWhenExecuted",
+    "UnloadOpt": "UnloadWithFile",
+    "Mode": "Normal",
+    "PassAct": "Next",
+    "FailAct": "Next",
+    "CustTrueAct": "Next",
+    "CustFalseAct": "Next",
+    "LoopType": "NoLooping",
+    "PrecondIntExe": 0,
+    "Requirements.Links": []
+   },
+   "limit": {
+    "kosullar": [
+     {
+      "operator": ">=",
+      "value": 100000
+     },
+     {
+      "operator": "<=",
+      "value": 1000000
+     }
+    ],
+    "alt_sinir": 100000,
+    "ust_sinir": 1000000,
+    "nominal": null,
+    "karsilastirma": "GELE",
+    "birim": "ohm",
+    "sayi_formati": null
+   },
+   "calls_subsequence": {
+    "dosya": "DMM_MUX1.seq",
+    "sekans": "MeasureResistance"
+   },
+   "subsequence": null,
+   "text": "Adim: VREF_IN Giriş Hattı Açık Devre Kontrolü  Tip: NumericLimitTest",
+   "sekans_adi": "1000. Açık Devre Testleri"
+  },
+  {
+   "order": 11,
+   "grup": "Main",
+   "step_id": "1002",
+   "numara_tipi": "ana",
+   "is_numbered": true,
+   "description": "VREF_2V5-GROUND Kısa Devre Direnç Kontrolü",
+   "aciklama_metni": "Numeric Limit Test, 1000 <= x <= 100000, ohm, Call MeasureResistance in DMM_MUX1.seq",
+   "is_group_header": false,
+   "uid": "ID#:DEMO0012",
+   "tip": "NumericLimitTest",
+   "module": {
+    "adaptor": "Sequence",
+    "dosya_yolu": "DMM_MUX1.seq",
+    "sekans": "MeasureResistance",
+    "dll": null,
+    "fonksiyon": null,
+    "parametreler": [],
+    "parametre_kaynagi": "SData.ActualArgs"
+   },
+   "ayarlar": {
+    "on_kosul": null,
+    "ifade": null,
+    "veri_kaynagi": "Step.Result.Value",
+    "durum_ifadesi": null,
+    "on_ifade": null,
+    "son_ifade": null,
+    "dongu_tipi": null,
+    "gecerse": null,
+    "kalirsa": null
+   },
+   "ozellikler": {
+    "Id": "ID#:DEMO0012",
+    "Icon": "Step.ico",
+    "LoadOpt": "PreloadWhenExecuted",
+    "UnloadOpt": "UnloadWithFile",
+    "Mode": "Normal",
+    "PassAct": "Next",
+    "FailAct": "Next",
+    "CustTrueAct": "Next",
+    "CustFalseAct": "Next",
+    "LoopType": "NoLooping",
+    "PrecondIntExe": 0,
+    "Requirements.Links": []
+   },
+   "limit": {
+    "kosullar": [
+     {
+      "operator": ">=",
+      "value": 1000
+     },
+     {
+      "operator": "<=",
+      "value": 100000
+     }
+    ],
+    "alt_sinir": 1000,
+    "ust_sinir": 100000,
+    "nominal": null,
+    "karsilastirma": "GELE",
+    "birim": "ohm",
+    "sayi_formati": null
+   },
+   "calls_subsequence": {
+    "dosya": "DMM_MUX1.seq",
+    "sekans": "MeasureResistance"
+   },
+   "subsequence": null,
+   "text": "Adim: VREF_2V5-GROUND Kısa Devre Direnç Kontrolü  Tip: NumericLimitTest",
+   "sekans_adi": "1000. Açık Devre Testleri"
+  },
+  {
+   "order": 20,
+   "grup": "Main",
+   "step_id": "2001",
+   "numara_tipi": "ana",
+   "is_numbered": true,
+   "description": "VREF_IN Giriş Gerilim Testi",
+   "aciklama_metni": "Numeric Limit Test, 4.75 <= x <= 5.25, V, Call MeasureDCVoltage in DMM_MUX1.seq",
+   "is_group_header": false,
+   "uid": "ID#:DEMO0021",
+   "tip": "NumericLimitTest",
+   "module": {
+    "adaptor": "Sequence",
+    "dosya_yolu": "DMM_MUX1.seq",
+    "sekans": "MeasureDCVoltage",
+    "dll": null,
+    "fonksiyon": null,
+    "parametreler": [],
+    "parametre_kaynagi": "SData.ActualArgs"
+   },
+   "ayarlar": {
+    "on_kosul": null,
+    "ifade": null,
+    "veri_kaynagi": "Step.Result.Value",
+    "durum_ifadesi": null,
+    "on_ifade": null,
+    "son_ifade": null,
+    "dongu_tipi": null,
+    "gecerse": null,
+    "kalirsa": null
+   },
+   "ozellikler": {
+    "Id": "ID#:DEMO0021",
+    "Icon": "Step.ico",
+    "LoadOpt": "PreloadWhenExecuted",
+    "UnloadOpt": "UnloadWithFile",
+    "Mode": "Normal",
+    "PassAct": "Next",
+    "FailAct": "Next",
+    "CustTrueAct": "Next",
+    "CustFalseAct": "Next",
+    "LoopType": "NoLooping",
+    "PrecondIntExe": 0,
+    "Requirements.Links": []
+   },
+   "limit": {
+    "kosullar": [
+     {
+      "operator": ">=",
+      "value": 4.75
+     },
+     {
+      "operator": "<=",
+      "value": 5.25
+     }
+    ],
+    "alt_sinir": 4.75,
+    "ust_sinir": 5.25,
+    "nominal": null,
+    "karsilastirma": "GELE",
+    "birim": "V",
+    "sayi_formati": null
+   },
+   "calls_subsequence": {
+    "dosya": "DMM_MUX1.seq",
+    "sekans": "MeasureDCVoltage"
+   },
+   "subsequence": null,
+   "text": "Adim: VREF_IN Giriş Gerilim Testi  Tip: NumericLimitTest",
+   "sekans_adi": "2000. Besleme Gerilim Testleri"
+  },
+  {
+   "order": 21,
+   "grup": "Main",
+   "step_id": "2002",
+   "numara_tipi": "ana",
+   "is_numbered": true,
+   "description": "VIN Giriş Akım Testi",
+   "aciklama_metni": "Numeric Limit Test, 0 <= x <= 30, mA, Call Read Output in PS1.seq",
+   "is_group_header": false,
+   "uid": "ID#:DEMO0022",
+   "tip": "NumericLimitTest",
+   "module": {
+    "adaptor": "Sequence",
+    "dosya_yolu": "PS1.seq",
+    "sekans": "Read Output",
+    "dll": null,
+    "fonksiyon": null,
+    "parametreler": [],
+    "parametre_kaynagi": "SData.ActualArgs"
+   },
+   "ayarlar": {
+    "on_kosul": null,
+    "ifade": null,
+    "veri_kaynagi": "Step.Result.Value",
+    "durum_ifadesi": null,
+    "on_ifade": null,
+    "son_ifade": null,
+    "dongu_tipi": null,
+    "gecerse": null,
+    "kalirsa": null
+   },
+   "ozellikler": {
+    "Id": "ID#:DEMO0022",
+    "Icon": "Step.ico",
+    "LoadOpt": "PreloadWhenExecuted",
+    "UnloadOpt": "UnloadWithFile",
+    "Mode": "Normal",
+    "PassAct": "Next",
+    "FailAct": "Next",
+    "CustTrueAct": "Next",
+    "CustFalseAct": "Next",
+    "LoopType": "NoLooping",
+    "PrecondIntExe": 0,
+    "Requirements.Links": []
+   },
+   "limit": {
+    "kosullar": [
+     {
+      "operator": ">=",
+      "value": 0
+     },
+     {
+      "operator": "<=",
+      "value": 30
+     }
+    ],
+    "alt_sinir": 0,
+    "ust_sinir": 30,
+    "nominal": null,
+    "karsilastirma": "GELE",
+    "birim": "mA",
+    "sayi_formati": null
+   },
+   "calls_subsequence": {
+    "dosya": "PS1.seq",
+    "sekans": "Read Output"
+   },
+   "subsequence": null,
+   "text": "Adim: VIN Giriş Akım Testi  Tip: NumericLimitTest",
+   "sekans_adi": "2000. Besleme Gerilim Testleri"
+  },
+  {
+   "order": 22,
+   "grup": "Main",
+   "step_id": "2003",
+   "numara_tipi": "ana",
+   "is_numbered": true,
+   "description": "VREF_2V5 Çıkış Gerilim Testi",
+   "aciklama_metni": "Numeric Limit Test, 2.49 <= x <= 2.51, V, Call MeasureDCVoltage in DMM_MUX1.seq",
+   "is_group_header": false,
+   "uid": "ID#:DEMO0023",
+   "tip": "NumericLimitTest",
+   "module": {
+    "adaptor": "Sequence",
+    "dosya_yolu": "DMM_MUX1.seq",
+    "sekans": "MeasureDCVoltage",
+    "dll": null,
+    "fonksiyon": null,
+    "parametreler": [],
+    "parametre_kaynagi": "SData.ActualArgs"
+   },
+   "ayarlar": {
+    "on_kosul": null,
+    "ifade": null,
+    "veri_kaynagi": "Step.Result.Value",
+    "durum_ifadesi": null,
+    "on_ifade": null,
+    "son_ifade": null,
+    "dongu_tipi": null,
+    "gecerse": null,
+    "kalirsa": null
+   },
+   "ozellikler": {
+    "Id": "ID#:DEMO0023",
+    "Icon": "Step.ico",
+    "LoadOpt": "PreloadWhenExecuted",
+    "UnloadOpt": "UnloadWithFile",
+    "Mode": "Normal",
+    "PassAct": "Next",
+    "FailAct": "Next",
+    "CustTrueAct": "Next",
+    "CustFalseAct": "Next",
+    "LoopType": "NoLooping",
+    "PrecondIntExe": 0,
+    "Requirements.Links": []
+   },
+   "limit": {
+    "kosullar": [
+     {
+      "operator": ">=",
+      "value": 2.49
+     },
+     {
+      "operator": "<=",
+      "value": 2.51
+     }
+    ],
+    "alt_sinir": 2.49,
+    "ust_sinir": 2.51,
+    "nominal": null,
+    "karsilastirma": "GELE",
+    "birim": "V",
+    "sayi_formati": null
+   },
+   "calls_subsequence": {
+    "dosya": "DMM_MUX1.seq",
+    "sekans": "MeasureDCVoltage"
+   },
+   "subsequence": null,
+   "text": "Adim: VREF_2V5 Çıkış Gerilim Testi  Tip: NumericLimitTest",
+   "sekans_adi": "2000. Besleme Gerilim Testleri"
+  },
+  {
+   "order": 23,
+   "grup": "Main",
+   "step_id": "2004",
+   "numara_tipi": "ana",
+   "is_numbered": true,
+   "description": "VREF_2V5 Voltaj Monitor Testi",
+   "aciklama_metni": "Numeric Limit Test, 2.4 <= x <= 2.6, V, Call MeasureDCVoltage in DMM_MUX1.seq",
+   "is_group_header": false,
+   "uid": "ID#:DEMO0024",
+   "tip": "NumericLimitTest",
+   "module": {
+    "adaptor": "Sequence",
+    "dosya_yolu": "DMM_MUX1.seq",
+    "sekans": "MeasureDCVoltage",
+    "dll": null,
+    "fonksiyon": null,
+    "parametreler": [],
+    "parametre_kaynagi": "SData.ActualArgs"
+   },
+   "ayarlar": {
+    "on_kosul": null,
+    "ifade": null,
+    "veri_kaynagi": "Step.Result.Value",
+    "durum_ifadesi": null,
+    "on_ifade": null,
+    "son_ifade": null,
+    "dongu_tipi": null,
+    "gecerse": null,
+    "kalirsa": null
+   },
+   "ozellikler": {
+    "Id": "ID#:DEMO0024",
+    "Icon": "Step.ico",
+    "LoadOpt": "PreloadWhenExecuted",
+    "UnloadOpt": "UnloadWithFile",
+    "Mode": "Normal",
+    "PassAct": "Next",
+    "FailAct": "Next",
+    "CustTrueAct": "Next",
+    "CustFalseAct": "Next",
+    "LoopType": "NoLooping",
+    "PrecondIntExe": 0,
+    "Requirements.Links": []
+   },
+   "limit": {
+    "kosullar": [
+     {
+      "operator": ">=",
+      "value": 2.4
+     },
+     {
+      "operator": "<=",
+      "value": 2.6
+     }
+    ],
+    "alt_sinir": 2.4,
+    "ust_sinir": 2.6,
+    "nominal": null,
+    "karsilastirma": "GELE",
+    "birim": "V",
+    "sayi_formati": null
+   },
+   "calls_subsequence": {
+    "dosya": "DMM_MUX1.seq",
+    "sekans": "MeasureDCVoltage"
+   },
+   "subsequence": null,
+   "text": "Adim: VREF_2V5 Voltaj Monitor Testi  Tip: NumericLimitTest",
+   "sekans_adi": "2000. Besleme Gerilim Testleri"
+  },
+  {
+   "order": 30,
+   "grup": "Main",
+   "step_id": "3001",
+   "numara_tipi": "ana",
+   "is_numbered": true,
+   "description": "U2 VREF_2V5 Sıcaklık Testi",
+   "aciklama_metni": "Numeric Limit Test, 15 <= x <= 45, C, Call ReadTemperature in I2C1.seq",
+   "is_group_header": false,
+   "uid": "ID#:DEMO0031",
+   "tip": "NumericLimitTest",
+   "module": {
+    "adaptor": "Sequence",
+    "dosya_yolu": "I2C1.seq",
+    "sekans": "ReadTemperature",
+    "dll": null,
+    "fonksiyon": null,
+    "parametreler": [],
+    "parametre_kaynagi": "SData.ActualArgs"
+   },
+   "ayarlar": {
+    "on_kosul": null,
+    "ifade": null,
+    "veri_kaynagi": "Step.Result.Value",
+    "durum_ifadesi": null,
+    "on_ifade": null,
+    "son_ifade": null,
+    "dongu_tipi": null,
+    "gecerse": null,
+    "kalirsa": null
+   },
+   "ozellikler": {
+    "Id": "ID#:DEMO0031",
+    "Icon": "Step.ico",
+    "LoadOpt": "PreloadWhenExecuted",
+    "UnloadOpt": "UnloadWithFile",
+    "Mode": "Normal",
+    "PassAct": "Next",
+    "FailAct": "Next",
+    "CustTrueAct": "Next",
+    "CustFalseAct": "Next",
+    "LoopType": "NoLooping",
+    "PrecondIntExe": 0,
+    "Requirements.Links": []
+   },
+   "limit": {
+    "kosullar": [
+     {
+      "operator": ">=",
+      "value": 15
+     },
+     {
+      "operator": "<=",
+      "value": 45
+     }
+    ],
+    "alt_sinir": 15,
+    "ust_sinir": 45,
+    "nominal": null,
+    "karsilastirma": "GELE",
+    "birim": "C",
+    "sayi_formati": null
+   },
+   "calls_subsequence": {
+    "dosya": "I2C1.seq",
+    "sekans": "ReadTemperature"
+   },
+   "subsequence": null,
+   "text": "Adim: U2 VREF_2V5 Sıcaklık Testi  Tip: NumericLimitTest",
+   "sekans_adi": "3000. Sensör Testleri"
+  }
+ ]
+}

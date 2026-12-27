@@ -1,0 +1,132 @@
+{
+  "1_TEMEL_BILGILER": {
+    "Uretici": "Analog Devices (Linear Tech) (dosya adı: ANALOG_DEVICES_(LINEAR_TECH)_ADR421BRZ)",
+    "Parca_Numarasi_MPN": "ADR421BRZ (ADR421, B Grade, 8-Lead SOIC_N, R-8, RoHS uyumlu; Ordering Guide'da ADR421BRZ: 2.50 V, 1 mV, 0.04 %, 10 değil 3 ppm/°C, −40°C to +125°C)",
+    "Komponent_Tipi": "Ultraprecision, low noise XFET voltage reference (series, 3 terminal: VIN, VOUT, GND + TRIM)",
+    "Urun_Ailesi": "ADR420/ADR421/ADR423/ADR425 (ADR42x); bu kart yalnızca ADR421 (2.50 V) B Grade için geçerlidir.",
+    "Ana_Kullanim_Amaci": "Precision data acquisition systems, high resolution converters, battery-powered instrumentation, portable medical instruments, industrial process control systems, precision instruments, optical network control circuits (Applications listesi).",
+    "Kisa_ve_Anlasilir_Tanim": "ADR421: 2.50 V çıkışlı, 0.1 Hz–10 Hz aralığında 1.75 μV p-p gürültülü, B Grade'de 3 ppm/°C max sıcaklık katsayılı, 10 mA'e kadar çıkış akımı sağlayan XFET (eXtra implanted junction FET) gerilim referansı."
+  },
+  "2_NE_ISE_YARAR": {
+    "Aciklama": "ADR421, devrede sabit 2.50 V referans gerilimi üretir (ADC/DAC referansı vb.). Giriş VIN pinine, çıkış VOUT pininden alınır; GND pini 0 V'tur.\n\nÇalışma prensibi: İki JFET'ten biri ekstra kanal implantasyonuna sahiptir; aynı drain akımında çalıştırılan iki JFET'in pinch-off gerilim farkı (ΔVP) yükseltilerek referans oluşturulur. Dahili referans yaklaşık 0.5 V ve yaklaşık −120 ppm/°C negatif sıcaklık katsayısına sahiptir; PTAT akımla düzeltilir. Datasheet, band gap referansa göre intrinsic sıcaklık katsayısının yaklaşık 30 kat düşük olduğunu ve daha az gürültü ürettiğini belirtir. VOUT = G × (∆VP − R1 × IPTAT).\n\nTRIM terminali çıkış gerilimini ±0.5% aralığında ayarlamak için kullanılabilir ve sıcaklık performansını bozmaz. Çıkış kapasitörü kararlılık için gerekmez."
+  },
+  "3_TEKNIK_OZELLIKLER": {
+    "Paket_Tipi": "8-Lead SOIC_N (R-8) (ADR421BRZ için). Aynı md'de MSOP (RM-8) de vardır ancak ADR421BRZ SOIC'tir.",
+    "Arayuz_Tipi": "Geçerli değildir. (Analog 3 terminalli referans; TRIM pini analog ayar girişi.)",
+    "Protokol_Ozellikleri": "Geçerli değildir.",
+    "Kanal_Giris_Cikis_Sayisi": "1 giriş (VIN), 1 çıkış (VOUT), 1 TRIM terminali.",
+    "Calisma_Modlari": "Datasheet'te belirtilmemiştir. (Enable/shutdown/mod pini tanımlı değildir.)",
+    "Besleme_Cikis_Gerilimi_Araligi": "VOUT B Grade: Min 2.499 V, Typ 2.500 V, Max 2.501 V (TA = 25°C, VIN = 5.0 V to 15.0 V). Özellik listesinde ADR421 çalışma aralığı: 4.5 V to 18 V. Line regulation 5 V to 18 V için verilmiştir.",
+    "Onerilen_Besleme_Gerilimi": "Datasheet'te 'Recommended Operating Conditions' tablosu yoktur. Özellik listesi: ADR421 operating range 4.5 V to 18 V; Supply Voltage Headroom VIN − VOUT Min 2 V. Elektriksel tablolar VIN = 5.0 V to 15.0 V için verilmiştir.",
+    "Besleme_Cikis_Akimi": "Yük akımı: IL = 0 mA to 10 mA (load regulation koşulu); özellik listesinde High output current: 10 mA. Short circuit to GND ISC Typ 27 mA.",
+    "Standby_Akimi_ve_Aktif_Akim": "IIN (Quiescent current, no load): Typ 390 μA, Max 500 μA (TA = 25°C); Max 600 μA (−40°C < TA < +125°C).",
+    "Guc_Tuketimi_ve_Modlari": "Datasheet'te güç modu tanımlı değildir. Quiescent current için Standby_Akimi_ve_Aktif_Akim alanına bakınız.",
+    "OVP_UVP_OCP_SCP_OTP_reverse_protection": "Output Short-Circuit Duration to GND: Indefinite (Absolute Maximum Ratings); ISC Typ 27 mA. OVP/UVP/OTP/reverse polarity koruması: Datasheet'te belirtilmemiştir.",
+    "Enable_Reset_Ozellikleri": "Geçerli değildir. (Enable/Reset pini yoktur.)",
+    "Logic_HIGH_LOW_Seviyeleri": "Geçerli değildir.",
+    "Input_output_empedans_bilgileri": "Datasheet'te sayısal değer verilmemiştir (Figure 36 Output Impedance vs. Frequency yalnızca grafik olarak anılır; sayı çıkarılmadı). Load regulation Max 70 ppm/mA.",
+    "Pull_up_pull_down_gereksinimleri": "Geçerli değildir.",
+    "Direction_Bilgileri": "Geçerli değildir. (VIN giriş, VOUT çıkış.)",
+    "Response_Time_Bilgileri": "Turn-on settling time tR Typ 10 μs (koşul belirtilmemiş).",
+    "Sampling_Rate_Bilgileri": "Geçerli değildir.",
+    "Cozunurluk_Bilgileri": "Geçerli değildir.",
+    "Kazanc_Oranlari": "Geçerli değildir.",
+    "Frekans_Bant_Genisligi_ve_Diger_Frekans_Saat_Ozellikleri": "Ripple Rejection Ratio RRR Typ −75 dB (fIN = 1 kHz). Voltage noise density eN Typ 80 nV/√Hz (1 kHz). Noise 0.1 Hz to 10 Hz: Typ 1.75 μV p-p.",
+    "Slave_Master_Ozelligi": "Geçerli değildir.",
+    "Device_Address_ve_Diger_Adres_Secenekleri": "Geçerli değildir.",
+    "CRC_Checksum_Bilgileri": "Geçerli değildir.",
+    "Setup_Holt_Rise_Fall_Time_Timeout_Ozellikleri": "Turn-on settling time tR Typ 10 μs. Setup/hold/timeout: Geçerli değildir.",
+    "Sicaklik_Araligi": "Operating Temperature Range −40°C to +125°C; Storage Temperature Range −65°C to +150°C; Junction Temperature Range −65°C to +150°C.",
+    "Nem_Araligi": "Datasheet'te belirtilmemiştir.",
+    "ESD_Rating_Bilgileri": "Datasheet'te belirtilmemiştir. (ESD Caution başlığı vardır, içeriği md'ye aktarılmamıştır: [grafik/şekil].)",
+    "Malzeme_Icin_Onemli_Diger_Elektriksel_Ozellikler": [
+      "Initial accuracy (B Grade): −1 mV to +1 mV; −0.04 % to +0.04 % (TA = 25°C; solder heat etkisi dahil değildir).",
+      "Temperature coefficient TCVOUT (B Grade): Typ 1 ppm/°C, Max 3 ppm/°C (−40°C < TA < +125°C).",
+      "Line regulation: Typ 10, Max 35 ppm/V (VIN = 5 V to 18 V, −40°C < TA < +125°C).",
+      "Load regulation: Max 70 ppm/mA (IL = 0 mA to 10 mA, −40°C < TA < +125°C).",
+      "Long-term stability ΔVOUT: Typ 50 ppm (1000 hours).",
+      "Output voltage hysteresis VOUT_HYS: Typ 40 ppm.",
+      "Trim aralığı: ±0.5% (sıcaklık katsayısını etkilemeden)."
+    ]
+  },
+  "4_PINLER_VE_PIN_FONKSIYONLARI": {
+    "Aciklama": "8-Lead SOIC_N (R-8) paket, 8 pin; md'deki pin tablosu 8 pini kapsar (1, 8 TP; 2 VIN; 3, 7 NIC; 4 GND; 5 TRIM; 6 VOUT). Pin tablosu md'de bozuk biçimde birleşik satır olarak geldiği için eşleme Figure 2 (pin yerleşimi) ve tablo sırasıyla yapılmıştır.",
+    "Pin_Listesi": [
+      {
+        "Pin_Numarasi": "1",
+        "Pin_Adi": "TP",
+        "Gorevi": "Test Pin. There are actual connections in TP pins, but they are reserved for factory testing purposes.",
+        "Elektriksel_Karakteristigi": "Datasheet'te belirtilmemiştir.",
+        "Baglanti_Sekli": "Users should not connect anything to TP pins; otherwise, the device may not function properly. (DO NOT CONNECT)",
+        "Onemli_Diger_Elektriksel_Ayrintilar": "KRİTİK PİN: Fabrika test pini; bağlantı yapılırsa cihaz düzgün çalışmayabilir. Hiçbir şeye bağlanmamalı."
+      },
+      {
+        "Pin_Numarasi": "2",
+        "Pin_Adi": "VIN",
+        "Gorevi": "Input Voltage.",
+        "Elektriksel_Karakteristigi": "Güç girişi; Absolute Maximum Supply Voltage 18 V; özellik listesinde ADR421 çalışma aralığı 4.5 V to 18 V.",
+        "Baglanti_Sekli": "Figure 39 (kaynak: şekil): 10 μF ve 0.1 μF kapasitör VIN–GND arasında. Input capacitor zorunlu değildir (Terminology bölümü).",
+        "Onemli_Diger_Elektriksel_Ayrintilar": "KRİTİK PİN: VIN − VOUT en az 2 V olmalı (Supply Voltage Headroom Min 2 V); 18 V mutlak maksimumu aşılmamalı."
+      },
+      {
+        "Pin_Numarasi": "3",
+        "Pin_Adi": "NIC",
+        "Gorevi": "No Internal Connect. NICs have no internal connections.",
+        "Elektriksel_Karakteristigi": "Dahili bağlantı yok.",
+        "Baglanti_Sekli": "Datasheet'te belirtilmemiştir (bağlama kuralı verilmemiştir).",
+        "Onemli_Diger_Elektriksel_Ayrintilar": "Dahili bağlantısı yoktur."
+      },
+      {
+        "Pin_Numarasi": "4",
+        "Pin_Adi": "GND",
+        "Gorevi": "Ground Pin = 0 V.",
+        "Elektriksel_Karakteristigi": "Toprak referansı, 0 V.",
+        "Baglanti_Sekli": "Sistem toprağına bağlanır (Figure 39, kaynak: şekil).",
+        "Onemli_Diger_Elektriksel_Ayrintilar": "KRİTİK PİN: Referans toprağı; giriş/çıkış kapasitörleri bu pine döner."
+      },
+      {
+        "Pin_Numarasi": "5",
+        "Pin_Adi": "TRIM",
+        "Gorevi": "Trim Terminal. It can be used to adjust the output voltage over a ±0.5% range without affecting the temperature coefficient.",
+        "Elektriksel_Karakteristigi": "Ayar aralığı ±0.5%.",
+        "Baglanti_Sekli": "Figure 40 (kaynak: şekil, metin transkripsiyonu bozuk): R1 470 kΩ; RP 10 kΩ (ADR420) / 15 kΩ (ADR421). Kesin topoloji md'den doğrulanamadı.",
+        "Onemli_Diger_Elektriksel_Ayrintilar": "KRİTİK PİN: Çıkış gerilimini kaydırır; trim elemanları düşük sıcaklık katsayılı (tercihen <100 ppm/°C) olmalı."
+      },
+      {
+        "Pin_Numarasi": "6",
+        "Pin_Adi": "VOUT",
+        "Gorevi": "Output Voltage.",
+        "Elektriksel_Karakteristigi": "2.50 V referans çıkışı; yük akımı 0 mA to 10 mA; ISC Typ 27 mA.",
+        "Baglanti_Sekli": "Figure 39 (kaynak: şekil): 0.1 μF kapasitör VOUT–GND arasında (kararlılık için gerekmez, gürültü filtreleme).",
+        "Onemli_Diger_Elektriksel_Ayrintilar": "KRİTİK PİN: Referans çıkışı; çıkış kapasitörü büyüdükçe turn-on süresi uzar."
+      },
+      {
+        "Pin_Numarasi": "7",
+        "Pin_Adi": "NIC",
+        "Gorevi": "No Internal Connect. NICs have no internal connections.",
+        "Elektriksel_Karakteristigi": "Dahili bağlantı yok.",
+        "Baglanti_Sekli": "Datasheet'te belirtilmemiştir (bağlama kuralı verilmemiştir).",
+        "Onemli_Diger_Elektriksel_Ayrintilar": "Dahili bağlantısı yoktur."
+      },
+      {
+        "Pin_Numarasi": "8",
+        "Pin_Adi": "TP",
+        "Gorevi": "Test Pin. There are actual connections in TP pins, but they are reserved for factory testing purposes.",
+        "Elektriksel_Karakteristigi": "Datasheet'te belirtilmemiştir.",
+        "Baglanti_Sekli": "Users should not connect anything to TP pins; otherwise, the device may not function properly. (DO NOT CONNECT)",
+        "Onemli_Diger_Elektriksel_Ayrintilar": "KRİTİK PİN: Fabrika test pini; bağlantı yapılırsa cihaz düzgün çalışmayabilir. Hiçbir şeye bağlanmamalı."
+      }
+    ]
+  },
+  "5_MUTLAK_MAKSIMUM_DEGERLER": "Stres sınırıdır; çalışma sınırı değildir.\n\nBu değerler 25°C'de geçerlidir (aksi belirtilmedikçe).\n\n| Parametre | Sembol | Min | Max | Birim | Koşul/not |\n|---|---|---|---|---|---|\n| Supply Voltage | — | Datasheet'te belirtilmemiştir. | 18 | V | — |\n| Output Short-Circuit Duration to GND | — | — | Indefinite | — | — |\n| Storage Temperature Range | — | −65 | +150 | °C | — |\n| Operating Temperature Range | — | −40 | +125 | °C | — |\n| Junction Temperature Range | — | −65 | +150 | °C | — |\n| Lead Temperature (Soldering, 60 sec) | — | — | 300 | °C | — |\n\nNot: Md'de değerler \"Rating\" sütununda aralık olarak verilmiştir; Min/Max ayrımı buna göre yazılmıştır.\n\nDipnot: Stresses above those listed under Absolute Maximum Ratings may cause permanent damage to the device. This is a stress rating only; functional operation of the device at these or any other conditions above those indicated in the operational section of this specification is not implied. Exposure to absolute maximum rating conditions for extended periods may affect device reliability.\n\nThermal Resistance (Table 7): θJA is specified for the worst-case conditions, that is, θJA is specified for devices soldered in the circuit board for surface-mount packages.\n\n| Package Type | θJA | θJC | Unit |\n|---|---|---|---|\n| 8-Lead MSOP (RM) | 190 | 44 | °C/W |\n| 8-Lead SOIC (R) | 130 | 43 | °C/W |\n\n(ADR421BRZ SOIC (R) paketidir.)",
+  "6_ONERILEN_CALISMA_KOSULLARI": "Datasheet'te belirtilmemiştir. (\"Recommended Operating Conditions\" tablosu yoktur.)\n\nDağınık bilgiler (tablo değildir):\n- Özellik listesi: ADR421 operating range 4.5 V to 18 V.\n- Device Power Dissipation Considerations: \"guaranteed to deliver load currents to 10 mA with an input voltage that ranges from 4.5 V to 18 V\".\n- Supply Voltage Headroom (VIN − VOUT): Min 2 V.\n- Elektriksel tablo koşulu: VIN = 5.0 V to 15.0 V, TA = 25°C.\n- Temperature: −40°C to +125°C.",
+  "7_ELEKTRIKSEL_KARAKTERISTIKLER": "### Table 3. ADR421 Electrical Specifications (ADR421BRZ = B Grade satırları öncelikli; A Grade satırları md'de aynı tabloda olduğu için de verilmiştir)\nOrtak koşul: VIN = 5.0 V to 15.0 V, TA = 25°C, unless otherwise noted.\n\n| Parametre | Sembol | Koşul | Min | Typ | Max | Birim |\n|---|---|---|---|---|---|---|\n| OUTPUT VOLTAGE, A Grade | VOUT | — | 2.497 | 2.500 | 2.503 | V |\n| OUTPUT VOLTAGE, B Grade | VOUT | — | 2.499 | 2.500 | 2.501 | V |\n| INITIAL ACCURACY⁽¹⁾, A Grade | VOUTERR | — | −3 | — | +3 | mV |\n| INITIAL ACCURACY⁽¹⁾, A Grade | VOUTERR | — | −0.12 | — | +0.12 | % |\n| INITIAL ACCURACY⁽¹⁾, B Grade | VOUTERR | — | −1 | — | +1 | mV |\n| INITIAL ACCURACY⁽¹⁾, B Grade | VOUTERR | — | −0.04 | — | +0.04 | % |\n| TEMPERATURE COEFFICIENT, A Grade | TCVOUT | −40°C < TA < +125°C | — | 2 | 10 | ppm/°C |\n| TEMPERATURE COEFFICIENT, B Grade | TCVOUT | −40°C < TA < +125°C | — | 1 | 3 | ppm/°C |\n| SUPPLY VOLTAGE HEADROOM | VIN − VOUT | — | 2 | — | — | V |\n| LINE REGULATION | ∆VOUT/∆VIN | VIN = 5 V to 18 V, −40°C < TA < +125°C | — | 10 | 35 | ppm/V |\n| LOAD REGULATION | ∆VOUT/∆IL | IL = 0 mA to 10 mA, −40°C < TA < +125°C | — | — | 70 | ppm/mA |\n| QUIESCENT CURRENT | IIN | No load | — | 390 | 500 | μA |\n| QUIESCENT CURRENT | IIN | −40°C < TA < +125°C | — | — | 600 | μA |\n| VOLTAGE NOISE | eN p-p | 0.1 Hz to 10 Hz | — | 1.75 | — | μV p-p |\n| VOLTAGE NOISE DENSITY | eN | 1 kHz | — | 80 | — | nV/√Hz |\n| TURN-ON SETTLING TIME | tR | — | — | 10 | — | μs |\n| LONG-TERM STABILITY | ∆VOUT | 1000 hours | — | 50 | — | ppm |\n| OUTPUT VOLTAGE HYSTERESIS | VOUT_HYS | — | — | 40 | — | ppm |\n| RIPPLE REJECTION RATIO | RRR | fIN = 1 kHz | — | −75 | — | dB |\n| SHORT CIRCUIT TO GND | ISC | — | — | 27 | — | mA |\n\nDipnot: 1 Initial accuracy does not include shift due to solder heat effect.\n\nNot: Input threshold, çıkış seviyeleri, kaçak akım, kapasitans, offset/bias akımı, dropout (ayrı tablo olarak) vb. md'de bulunmaz; headroom yukarıda VIN − VOUT Min 2 V olarak verilmiştir. Kısa devre akımı yukarıdaki ISC satırıdır.\n\nNot (diğer varyantlar): ADR420/ADR423/ADR425 tabloları bu karta alınmamıştır (varyant ayrımı).",
+  "8_ZAMANLAMA": "- Turn-on settling time tR: Typ 10 μs (koşul md'de belirtilmemiş).\n- Tanım (Turn-On Time): \"At power-up (cold start), the time required for the output voltage to reach its final value within a specified error band is defined as the turn-on settling time. Two components typically associated with this are the time for the active circuits to settle and the time for the thermal gradients on the chip to stabilize.\"\n- Çıkış kapasitörü: \"The only parameter that degrades by adding an output capacitor is the turn-on time, which depends on the size of the selected capacitor.\"\n- Turn-on/turn-off, line/load transient davranışları yalnızca grafik olarak anılır (Figure 27–35); md'de sayısal değer yoktur, sayı çıkarılmadı.\n- Setup/hold, clock, propagation delay: Geçerli değildir.",
+  "9_GUC_BASLATMA_VE_SIRALAMA": "- Besleme rayı: VIN (pin 2). Mutlak maksimum 18 V. ADR421 çalışma aralığı 4.5 V to 18 V (özellik listesi). VIN − VOUT Min 2 V.\n- Power-up sıralama kuralı, besleme yokken I/O dayanıklılığı: Datasheet'te belirtilmemiştir.\n- Reset/POR/UVLO: Geçerli değildir / Datasheet'te belirtilmemiştir (md'de tanımlı değildir).\n- Enable/shutdown/boot-strap pinleri: Yoktur (pin tablosunda bulunmaz).\n- Turn-on: tR Typ 10 μs (Bölüm 8).\n- Kısa devre: Output Short-Circuit Duration to GND: Indefinite; ISC Typ 27 mA.\n- Latch-up, ters polarite, ısıl koruma davranışı: Datasheet'te belirtilmemiştir.",
+  "10_KULLANILMAYAN_VE_OZEL_PIN_KURALLARI": "- TP (pin 1, 8):\n> \"Test Pin. There are actual connections in TP pins, but they are reserved for factory testing purposes. Users should not connect anything to TP pins; otherwise, the device may not function properly.\"\n> \"TP = TEST PIN (DO NOT CONNECT)\"\n- NIC (pin 3, 7):\n> \"No Internal Connect. NICs have no internal connections.\"\n> \"NIC = NO INTERNAL CONNECTION\"\n- TRIM (pin 5) kullanılmıyorsa ne yapılacağı: Datasheet'te belirtilmemiştir. (Figure 39 temel konfigürasyonda TRIM bağlantısı şekil transkripsiyonunda belirtilmemiştir, kaynak: şekil.)\n- Thermal pad: Yoktur / md'de tanımlı değildir.\n- Dahili pull-up/pull-down, voltaj toleransı: Datasheet'te belirtilmemiştir.",
+  "11_UYGULAMA_DEVRESI_VE_HARICI_ELEMANLAR": "Temel devre (Figure 39; kaynak: şekil, bağlantılar görselden model tarafından okunmuştur, doğrulanmadı):\n- C1 10 μF (polarize, + VIN tarafı): VIN – GND.\n- C2 0.1 μF: VIN – GND.\n- C3 0.1 μF: VOUT (pin 6) – GND.\n- U1 pin 2 = VIN, pin 4 = GND, pin 6 = VOUT; pin 1/8 = TP bağlanmaz; pin 3/7 = NIC.\n\nNetlist özeti: VIN: U1.2, C1(+), C2; GND: U1.4, C1(−), C2, C3; OUTPUT: U1.6, C3.\n\nMd'deki öneriler:\n> \"Input capacitors are not required on the ADR42x. There is no limit for the value of the capacitor used on the input, but a 1 μF to 10 μF capacitor on the input improves transient response in applications where the supply suddenly changes. An additional 0.1 μF capacitor in parallel also helps to reduce noise from the supply.\"\n> \"The ADR42x do not need output capacitors for stability under any load condition. An output capacitor, typically 0.1 μF, filters out any low level noise voltage and does not affect the operation of the part. On the other hand, the load transient response can be improved with an additional 1 μF to 10 μF output capacitor in parallel.\"\n> \"Voltage references, in general, require a bypass capacitor connected from VOUT to GND.\" (Basic Voltage Reference Connections)\n> Çelişki notu: ⚠ ÇELİŞKİ: Terminology bölümü \"output capacitors [not] needed for stability\" derken Basic Connections bölümü \"require a bypass capacitor connected from VOUT to GND\" der; aynı bölümde \"a large output capacitor ... is not required for circuit stability\" ifadesi vardır. Hangisinin bağlayıcı olduğuna karar verilmemiştir.\n\nOutput trim (Figure 40; kaynak: şekil, metin transkripsiyonu bozuk, bağlantılar doğrulanamadı):\n- R1 470 kΩ, R2 (değeri okunamadı), RP 10 kΩ (ADR420) / 15 kΩ (ADR421). ⚠ ŞÜPHELİ: tablo bozuk; ADR421 için RP 15 kΩ olarak okundu.\n> \"To avoid degrading temperature coefficients, both the trimming potentiometer and the two resistors need to be low temperature coefficient types, preferably <100 ppm/°C.\"\n- Trim aralığı: ±0.5%.\n\nFormüller:\n- TCVOUT (ppm/°C) = [VOUT(T2) − VOUT(T1)] / [VOUT(25°C) × (T2 − T1)] × 10⁶\n- ΔVOUT (ppm) = [VOUT(t0) − VOUT(t1)] / VOUT(t0) × 10⁶\n- VOUT_HYS (ppm) = [VOUT(25°C) − VOUT_TC] / VOUT(25°C) × 10⁶\n- VOUT = G × (∆VP − R1 × IPTAT)\n- TJ = PD × θJA + TA\n\nKelvin bağlantı: \"Load currents flowing through wiring resistance produce an error (VERROR = R × IL) at the load.\" Kelvin bağlantısı op amp (A1 = OP191) ile uygulanır (Figure 43). Tipik hat direnci 0.45 mΩ/square (1 oz. Cu).\n\nDiğer uygulamalar (yalnızca md'de anılanlar; ADR425 ağırlıklı): high voltage floating current source (SST111, OP09, 2N3904, RL 2.10 kΩ), dual-polarity references, programmable current source (AD5232, OP2177), programmable DAC reference (AD7398), AD7701 ADC referansı, precision boosted output regulator. Boosted regulator: \"In this configuration, a 50 mA load is achievable at VIN of 5 V.\"",
+  "12_YERLESIM_TERMAL_EMI": "- θJA (8-Lead SOIC (R)): 130 °C/W; θJC: 43 °C/W. (MSOP için 190 / 44 °C/W bu parçaya ait değildir.)\n- θJA: \"specified for the worst-case conditions, that is, θJA is specified for devices soldered in the circuit board for surface-mount packages.\"\n- Junction Temperature Range: −65°C to +150°C (mutlak maksimum tablosu).\n- Yüksek akımlarda: \"TJ = PD × θJA + TA\".\n- Layout notu: \"In many portable instrumentation applications where PC board cost and area are important considerations, circuit interconnects are often narrow. These narrow lines can cause large voltage drops if the voltage reference is required to provide load currents to various functions.\" Çözüm olarak Kelvin (force/sense) bağlantı önerilir.\n- Lead Temperature (Soldering, 60 sec): 300°C. Initial accuracy lehim ısısı kaymasını içermez.\n- ΨJT, derating, güç sınırı: Datasheet'te belirtilmemiştir.\n- EMI önerisi: Datasheet'te belirtilmemiştir.",
+  "13_REGISTER_KOMUT_ARAYUZ": "Uygulanamaz — parça register tabanlı değil.",
+  "14_DOGRULAMA_KONTROL_LISTESI": "- [ ] VIN, 18 V mutlak maksimumunu hiçbir koşulda (geçici dahil) aşmıyor mu? (Bölüm 5)\n- [ ] VIN, en az 4.5 V (ADR421 çalışma aralığı) ve VOUT + 2 V (headroom) üzerinde mi? (Bölüm 6, 7)\n- [ ] Pin 1 ve pin 8 (TP) hiçbir şeye bağlı değil mi (bakır, via, test noktası dahil)? (Bölüm 10)\n- [ ] Pin 3 ve 7 (NIC) için bağlantı yönergesi md'de yok; bağlantıları bilinçli mi? (Bölüm 10, 15)\n- [ ] Pin 2 = VIN, pin 4 = GND, pin 6 = VOUT olarak bağlanmış mı? (Bölüm 4 / Pin tablosu)\n- [ ] VIN'e 1 μF to 10 μF (isteğe bağlı) ve 0.1 μF kapasitör yerleştirilmiş mi? (Bölüm 11)\n- [ ] VOUT–GND arasında 0.1 μF (tipik) bypass var mı; büyük kapasitörün turn-on süresini uzatacağı hesaba katıldı mı? (Bölüm 8, 11)\n- [ ] Yük akımı 0 mA to 10 mA sınırı içinde mi? (Bölüm 7)\n- [ ] Çıkış kısa devre koşulunda (ISC Typ 27 mA) ısınma/üst yük değerlendirildi mi? (Bölüm 5, 7)\n- [ ] TRIM pini kullanılıyorsa trim direnç/potansiyometre değerleri ve <100 ppm/°C sıcaklık katsayısı uygun mu; ±0.5% aralığı yeterli mi? (Bölüm 11)\n- [ ] TRIM pini kullanılmıyorsa bırakılma durumu (bağlantısız) şematikte bilinçli mi? (Bölüm 10, 15)\n- [ ] Çıkış hata bütçesinde initial accuracy (±1 mV / ±0.04 %, B Grade), TC (Max 3 ppm/°C), line/load regülasyon, long-term stability (50 ppm), hysteresis (40 ppm) hesaba katıldı mı? (Bölüm 7)\n- [ ] Lehim ısısı kaymasının initial accuracy'ye dahil olmadığı dikkate alındı mı? (Bölüm 7)\n- [ ] Yükten uzak/ince hat varsa Kelvin (force/sense) bağlantısı düşünüldü mü? (Bölüm 12)\n- [ ] TJ = PD × θJA + TA ile (θJA = 130 °C/W) jonksiyon sıcaklığı +150°C altında mı? (Bölüm 5, 12)\n- [ ] Parça numarası ADR421BRZ (SOIC, B Grade) ile BOM/paket uyumlu mu? (Bölüm 1)",
+  "15_DATASHEETTE_OLMAYAN_VE_BELIRSIZ": "Md'de bulunmayan bilgiler:\n- Recommended Operating Conditions tablosu (Bölüm 6).\n- ESD rating (HBM/CDM): ESD Caution içeriği md'ye aktarılmamış (Bölüm 3).\n- Power-up sıralaması, ters polarite, OVP/UVP/OTP davranışı, latch-up (Bölüm 9).\n- Output impedance, nem aralığı, ΨJT, derating (Bölüm 3, 12).\n- NIC ve kullanılmayan TRIM pini için bağlantı kuralı (Bölüm 10).\n- Turn-on settling time tR koşulu/hata bandı (Bölüm 8).\n- Grafikler (Figure 3–37) md'de içeriksiz; sayı çıkarılmadı.\n\nİşaretler:\n- ⚠ ÇELİŞKİ (Bölüm 11): \"require a bypass capacitor\" (Basic Voltage Reference Connections) ile \"do not need output capacitors for stability\" (Output Capacitor) ifadeleri.\n- ⚠ ŞÜPHELİ (Bölüm 1, MPN): Ordering Guide'da ADR421BRZ için sıcaklık katsayısı 3 ppm/°C olarak yazılıdır; MPN alanındaki ifade bu doğrultuda okunmalıdır (ilk MPN satırındaki \"10 değil\" ifadesi gereksiz, 3 ppm/°C geçerlidir).\n- ⚠ ŞÜPHELİ (Bölüm 11): Figure 40 trim devresi tablosu bozuk; R2 değeri okunamadı, bağlantılar doğrulanamadı.\n- ⚠ ŞÜPHELİ (Bölüm 4): Pin tablosu md'de tek satırda birleşik gelmiştir; eşleme Figure 2 ve sıraya göre yapılmıştır.\n- ⚠ ŞÜPHELİ (Bölüm 5): Absolute maximum tablosunda \"Min/Max\" yerine tek \"Rating\" sütunu vardır; Min/Max ayrımı yorumdur.\n- ⚠ ŞÜPHELİ (Bölüm 3, Frekans alanı): \"Ripple Rejection Ratio −75 dB\" md'de işaretli olarak yazılmıştır; birimi dB'dir, işaret aynen korunmuştur.\n- Md'deki ADR420 tablosunda TCVOUT A Grade birimi \"ppm°C\" yazılmıştır (ADR421 tablosunda ppm/°C); bu kartı etkilemez."
+}

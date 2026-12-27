@@ -320,6 +320,18 @@ def _neighbors(card, keys):
     return {k: v for k, v in out.items() if v}
 
 
+def _cites_neighbor(card, keys, key, fd):
+    """Bulgu, yalniz adi verilen bir komsu teste mi dayaniyor? Testin kendi onceki kaniti sayilmaz."""
+    cc = (_read_result(card, key) or {}).get('condition_card') or {}
+    own = {str(p.get('test')) for p in cc.get('prior_tests') or []} | {_display_test(k) for k in keys}
+    text = '%s %s' % (fd.get('issue') or '', fd.get('correction') or '')
+    for name in sum(_neighbors(card, keys).values(), []):
+        n = name.split(' ')[0]
+        if n not in own and re.search(r'(?<![\w.])%s(?![\w.]*\d)' % re.escape(n), text):
+            return n
+    return ''
+
+
 def _context_text(card, keys, dossier):
     """Komsu testler ve parcanin ortak cihaz durumu; ortak satirlar kayitlardan cikarilir."""
     same, rest = device_state.common([d.get('device_state') for d in dossier])
@@ -327,9 +339,9 @@ def _context_text(card, keys, dossier):
         d.pop('device_state', None)
         if st:
             d['device_state'] = st
-    text, near = '', _neighbors(card, keys)
+    text, near = '', _neighbors(card, keys) if evidence.OPTIONS['neighbors'] else {}
     if near:
-        text += ('KOMSU_TESTLER (bu parcada degil; yalniz numara ve ad, bulgu yazma):\n%s\n' %
+        text += ('KOMSU_TESTLER (yalniz baglam; bu parcada degil, kanit degil, bulgu ve duzeltmede kullanma):\n%s\n' %
                  json.dumps(near, ensure_ascii=False))
     if same:
         text += ('ORTAK_CIHAZ_DURUMU (asagidaki testlerin hepsinde ayni; farkli olanlar kaydin '
@@ -379,6 +391,11 @@ def audit_chunk(card, fam, keys, cfg, logp=None):
         if key not in set(keys):
             notes.append('kapsam disi bulgu yok sayildi: %s %s' % (
                 fd.get('test'), _short(fd.get('issue'), 80)))
+            continue
+        alien = _cites_neighbor(card, keys, key, fd)
+        if alien:
+            notes.append('komsu teste dayanan bulgu yok sayildi: %s -> %s %s' % (
+                fd.get('test'), alien, _short(fd.get('issue'), 80)))
             continue
         findings.append(_new_finding(card, key, fd))
     out['findings'] = findings
@@ -514,6 +531,8 @@ def _normalize_loaded(card, data):
 def _results_sig(card, keys):
     """Denetlenen sonuclarin girdi ozeti; test girdisi degisirse denetim yenilenir."""
     fps = [(k, (_read_result(card, k) or {}).get('input_fingerprint')) for k in keys]
+    if not evidence.OPTIONS['neighbors']:
+        fps.append('komsu testler verilmedi')
     return hashlib.sha256(json.dumps(fps).encode('utf-8')).hexdigest()[:16]
 
 
@@ -1033,6 +1052,7 @@ def main():
                     help='eski layer_e chunk dosyalarini tara/tasit')
     args = ap.parse_args()
     cfg = runner.load_cfg()
+    evidence.set_options(cfg)
     for card in [c.strip() for c in args.cards.split(',') if c.strip()]:
         print('== BLOK DENETLEYICI %s ==' % card, flush=True)
         if args.legacy_scan:

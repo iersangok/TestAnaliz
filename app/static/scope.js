@@ -52,7 +52,7 @@ function drawScope(canvas, view) {
     const y0 = TOP + t.lane * laneH + laneH * .14, y1 = TOP + (t.lane + .82) * laneH, ym = (y0 + y1) / 2;
     const s = Math.min(6, (x1 - x0) / 2), col = P[t.kind] || P.on;
     if (x1 - x0 < 12) {            // cok dar: iz okunmaz, duz blok yeter
-      c.globalAlpha = .6; c.fillStyle = col; c.fillRect(x0, y0 + 4, Math.max(1, x1 - x0 - 1), y1 - y0 - 8);
+      c.globalAlpha = .6; c.fillStyle = t.back ? P.bad : col; c.fillRect(x0, y0 + 4, Math.max(1, x1 - x0 - 1), y1 - y0 - 8);
       c.globalAlpha = 1; continue;
     }
     c.beginPath();
@@ -75,11 +75,12 @@ function drawScope(canvas, view) {
     c.fillStyle = col;
     for (const q of t.toolT) c.fillRect(Math.round(x(q)), y0, 2, 7);
     c.restore();
-    c.strokeStyle = col; c.lineWidth = t.t1 ? 1.2 : 2; c.stroke(); c.lineWidth = 1;
+    c.strokeStyle = t.back ? P.bad : col; c.lineWidth = t.back ? 2.5 : t.t1 ? 1.2 : 2; c.stroke(); c.lineWidth = 1;
     const lx = Math.max(x0, 0) + 11, room = x1 - lx - 8, ty = laneH > 40 ? y0 + 11 : ym;
     c.font = '500 15px Barlow, sans-serif'; c.fillStyle = P.on;
-    const text = [t.label, t.name].filter(Boolean).join('  '), fit = c.measureText(text).width < room ? text
-      : c.measureText(t.label).width < room ? t.label : '';
+    const lab = (t.back ? '← ' : '') + t.label;
+    const text = [lab, t.name].filter(Boolean).join('  '), fit = c.measureText(text).width < room ? text
+      : c.measureText(lab).width < room ? lab : '';
     if (fit && laneH <= 40) {      // alcak kanalda iz yazinin ustunden gecer: arkasini koyulastir
       c.globalAlpha = .8; c.fillStyle = P.screen; c.fillRect(lx - 4, y0 + 1, c.measureText(fit).width + 8, y1 - y0 - 2);
       c.globalAlpha = 1; c.fillStyle = P.on;

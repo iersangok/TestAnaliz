@@ -70,7 +70,7 @@ form{display:flex;flex-direction:column;gap:10px}details>form,details>label{marg
 .headline{display:flex;gap:20px;align-items:end;justify-content:space-between;flex-wrap:wrap}
 .headline p{font-size:18px;color:var(--soft);margin-top:4px}#h-actions{display:flex;gap:8px}
 /* Sinyal yolu */
-.path{display:grid;grid-template-columns:1fr 2.3fr 1.2fr 1.2fr .8fr;gap:30px;flex:none}
+.path{display:grid;grid-template-columns:1fr 2.3fr 1.2fr 1.2fr .8fr;gap:0 30px;flex:none}
 .node{position:relative;background:var(--panel);border-radius:7px;padding:10px 14px;border:2px solid transparent;min-height:98px}
 .node+.node::before{content:"";position:absolute;right:calc(100% + 2px);top:50%;width:30px;border-top:3px solid var(--edge)}
 .node.done+.node::before{border-color:var(--accent)}
@@ -84,6 +84,14 @@ form{display:flex;flex-direction:column;gap:10px}details>form,details>label{marg
 .sub{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:15px}
 .sub b{font-weight:600}.sub span{display:inline-flex;gap:6px;align-items:center}
 .sw{width:12px;height:12px;border-radius:2px;display:inline-block;border:1px solid #0005;flex:none}
+/* Geri donus oku: denetleyen dugumun altindan cikar, analist dugumune girer. */
+.ret{--c:var(--red);position:relative;height:25px;margin:0 70px 15px;border:solid var(--c);border-width:0 3px 3px;border-radius:0 0 10px 10px;grid-column:2/4}.ret.r-son{grid-column:2/5;margin-left:150px}
+.ret.fixed{--c:var(--ok)}
+.ret::before{content:"";position:absolute;left:-10px;top:1px;border:solid transparent;border-width:0 8.5px 11px;border-bottom-color:var(--c)}
+.ret p{position:absolute;left:50%;bottom:-14px;transform:translateX(-50%);background:var(--case);padding:0 12px;display:flex;gap:9px;white-space:nowrap;max-width:96%;overflow:hidden}
+.ret b{color:var(--red);font-weight:600}.ret b.fixed{color:var(--ok)}
+.ret.open::after{content:"";position:absolute;bottom:-6px;right:0;width:9px;height:9px;border-radius:50%;background:#ffd9d2;box-shadow:0 0 8px 3px var(--red);animation:ret 2.4s linear var(--d,0s) infinite}
+@keyframes ret{to{right:100%}}@media(prefers-reduced-motion:reduce){.ret.open::after{display:none}}
 /* Ekran */
 .scope{background:var(--screen);color:var(--on);border-radius:9px;border:1px solid var(--edge);flex:none}
 .scopehead{display:flex;gap:22px;align-items:center;padding:8px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
@@ -114,6 +122,7 @@ form{display:flex;flex-direction:column;gap:10px}details>form,details>label{marg
 .cell.analist,.cell.verifier{color:#14181b}.cell.analist{background:var(--analist)}.cell.verifier{background:var(--verifier)}
 .cell.ok{background:#2b3a37;border-color:#4b8a72}.cell.ok small{color:var(--ok)}
 .cell.review,.cell.error{background:#3d2f2f;border:2px solid var(--red)}.cell.review small,.cell.error small{color:var(--red);font-weight:500}
+.cell.r-caught{background:#3d2f2f;border:2px solid var(--red);color:var(--red);font-weight:600}.cell.r-open{border:2px solid var(--red);box-shadow:0 0 7px var(--red);font-weight:600}.cell.r-fixed{border:2px solid var(--ok);color:var(--ok);font-weight:600}.cell.r-caught small{color:var(--red)}
 .cell.aud{box-shadow:0 0 0 2px var(--blok)}
 /* 60'tan cok test: matris tam genislikte, grup basina bir satir */
 .big #matrix section{display:grid;grid-template-columns:210px minmax(0,1fr);gap:16px;border-top:1px solid var(--edge);padding-top:7px;margin-top:7px}
@@ -125,7 +134,7 @@ form{display:flex;flex-direction:column;gap:10px}details>form,details>label{marg
 .big .cells .cell.wait{background:none;border-color:var(--edge);color:var(--soft)}.big .cells .cell.review,.big .cells .cell.error{color:var(--red);font-weight:600}
 .legend i.cell{width:14px;height:14px;padding:0;flex:none}.legend i.cell.wait{background:none;border-color:var(--edge)}
 .log li{display:grid;grid-template-columns:62px 1fr;padding:3px 0;border-bottom:1px solid #3e464c}.log time{color:var(--soft);font-variant-numeric:tabular-nums}
-.log .err{color:var(--red)}.log .back{color:var(--on_analiz)}
+.log .err,.log .back{color:var(--red)}.log .good{color:var(--ok)}.backed{color:var(--red)}
 
 .results{display:grid;grid-template-columns:360px minmax(0,1fr);gap:14px;align-items:start}
 #r-find{margin:10px 0}#r-list summary{padding:8px;font-weight:600;position:sticky;top:0;background:var(--panel)}#r-list summary span{float:right;font-weight:400;color:var(--soft)}#r-list summary b{color:var(--red);font-weight:500}
@@ -150,7 +159,7 @@ form{display:flex;flex-direction:column;gap:10px}details>form,details>label{marg
 dialog{border:0;padding:20px 26px;width:min(720px,96vw);height:100vh;max-height:none;margin:0 0 0 auto;background:var(--panel);color:var(--ink)}
 dialog::backdrop{background:#0d0f1199}#d-close{float:right}
 @media(max-width:1120px){.setup,.results,.models{grid-template-columns:minmax(0,1fr)}
-.path{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.node+.node::before{display:none}.node:nth-child(2){grid-column:1/-1;grid-row:1}
+.path{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.ret,.ret.r-son{grid-column:1/-1;height:auto;margin:0;border-width:0 0 0 3px;border-radius:0;padding:4px 0}.ret::before,.ret.open::after{display:none}.ret p{position:static;transform:none;flex-wrap:wrap;max-width:none}.node+.node::before{display:none}.node:nth-child(2){grid-column:1/-1;grid-row:1}
 .role .f{grid-template-columns:minmax(0,1fr)}.view{overflow:visible}body,html{height:auto}}
 @media(max-width:800px){.tabbar{flex-wrap:wrap;gap:0}#last-ev{margin:0;text-align:left;max-width:100%}.mout{grid-template-columns:minmax(0,1fr)}.mout>.st-list{height:180px}}
 @media(max-width:640px){.scopebody{grid-template-columns:minmax(0,1fr)}.lanes{border:0;padding-top:0}.lanes li{height:auto!important}.view{padding:14px 16px}.top{padding:8px 16px;gap:10px}h1{font-size:27px}

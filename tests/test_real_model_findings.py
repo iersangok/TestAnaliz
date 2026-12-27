@@ -120,3 +120,11 @@ def test_parallel_first_load_keeps_context(monkeypatch):
         cards = list(ex.map(lambda t: evidence.condition_card('90000002', t),
                             ['8004', '7003', '6003', '5004', '8003', '7001']))
     assert all(c['prior_tests'] and c['device_state'] for c in cards)
+
+
+def test_score_accepts_same_limit_in_another_unit():
+    g = {'mode': 'current', 'value': [0.02, 0.25], 'unit': 'A'}
+    a = {'q1': 'Sınır 20 - 250 mA.', 'facts': {'mode': 'current', 'unit': 'mA'}}
+    assert validate.score({'analysis': a}, g)[0] == 1.0
+    a['q1'] = 'Sınır 20 - 25 mA.'
+    assert validate.score({'analysis': a}, g)[0] < 1.0

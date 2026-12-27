@@ -63,6 +63,10 @@ def score(result, g):
     if g.get('value'):
         exp = [float(str(x)) for x in g['value']]
         got = limits.numbers(nt)
+        # beklenen A, analiz mA yazmis olabilir
+        want, used = limits.unit_info(g.get('unit')), limits.unit_info(facts.get('unit'))
+        if want and used and want['base'] == used['base'] and want['factor'] != used['factor']:
+            got = got + [x * used['factor'] / want['factor'] for x in got]
         ok = all(any(limits.same_number(e, x) for x in got) for e in exp)
         checks.append(ok)
         if not ok:

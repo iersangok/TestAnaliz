@@ -160,7 +160,8 @@ rollerini araçla teyit etmeden yazma.
    üreteç, röle, anahtar) malzeme listesine koyma. `device_state`: ölçümden hemen önce güç kaynağı, sinyal
    üreteci, röle, anahtar, yazılım gibi her şeyin son bilinen durumudur. Ayar çok eski bir adımda
    yapılmış olsa da değişene kadar geçerlidir. Bir cihazı rölesiyle birlikte değerlendir (`sonuc`):
-   üreteç çalışsa da rölesi kesikse sinyal karta ulaşmaz. `bagladigi` yoksa rölenin neyi bağladığı
+   üreteç çalışsa da rölesi kesikse sinyal karta ulaşmaz. Röle için "açık/kapalı" yazma,
+   operatör ters anlayabilir; "bağlı" (sinyal geçiyor) veya "kesik" (sinyal geçmiyor) yaz. `bagladigi` yoksa rölenin neyi bağladığı
    bilinmiyor demektir. `test_icinde`, testin kendi içinde sırayla yaptığı değişikliklerdir ve
    listedeki durumdan sonra gelir. Ölçümü açıklayan durumu ve `kaynak` adımını yaz. "belirsiz" ve
    `uyari` satırlarını kesin gibi kullanma; sonucu etkiliyorsa `open_questions` alanına yaz.

@@ -56,7 +56,7 @@ def load_env(path=None):
         # 0 = sinir yok, bilgi cikarilmaz; >0 = girdi bu token sinirina kisaltilir
         "input_tokens": int(cfg.get("AGENT_INPUT_TOKENS", 0)),
         # cevap + dusunme ust siniri (token)
-        "synthesis_tokens": int(cfg.get("SYNTHESIS_OUTPUT_TOKENS", 32000)),
+        "synthesis_tokens": int(cfg.get("SYNTHESIS_OUTPUT_TOKENS", 64000)),
         "output_tokens": int(cfg.get("AGENT_OUTPUT_TOKENS", 100000)),
         # cevabi parca parca al: canli durum icin gerekir, uzun cevap ara sunucuda kesilmez
         "stream": cfg.get("WORKER_STREAM", "1") != "0",

@@ -12,7 +12,7 @@ import threading
 import time
 
 SPEED = float(os.environ.get('TESTANALIZ_DEMO_SPEED') or 1)
-KINDS = {'# A': 'analist', '# V': 'verifier', '# B': 'blok', '# C': 'kart', '# S': 'son'}
+KINDS = {'# A': 'analist', '# V': 'verifier', '# B': 'blok', '# C': 'kart', '# S': 'son', '# D': 'durum'}
 _seen, _lock = {}, threading.Lock()
 
 
@@ -64,6 +64,10 @@ def answer(body):
     kind = KINDS.get(system[:3])
     if not kind:
         return 'baglanti', 0.2, '', '391', None
+    if kind == 'durum':
+        ids = re.findall(r'^{"id": (\d+)', user, re.M)
+        return kind, 3, '', json.dumps({'steps': [{'id': int(i), 'changes': [], 'unclear': True}
+                                                  for i in ids]}), None
     think = _think(kind, user)
     if kind == 'kart':
         return kind, 9, think, json.dumps({

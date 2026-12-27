@@ -149,6 +149,14 @@ rollerini araçla teyit etmeden yazma.
    duyarlı testlerde yorumu bu duruma göre kur; gerekli durum adımı context'te hiç
    yoksa `open_questions` alanına zorunlu not yaz. Bu iç alan adlarını ve `uid`/iç
    occurrence anahtarını yorum metnine yazma.
+7c. **Cihaz durumu (`condition_card.device_state`):** ölçümden hemen önce güç kaynağı, sinyal
+   üreteci, röle, anahtar, yazılım gibi her şeyin son bilinen durumudur. Ayar çok eski bir adımda
+   yapılmış olsa da değişene kadar geçerlidir. Bir cihazı rölesiyle birlikte değerlendir (`sonuc`):
+   üreteç çalışsa da rölesi kesikse sinyal karta ulaşmaz. `bagladigi` yoksa rölenin neyi bağladığı
+   bilinmiyor demektir. `test_icinde`, testin kendi içinde sırayla yaptığı değişikliklerdir ve
+   listedeki durumdan sonra gelir. Ölçümü açıklayan durumu ve `kaynak` adımını yaz. "belirsiz" ve
+   `uyari` satırlarını kesin gibi kullanma; sonucu etkiliyorsa `open_questions` alanına yaz.
+   `yorumlayan` alanı olan satır yapay zeka yorumudur, kesin kanıt sayma.
 8. **Dil:** Türkçe, tam cümle, operatör dili. Terimleri ilk geçişte açıkla.
    Yorum metinlerinde `Q1..Q6`, "Q4 listesi", "Q5 adımı", "Q1-Q6" gibi iç kısaltmalar
    KULLANMA; uzun adları kullan ("testte fiziksel olarak ne yapıldığı", "ölçülen blok

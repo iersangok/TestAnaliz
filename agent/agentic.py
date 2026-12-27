@@ -14,6 +14,7 @@ import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'agent'))
+import budget  # noqa: E402
 import evidence  # noqa: E402
 import limits  # noqa: E402
 import runner  # noqa: E402
@@ -234,7 +235,7 @@ def card_note(card):
         return ''
 
 
-def _user_analyst(cc, feedback=None, previous=None):
+def _user_analyst(cc, feedback=None, previous=None, limit=None):
     parts = [
         'CARD=%s TEST=%s MODE=%s' % (cc.get('card'), cc.get('test'), cc.get('mode')),
         'Asagidaki condition_card kanittir. Q1-Q6 analizini sistem promptundaki '
@@ -268,8 +269,8 @@ def _user_analyst(cc, feedback=None, previous=None):
     if cc.get('led_expected_off'):
         parts.append('TEST-SPESIFIK NOT (zorunlu): ' + cc.get('test_note'))
     parts += [
-        'CONDITION_CARD:',
-        json.dumps(cc, ensure_ascii=False),
+        'CONDITION_CARD (%s):' % budget.NOTATION,
+        budget.dumps(budget.prompt_card(cc, limit)),
     ]
     if previous:
         parts.append('ONCEKI ANALIZ:')
@@ -339,7 +340,19 @@ def normalize_analysis(a):
     return a
 
 
-CARD_CONTEXT_CHARS = 3000
+CARD_CONTEXT_TOKENS = 2000
+
+
+def _out(cfg):
+    return int((cfg or {}).get('output_tokens', 100000))
+
+
+def _card_limit(cfg, system, extra=0):
+    """Girdi siniri aciksa kanit paketine kalan pay (beste ikisi arac sonuclarina ayrilir)."""
+    total = int((cfg or {}).get('input_tokens') or 0)
+    if not total:
+        return None
+    return max(6000, int(total * 0.6) - budget.tokens(system) - extra)
 
 
 def _clip(text, n):
@@ -349,14 +362,23 @@ def _clip(text, n):
 
 def card_context(card, cfg):
     """On analizcinin kisa kart ozeti. Tum testlerde ayni metin: sistem promptunun
-    sonunda durur ki sunucunun onek onbellegi calissin. ANALYST_CARD_CONTEXT=0 kapatir."""
-    if not (cfg or {}).get('card_context', True):
+    sonunda durur ki sunucunun onek onbellegi calissin. ANALYST_CARD_CONTEXT_TOKENS=0 kapatir."""
+    limit = int((cfg or {}).get('card_context', CARD_CONTEXT_TOKENS) * budget.CHARS_PER_TOKEN)
+    if limit <= 0:
         return ''
     syn = load_synthesis(card) or {}
     parts = [('Çalışma mantığı', 'working_logic_md'), ('Güç', 'power_md'),
-             ('Test akışı', 'test_flow_md')]
-    body = '\n'.join('%s: %s' % (t, _clip(syn.get(k), CARD_CONTEXT_CHARS // 3 - 30))
-                     for t, k in parts if syn.get(k))
+             ('Test akışı', 'test_flow_md'), ('Sinyal zinciri', 'signal_md')]
+    # kisa bolumlerin kullanmadigi pay uzun bolumlere kalir
+    sizes = sorted(len(str(syn.get(k))) for _t, k in parts if syn.get(k))
+    share, left = limit, limit
+    for i, n in enumerate(sizes):
+        share = left // (len(sizes) - i)
+        if n > share:
+            break
+        left -= n
+        share = limit
+    body = '\n'.join('%s: %s' % (t, _clip(syn.get(k), share)) for t, k in parts if syn.get(k))
     if not body:
         return ''
     return ('\n\n## Kart özeti (yalnız bağlam)\n\nBu özet kanıt değildir; condition_card veya '
@@ -370,17 +392,19 @@ def analyst(card, test, occurrence, cfg, feedback=None, previous=None, thinking=
     defs, impls, ledger = _tools(card)
     logp = os.path.join(WORK, str(card), '%s.jsonl' % test)
     system = system_prompt('analyst_system.md') + card_context(card, cfg)
+    limit = _card_limit(cfg, system, budget.tokens([previous or '', feedback or '']))
+    user = _user_analyst(cc, feedback, previous, limit)
     content = runner.run_tool_loop(
-        cfg, system, _user_analyst(cc, feedback, previous),
-        defs, impls, max_rounds=8, log_path=logp, max_tokens=100000,
+        cfg, system, user,
+        defs, impls, max_rounds=8, log_path=logp, max_tokens=_out(cfg),
         thinking=thinking)
     analysis = runner.extract_json(content)
     if analysis is None:
         # tek retry: yalniz JSON
         content2 = runner.run_tool_loop(
             cfg, system,
-            _user_analyst(cc, feedback, previous) + '\nYALNIZ JSON dondur; aciklama yazma.',
-            defs, impls, max_rounds=3, log_path=logp, max_tokens=100000,
+            user + '\nYALNIZ JSON dondur; aciklama yazma.',
+            defs, impls, max_rounds=3, log_path=logp, max_tokens=_out(cfg),
             thinking=thinking)
         analysis = runner.extract_json(content2)
     if analysis is None:
@@ -591,7 +615,7 @@ def deterministic_issues(cc, analysis):
     return issues
 
 
-def _user_verifier(cc, analysis, ledger=None, det=None):
+def _user_verifier(cc, analysis, ledger=None, det=None, limit=None):
     note = card_note(cc.get('card'))
     head = ''
     if note:
@@ -609,11 +633,12 @@ def _user_verifier(cc, analysis, ledger=None, det=None):
              'Uretilen issue/correction metinlerinde Q1-Q6 veya "Q4 listesi" gibi ic '
              'kisaltmalar kullanma; uzun adlari kullan. uid ve ic occurrence '
              'anahtarindan soz etme.\n'
-             'CONDITION_CARD:\n' + json.dumps(cc, ensure_ascii=False) +
+             'CONDITION_CARD (%s):\n' % budget.NOTATION +
+             budget.dumps(budget.prompt_card(cc, limit)) +
              '\nANALYSIS:\n' + json.dumps(analysis, ensure_ascii=False)]
     if ledger:
         parts.append('\nTOOL_EVIDENCE (analistin gercek tool cagrilari; kanit say):')
-        parts.append(json.dumps(ledger[-60:], ensure_ascii=False))
+        parts.append(budget.dumps(budget.ledger(ledger, budget.LEDGER_TOKENS if limit else None)))
     if det:
         parts.append('\nDETERMINISTIK BULGULAR (analist metnine karsi otomatik kontroller; '
                      'her birini analiz metni ve kanitla karsilastir; gercek ihlal mi '
@@ -681,10 +706,12 @@ def ai_verify(card, test, cc, analysis, cfg, ledger=None, thinking=False, det=No
     defs, impls, _vledger = _tools(card)
     defs = [d for d in defs if (d.get('function') or {}).get('name') != 'submit_analysis']
     impls.pop('submit_analysis', None)
-    user = _user_verifier(cc, analysis, ledger, det=det)
+    limit = _card_limit(cfg, system_prompt('verifier_system.md'),
+                        budget.tokens(analysis) + budget.tokens(budget.ledger(ledger, budget.LEDGER_TOKENS)))
+    user = _user_verifier(cc, analysis, ledger, det=det, limit=limit)
     content = runner.run_tool_loop(cfg, system_prompt('verifier_system.md'),
                                    user, defs, impls,
-                                   max_rounds=3, log_path=logp, max_tokens=100000,
+                                   max_rounds=3, log_path=logp, max_tokens=_out(cfg),
                                    thinking=thinking)
     ver = runner.extract_json(content)
     if ver is None:
@@ -692,7 +719,7 @@ def ai_verify(card, test, cc, analysis, cfg, ledger=None, thinking=False, det=No
         content2 = runner.run_tool_loop(
             cfg, system_prompt('verifier_system.md'),
             user + '\nYALNIZ JSON verdict dondur; aciklama yazma.',
-            [], {}, max_rounds=1, log_path=logp, max_tokens=100000,
+            [], {}, max_rounds=1, log_path=logp, max_tokens=_out(cfg),
             thinking=thinking)
         ver = runner.extract_json(content2)
     if ver is None:
@@ -980,7 +1007,7 @@ def synthesize(card, cfg, force=False):
     logp = os.path.join(WORK, str(card), '_card_synthesis.jsonl')
     content = runner.run_tool_loop(cfg, system_prompt('card_synthesis_system.md'),
                                    user, [], {}, max_rounds=1, log_path=logp,
-                                   max_tokens=16000)
+                                   max_tokens=int((cfg or {}).get('synthesis_tokens', 32000)))
     syn = runner.extract_json(content)
     if not isinstance(syn, dict) or not syn.get('working_logic_md'):
         print('  UYARI: kart ozeti uretilemedi; kaydedilmedi, sonraki kosuda denenecek')

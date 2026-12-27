@@ -97,4 +97,44 @@ def digital_card():
     return sch, {'steps': steps}
 
 
+def large_card(blocks=12):
+    """1500 malzeme, 312 test: girdi butcesini sinamak icin."""
+    parts, rails, steps = [], [], []
+    role = 'Bu bloktaki besleme hattının görevini ve bağlı yükleri açıklayan rol metni. ' * 3
+    for b in range(blocks):
+        blk, rail = 'B%02d' % b, '/PWR_%dV%d' % (b + 1, b)
+        parts.append(comp('U%d' % (100 + b), 'Regulator', {'1': '/PWR_IN', '2': 'GND', '3': rail},
+                          role, blk, 'ic'))
+        for i in range(4):
+            pins = {str(p): 'GND' if p % 5 == 0 else rail if p % 5 == 1 else
+                    '/SIG_%d_%d' % (b, (i * 13 + p) % 50) for p in range(1, 65)}
+            parts.append(comp('U%d' % (200 + b * 10 + i), 'IC', pins, role, blk, 'ic'))
+        for i in range(50):
+            pins = {'1': rail if i % 3 == 0 else '/SIG_%d_%d' % (b, (i + 7) % 50),
+                    '2': '/SIG_%d_%d' % (b, i)}
+            parts.append(comp('R%d' % (1000 + b * 100 + i), 'Resistor', pins, 'Seri direnç', blk))
+        for i in range(70):
+            parts.append(comp('C%d' % (1000 + b * 100 + i), 'Capacitor', {'1': rail, '2': 'GND'},
+                              'Dekuplaj kondansatörü', blk))
+        rails.append((rail, b + 1.0, ['U%d.3' % (100 + b)]))
+    sch = schematic(parts, rails)
+    sch['blocks'] = [{'block_id': 'B%02d' % b, 'name': 'Blok %d' % b, 'kind': 'power',
+                      'function': 'Blok işlevini anlatan metin. ' * 25, 'summary': 'Özet. ' * 40,
+                      'components': [c['refdes'] for c in parts if c['block_id'] == 'B%02d' % b]}
+                     for b in range(blocks)]
+    names = ['%d. Grup %d Testleri' % ((g + 1) * 1000, g) for g in range(blocks)]
+    for g, seq in enumerate(names):
+        steps.append(step(len(steps), str((g + 1) * 1000), 'Grup %d Testleri' % g, 'MainSequence',
+                          'Call %s in <Current File>' % seq, call=seq, file='<Current File>'))
+    for g, seq in enumerate(names):
+        for i in range(25):
+            steps.append(step(len(steps), None, 'PS%d Röle Ayarla %d' % (i % 3 + 1, i), seq,
+                              'Call SetRelay in RLY.seq'))
+            rail = 'PWR_%dV%d' % ((g + 1, g) if i % 2 else (1, 0))
+            steps.append(step(len(steps), str((g + 1) * 1000 + i + 1),
+                              '%s Gerilim Testi Nokta %d' % (rail, i), seq,
+                              nlt('0.9 <= x <= 1.1', 'V'), lim(.9, 1.1, 'V'), 'MeasureDCVoltage'))
+    return sch, {'steps': steps}
+
+
 CARDS = {'PWR-A': power_card, 'DIG-B': digital_card}

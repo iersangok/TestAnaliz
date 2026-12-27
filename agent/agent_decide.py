@@ -39,7 +39,13 @@ def load_env(path=None):
         # template: vLLM/SGLang chat_template_kwargs; api: DeepSeek bulut API'si
         "thinking_style": cfg.get("WORKER_THINKING_STYLE", "template"),
         "test_workers": int(cfg.get("TEST_WORKERS", 4)),
-        "card_context": cfg.get("ANALYST_CARD_CONTEXT", "1") not in ("0", "false", "hayir"),
+        # token; 0 = kart ozetini analiste verme
+        "card_context": int(cfg.get("ANALYST_CARD_CONTEXT_TOKENS", 2000)),
+        # 0 = sinir yok, bilgi cikarilmaz; >0 = girdi bu token sinirina kisaltilir
+        "input_tokens": int(cfg.get("AGENT_INPUT_TOKENS", 0)),
+        # cevap + dusunme ust siniri (token)
+        "synthesis_tokens": int(cfg.get("SYNTHESIS_OUTPUT_TOKENS", 32000)),
+        "output_tokens": int(cfg.get("AGENT_OUTPUT_TOKENS", 100000)),
     }
 
 

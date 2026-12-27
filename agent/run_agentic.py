@@ -150,7 +150,7 @@ def main():
     cfg = {} if args.render_only else runner.load_cfg()   # rapor yenilemek API istemez
     workers = max(1, args.workers or int(cfg.get('test_workers', 4)))
     if args.no_card_context:
-        cfg['card_context'] = False
+        cfg['card_context'] = 0
     all_val = []
     failures = 0
     for card in cards:
@@ -257,6 +257,10 @@ def main():
             for e in fc['errors']:
                 print('    HATA %s' % e)
             print('  yazildi:', ', '.join(doc['paths']))
+        for name, u in runner.usage_report(reset=True).items():
+            print('  TOKEN %-18s cagri=%d en buyuk girdi=%d toplam girdi=%d toplam cikti=%d%s' % (
+                name, u['calls'], u['max_input'], u['input'], u['output'],
+                ' (girdi tahmini; sunucu usage donmuyor)' if u['estimated'] else ''))
     if all_val:
         os.makedirs(os.path.join(ROOT, 'docs', 'reviews'), exist_ok=True)
         rp = os.path.join(ROOT, 'docs', 'reviews',

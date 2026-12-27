@@ -4,11 +4,39 @@ import json
 import os
 import re
 import sys
+import threading
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'agent'))
 import agent_decide as ad  # noqa: E402
+import budget  # noqa: E402
+
+_USAGE, _USAGE_LOCK = {}, threading.Lock()
+
+
+def _count(system, messages, data):
+    """Ajan turune gore gercek (yoksa tahmini) token kullanimi."""
+    m = re.match(r'#\s*(.+?)(?:\s+—|\n|$)', system or '')
+    u = data.get('usage') or {}
+    est = budget.tokens([x.get('content') for x in messages])
+    with _USAGE_LOCK:
+        r = _USAGE.setdefault(m.group(1) if m else 'diger', {
+            'calls': 0, 'max_input': 0, 'input': 0, 'output': 0, 'estimated': False})
+        n = u.get('prompt_tokens')
+        r['estimated'] |= n is None
+        r['calls'] += 1
+        r['max_input'] = max(r['max_input'], n or est)
+        r['input'] += n or est
+        r['output'] += u.get('completion_tokens') or 0
+
+
+def usage_report(reset=False):
+    with _USAGE_LOCK:
+        out = {k: dict(v) for k, v in _USAGE.items()}
+        if reset:
+            _USAGE.clear()
+    return out
 
 
 def load_cfg():
@@ -67,6 +95,7 @@ def _digest(results, limit=14000):
 
 def run_tool_loop(cfg, system, user, tools, impls, max_rounds=6, log_path=None,
                   max_tokens=None, temperature=0.0, thinking=False):
+    cap = int((cfg or {}).get('input_tokens') or 0)
     messages = [{'role': 'system', 'content': system},
                 {'role': 'user', 'content': user}]
     log = []
@@ -81,6 +110,7 @@ def run_tool_loop(cfg, system, user, tools, impls, max_rounds=6, log_path=None,
             extra['tool_choice'] = 'auto'
         data = chat(cfg, messages, extra=(extra or None), max_tokens=max_tokens,
                     temperature=temperature)
+        _count(system, messages, data)
         ch = (data.get('choices') or [{}])[0]
         msg = ch.get('message') or {}
         last_content = msg.get('content') or last_content
@@ -122,9 +152,13 @@ def run_tool_loop(cfg, system, user, tools, impls, max_rounds=6, log_path=None,
                     result = {'error': str(e)[:300]}
             messages.append({'role': 'tool', 'tool_call_id': call.get('id'),
                              'name': name,
-                             'content': json.dumps(result, ensure_ascii=False)[:120000]})
+                             'content': budget.tool_result(
+                                 name, result, budget.TOOL_TOKENS if cap else None)})
             results.append((name, args, result))
         if submitted is not None:   # teslim edildi; fazladan model cagrisi yapma
+            break
+        # Girdi siniri acik ve dolmak uzereyse arac turlarini bitir.
+        if cap and budget.tokens(messages) > 0.9 * cap:
             break
     # tur butcesi dolduysa: toolsuz son tur ile toplanan kaniti JSON'a cevir.
     if pending and submitted is None and results:
@@ -138,6 +172,7 @@ def run_tool_loop(cfg, system, user, tools, impls, max_rounds=6, log_path=None,
                               {'role': 'user', 'content': fin_user}],
                         extra=(extra or None), max_tokens=max_tokens,
                         temperature=temperature)
+            _count(system, [{'content': system}, {'content': fin_user}], data)
             fin = (((data.get('choices') or [{}])[0].get('message') or {}).get('content')
                    or '')
         except Exception as e:

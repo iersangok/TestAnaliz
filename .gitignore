@@ -2,3 +2,4 @@ __pycache__/
 output/agent/
 .env
 .pytest_cache/
+docs/reviews/agentic_validation_*.md

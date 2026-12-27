@@ -314,7 +314,7 @@ def audit_chunk(card, fam, keys, cfg, logp=None):
             json.dumps(dossier, ensure_ascii=False))
     content = runner.run_tool_loop(
         cfg, agentic.system_prompt('block_controller_system.md'), user, defs, impls,
-        max_rounds=4, log_path=logp, max_tokens=100000, thinking=True)
+        max_rounds=4, log_path=logp, max_tokens=agentic._out(cfg), thinking=True)
     out = runner.extract_json(content)
     if not isinstance(out, dict):
         out = {'error': 'JSON alinamadi', 'findings': [], 'family_notes': []}

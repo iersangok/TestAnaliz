@@ -134,8 +134,8 @@ def test_card_context_short_constant_and_optional(model):
     a = [c['system'] for c in model.calls if c['kind'] == 'analist']
     assert 'KART OZETI' in a[0] and a[0] == a[1]
     base = len(agentic.system_prompt('analyst_system.md'))
-    assert len(a[0]) - base < agentic.CARD_CONTEXT_CHARS + 400
-    run('2002', cfg={'card_context': False})
+    assert len(a[0]) - base < agentic.CARD_CONTEXT_TOKENS * 3 + 400
+    run('2002', cfg={'card_context': 0})
     assert 'KART OZETI' not in [c['system'] for c in model.calls if c['kind'] == 'analist'][-1]
     assert not any('KART OZETI' in c['system'] for c in model.calls if c['kind'] == 'verifier')
 

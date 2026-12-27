@@ -238,8 +238,13 @@ docs/analysis/<kart>/agentic_<kart>.json + .md  +  docs/reviews/agentic_validati
   (varsayılan 4) test koşar. Aynı testte verifier analisti bekler.
 - **Thinking ayarı** her çağrıda açıkça gönderilir (`thinking` ve `enable_thinking`);
   `agent_decide.py --probe` çıktısındaki `thinking_ok` ayarın işlediğini gösterir.
-- **Kart özeti:** Katman A2'nin en çok 3.000 karakterlik özeti analistin sistem promptunun
-  sonuna eklenir, kanıt sayılmaz. `ANALYST_CARD_CONTEXT=0` veya `--no-card-context` kapatır.
+- **Kart özeti:** Katman A2'nin en çok 2.000 token'lık özeti analistin sistem promptunun
+  sonuna eklenir, kanıt sayılmaz. `ANALYST_CARD_CONTEXT_TOKENS=0` veya `--no-card-context` kapatır.
+- **Token kullanımı (`agent/budget.py`):** ajan girdisi bilgi kaybetmeden küçültülür: iki kez
+  gönderilen bölümler ve boş alanlar atılır, aynı satırlar "C1-C40" gibi birleştirilir. Bilgi
+  çıkaran kısaltma varsayılan olarak kapalıdır, yalnız `AGENT_INPUT_TOKENS` verilirse çalışır.
+  Cevap ve düşünme sınırı `AGENT_OUTPUT_TOKENS`, ön analizci için `SYNTHESIS_OUTPUT_TOKENS`
+  (32.000). Koşu sonunda ajan başına gerçek kullanım yazılır.
 - **Eski sonuç:** kayıt, girdi parmak iziyle saklanır. Limit, şema veya önceki test değişirse test
   yeniden analiz edilir. Prompt/model değişikliği kaydı geçersiz kılmaz; `--force` kullanın.
 - **Tur 1:** analist ve verifier `thinking=False` (hızlı). Sonuç hemen cache ve

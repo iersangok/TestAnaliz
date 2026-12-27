@@ -140,7 +140,7 @@ def _read_stream(resp, limit):
     """SSE parcalarini tek bir chat.completion cevabinda birlestirir.
 
     Sure siniri iki veri arasindaki sessizliktir: yazmaya devam eden cevap kesilmez."""
-    text, think, think_key, calls, finish, usage = "", "", "reasoning_content", {}, None, None
+    text, think, args, think_key, calls, finish, usage = "", "", "", "reasoning_content", {}, None, None
     done, seen = False, time.monotonic()
     for raw in resp.iter_lines():
         if not raw.startswith(b"data:"):    # ara sunucunun "bagli kal" satiri veri sayilmaz
@@ -174,6 +174,9 @@ def _read_stream(resp, limit):
             args = "".join(c["function"]["arguments"] for c in calls.values())
             live.progress(len(text) + len(args), len(think), args or text or think,
                           not (text or args))
+    if text or args or think:
+        live.progress(len(text) + len(args), len(think), args or text or think,
+                      not (text or args), last=True)
     if not done and not finish:
         raise requests.ConnectionError("cevap yarida kesildi")
     msg = {"role": "assistant", "content": text}

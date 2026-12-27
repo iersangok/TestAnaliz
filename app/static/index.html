@@ -4,17 +4,17 @@
 <meta charset="utf-8">
 <title>KartAI - Test Analiz Asistanı</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="icon" href="icon.svg">
+<link rel="icon" href="kartai.ico">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header class="top">
-  <div class="brand"><img src="icon.svg" alt="" width="34" height="34"><b>KartAI</b><span>Test Analiz Asistanı</span></div>
+  <div class="brand"><img src="icon.svg" alt="" width="40" height="40"><b>Kart<i>AI</i></b><span>Test Analiz Asistanı</span></div>
   <nav id="tabs" aria-label="Ekranlar">
+    <button data-view="models">Modeller</button>
     <button data-view="setup">Yeni analiz</button>
     <button data-view="live">Canlı</button>
     <button data-view="results">Sonuçlar</button>
-    <button data-view="models">Modeller</button>
   </nav>
   <div class="runbox" id="runbox" hidden>
     <span id="rb-card"></span><b id="rb-clock" class="num"></b>
@@ -72,11 +72,17 @@
     </div>
     <div class="scopebody"><div class="trace"><canvas id="trace" role="img" aria-label="Paralel kanalların zaman çizelgesi. Aynı bilgi sağdaki listede yazılıdır."></canvas></div><ol id="lanes" class="lanes"></ol></div>
   </section>
-  <section class="lower">
-    <div class="panel tests"><div class="phead"><h2>Testler</h2><span id="m-count" class="muted"></span><div id="m-key" class="legend"></div></div><div id="matrix"></div></div>
-    <div class="panel stream"><div class="phead"><h2>Modelin yazdığı</h2><span id="st-who" class="muted"></span></div>
-      <p id="st-text" class="mono"></p></div>
-    <div class="panel"><div class="phead"><h2>Olaylar</h2></div><ol id="log" class="log"></ol></div>
+  <section class="lower panel">
+    <div class="tabbar"><div id="tabbar" role="tablist" aria-label="Koşu ayrıntısı">
+      <button role="tab" id="tab-tests" data-tab="tests" aria-controls="pane-tests">Testler</button>
+      <button role="tab" id="tab-model" data-tab="model" aria-controls="pane-model">Modelin yazdığı</button>
+      <button role="tab" id="tab-log" data-tab="log" aria-controls="pane-log">Olaylar</button></div>
+      <button id="last-ev" title="Son olay. Tıklayınca olaylar açılır."></button></div>
+    <div id="pane-tests" role="tabpanel" aria-labelledby="tab-tests"><div class="phead"><span id="m-count" class="muted"></span><div id="m-key" class="legend"></div></div><div id="matrix"></div></div>
+    <div id="pane-model" role="tabpanel" aria-labelledby="tab-model" class="mout" hidden><div id="st-list" class="st-list"></div>
+      <div><p id="st-who" class="muted"></p><p id="st-text" class="mono" tabindex="0"></p></div></div>
+    <div id="pane-log" role="tabpanel" aria-labelledby="tab-log" hidden><div class="phead"><input id="l-find" type="search" aria-label="Olaylarda ara" placeholder="Test numarası veya metin ara" autocomplete="off">
+      <label class="check"><input id="l-only" type="checkbox"> Yalnız hata ve düzeltmeye dönüşler</label><span id="l-count" class="muted"></span></div><ol id="log" class="log"></ol></div>
   </section>
 </main>
 

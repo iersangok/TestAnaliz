@@ -420,7 +420,7 @@ def events(rid, since):
             rows.append(json.loads(line))
         except ValueError:
             pass
-    out = {'events': _compact(rows), 'next': since + len(raw), 'alive': info['alive'],
+    out = {'events': rows if since else _compact(rows), 'next': since + len(raw), 'alive': info['alive'],
            'now': time.time()}
     if not info['alive']:
         with open(os.path.join(runs_dir(), rid, 'console.log'), encoding='utf-8',
@@ -430,16 +430,18 @@ def events(rid, since):
 
 
 def _compact(rows):
-    """Ilk yuklemede eski akis parcalarini seyreltir; metin yalniz son parcada kalir."""
+    """Ilk yuklemede eski akis parcalarini seyreltir; suren iste son 40 parcanin,
+    biten iste son 3 parcanin metni kalir."""
+    ended = {r['id'] for r in rows if r['type'] == 'task_end'}
     prog = {}
     for i, r in enumerate(rows):
         if r['type'] == 'progress':
             prog.setdefault(r['id'], []).append(i)
     drop, beats = set(), [i for i, r in enumerate(rows) if r['type'] == 'beat']
     drop.update(beats[:-1])
-    for idx in prog.values():
+    for tid, idx in prog.items():
         step = len(idx) // 150 + 1
-        for n, i in enumerate(idx[:-1]):
+        for n, i in enumerate(idx[:-3 if tid in ended else -40]):
             if n % step:
                 drop.add(i)
             else:

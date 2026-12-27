@@ -96,6 +96,7 @@ class Task:
         self.id, self.kind, self.result = next(_ids), kind, {}
         self.calls = self.tokens_in = self.tokens_out = 0
         self.t0 = self.sent = 0.0
+        self.total = 0
 
 
 @contextlib.contextmanager
@@ -128,7 +129,7 @@ def step(type_, **data):
     """Acik ise ait olay: call (model cagrisi), tool (arac), retry (yeniden deneme)."""
     tk = getattr(_local, 'task', None)
     if tk:
-        tk.sent = 0
+        tk.sent = tk.total = 0
         emit(type_, id=tk.id, **data)
 
 
@@ -169,13 +170,17 @@ def call_times():
     return rows
 
 
-def progress(chars, think_chars, tail, thinking):
-    """Akan cevap. Ilk dakika saniyede bir, uzun islerde seyrek yazilir ki dosya sismesin."""
+def progress(chars, think_chars, text, thinking, last=False):
+    """Akan cevap. Ilk dakika saniyede bir, uzun islerde seyrek yazilir ki dosya sismesin.
+    tail son olaydan beri gelen metindir; ekran parcalari birlestirip tum metni gosterir."""
     tk, now = getattr(_local, 'task', None), time.time()
     if not tk or not _file:
         return
     age = now - tk.t0
-    if now - tk.sent >= (1 if age < 60 else 2 if age < 600 else 5):
-        tk.sent = now
+    if chars + think_chars == tk.total:
+        return
+    if last or now - tk.sent >= (1 if age < 60 else 2 if age < 600 else 5):
+        tk.sent, new = now, chars + think_chars - tk.total
+        tk.total = chars + think_chars
         emit('progress', id=tk.id, chars=chars, think=think_chars, thinking=thinking,
-             tail=tail[-400:])
+             tail=text[-max(400, min(new, 6000)):])

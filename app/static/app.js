@@ -152,9 +152,9 @@ function headline() {
     return [o.length + ' ajan aynı anda çalışıyor, ' + left + ' test kaldı',
       n >= 3 && left ? 'Bu hızla test analizi yaklaşık ' + dur(Math.ceil(el / n * left / 5) * 5) + ' daha sürer. Ardından blok kontrolcü başlar.' : 'Her testi kendi analisti yazar, kendi verifier\u2019ı denetler.'];
   }
-  if (S.stage === 'blok') { const b = o.filter(k => k.kind === 'blok');
+  if (S.stage === 'blok') { const b = o.filter(k => k.kind === 'blok'), fix = o.length - b.length;
     if (b.length) return ['Blok kontrolcü ' + (b.length > 1 ? b.length + ' bloğu aynı anda' : 'bir bloğu') + ' denetliyor',
-      'En uzun süren ' + b.sort((a, z) => a.t0 - z.t0)[0].label + ', ' + dur(nowT() - b[0].t0) + ' oldu. Model ' + dur(b[0].timeout || lim?.block) + ' boyunca susarsa çağrı yinelenir.'];
+      'En uzun süren ' + b.sort((a, z) => a.t0 - z.t0)[0].label + ', ' + dur(nowT() - b[0].t0) + ' oldu. Model ' + dur(b[0].timeout || lim?.block) + ' boyunca susarsa çağrı yinelenir.' + (fix ? ' Bu sırada ' + fix + ' test düzeltiliyor.' : '')];
     return ['Geri gönderilen testler düzeltiliyor', long ? long.label + ' ' + long.name + ' aşamasında.' : 'Bulgular birleştiriliyor.']; }
   if (S.stage === 'son') { const b = o.filter(k => k.kind !== 'son');
     return b.length ? ['Son kontrolden dönen testler düzeltiliyor', b[0].label + ' ' + b[0].name + ' aşamasında.'] : ['Son kontrol raporun bütününü okuyor', 'Testler arası çelişki ve dil hatası aranıyor.']; }

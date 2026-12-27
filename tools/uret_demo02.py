@@ -82,7 +82,7 @@ def build_schematic():
           ['/CLK_50M'], ['/OUT_EN', '/TX_TTL', '/DONE'])
     part('U4', 'FPGA', 'FPGA', 'Kart denetleyicisi FPGA', 'ic', A1='/1V0', A2='/3V3', A3='GND',
          B1='/CLK_50M', B2='/DONE', C1='/TX_TTL', C2='/RX_TTL', D1='/SPI_CLK', D2='/SPI_MISO',
-         E1='/OUT_EN', E2='/DIN1', E3='/CFG_MODE', F1='/I2C_SCL', F2='/I2C_SDA',
+         E1='/OUT_EN', E2='/DIN1', E3='/CFG_MODE', E4='/DIN2', F1='/I2C_SCL', F2='/I2C_SDA',
          G1='/JTAG_TCK', G2='/JTAG_TDI', G3='/JTAG_TDO', G4='/JTAG_TMS')
     part('J5', 'Connector', '6 pin', 'JTAG konnektörü', 'connector', p1='/JTAG_TCK',
          p2='/JTAG_TDI', p3='/JTAG_TDO', p4='/JTAG_TMS', p5='/3V3', p6='GND')
@@ -127,13 +127,16 @@ def build_schematic():
     part('J4', 'Connector', '2 pin', 'Çıkış konnektörü', 'connector', p1='/OUT_5V', p2='GND')
     caps('/OUT_5V', 'C11')
     block('B10', 'Dijital Giriş ve Ayar', 'digital', 'J6\'dan gelen /DIN1_EXT, R11 üzerinden '
-          '/DIN1 olarak FPGA\'ya girer; R12 /3V3\'e çeker. SW1 anahtarı ON konumunda /CFG_MODE '
+          '/DIN1 olarak FPGA\'ya girer; R12 /3V3\'e çeker. /DIN2_EXT aynı biçimde R16 ve R17 ile '
+          '/DIN2 olur. SW1 anahtarı ON konumunda /CFG_MODE '
           'hattını GND\'ye bağlar, OFF konumunda R13 hattı /3V3\'e çeker.', ['/3V3'],
-          ['/DIN1_EXT'], ['/DIN1', '/CFG_MODE'])
-    part('J6', 'Connector', '2 pin', 'Dijital giriş konnektörü', 'connector', p1='/DIN1_EXT',
-         p2='GND')
+          ['/DIN1_EXT', '/DIN2_EXT'], ['/DIN1', '/DIN2', '/CFG_MODE'])
+    part('J6', 'Connector', '3 pin', 'Dijital giriş konnektörü', 'connector', p1='/DIN1_EXT',
+         p2='GND', p3='/DIN2_EXT')
     part('R11', 'Resistor', '1k', 'Dijital giriş seri direnci', p1='/DIN1_EXT', p2='/DIN1')
     part('R12', 'Resistor', '10k', '/DIN1 pull-up direnci', p1='/3V3', p2='/DIN1')
+    part('R16', 'Resistor', '1k', 'İkinci dijital giriş seri direnci', p1='/DIN2_EXT', p2='/DIN2')
+    part('R17', 'Resistor', '10k', '/DIN2 pull-up direnci', p1='/3V3', p2='/DIN2')
     part('SW1', 'Switch', 'DIP', 'Elle ayarlanan yapılandırma anahtarı', p1='/CFG_MODE', p2='GND')
     part('R13', 'Resistor', '10k', '/CFG_MODE pull-up direnci', p1='/3V3', p2='/CFG_MODE')
     block('B11', 'Sıcaklık Sensörü', 'digital', 'U9 sıcaklık sensörü I2C ile FPGA\'ya bağlıdır; '
@@ -143,12 +146,19 @@ def build_schematic():
          p4='/I2C_SDA')
     part('R14', 'Resistor', '4.7k', 'I2C saat pull-up direnci', p1='/3V3', p2='/I2C_SCL')
     part('R15', 'Resistor', '4.7k', 'I2C veri pull-up direnci', p1='/3V3', p2='/I2C_SDA')
+    block('B12', 'RF Besleme Süzgeci', 'power', 'FB1 ferrit boncuğu /3V3 rayını süzerek U10 '
+          'yükseltecinin beslemesi olan ayrı /3V3_RF hattını oluşturur.', ['/3V3', '/3V3_RF'],
+          ['/3V3'], ['/3V3_RF'])
+    part('FB1', 'FerriteBead', '120R', 'RF besleme ferrit boncuğu', p1='/3V3', p2='/3V3_RF')
+    caps('/3V3_RF', 'C12')
+    part('U10', 'Amplifier', 'RF', 'RF yükselteç', 'ic', p1='/3V3_RF', p2='GND')
     rails = [('/28V', 28.0, '±10%', '/28V_IN -> F1 -> /28V_F -> D1', ['U1.1'], ['B01', 'B02']),
              ('/5V', 5.0, '±4%', 'U1 + L1 (giriş /28V)', ['U2.1', 'U6.1', 'U8.1'],
               ['B03', 'B08', 'B09']),
              ('/3V3', 3.3, '±3%', 'U2 + L2 (giriş /5V)',
               ['U3.1', 'U4.A2', 'X1.1', 'U5.1', 'U7.1', 'U9.1'],
               ['B04', 'B05', 'B06', 'B07', 'B08', 'B10', 'B11']),
+             ('/3V3_RF', 3.3, '±5%', '/3V3 -> FB1', ['U10.1'], ['B12']),
              ('/1V0', 1.0, '±3%', 'U3 (giriş /3V3, etkinleştirme /PG_5V)', ['U4.A1'], ['B05'])]
     hint = lambda b, s, c, o: {'symptom': s, 'possible_causes': c, 'check_order': o,  # noqa: E731
                                'basis': 'inferred', 'block_id': b}
@@ -315,6 +325,8 @@ def g2000():
             ['U1'], ['/28V'], 'current', 'PS1.seq')
     volt('2003', '5V', 4.8, 5.2, ['U1', 'L1'], ['U1', '/28V'])
     volt('2004', '3V3', 3.2, 3.4, ['U2', 'L2'], ['U2', '/5V'])
+    # Yaniltici komsu: adi 3V3 testine benzer, hatti ve bandi baskadir.
+    volt('2008', '3V3_RF', 3.1, 3.4, ['FB1', 'U10'], ['FB1', '/3V3'])
     volt('2005', '1V0', 0.97, 1.03, ['U3', 'U4'], ['U3', '/3V3'])
     volt('2006', 'PG_5V', 3.0, 3.4, ['U1', 'R3'], ['R3'])
     led('2007', 'PWR_LED Yanıyor Kontrolü', True, ['D3', 'R4'], ['/5V'])
@@ -417,14 +429,18 @@ def g7000():
     # Adindan ve cagrisindan ne yaptigi anlasilmaz.
     action('Hazırlık 17', 'HELPER.seq', 'DoStep17')
     unsure('Hazırlık 17 (HELPER.seq, DoStep17): hangi cihazı değiştirdiği akıştan anlaşılmaz')
-    dio = lambda v: action('DIO1 Kanal 0 Çıkışını %s Yap' % v, 'DIO1.seq', 'WriteLine',  # noqa: E731
-                           ('Line', '0'), ('Value', v), dio={'DIO1.0 (/DIN1_EXT)': v})
+    dio = lambda v, n=0: action(  # noqa: E731
+        'DIO1 Kanal %d Çıkışını %s Yap' % (n, v), 'DIO1.seq', 'WriteLine', ('Line', n),
+        ('Value', v), dio={'DIO1.%d (/DIN%d_EXT)' % (n, n + 1): v})
     volt = lambda sid, d, lo, hi, refs, terms: measure(  # noqa: E731
         sid, d, lo, hi, 'V', 'MeasureDCVoltage', refs, terms, 'voltage')
     dio('LOW')
     volt('7001', 'DIN1 Düşük Seviye Testi', 0, 0.5, ['R11', 'R12'], ['R11'])
     dio('HIGH')
     volt('7002', 'DIN1 Yüksek Seviye Testi', 3.0, 3.4, ['R11', 'R12'], ['R12'])
+    # Yaniltici komsu: DIN1 HIGH iken DIN2 LOW olculur.
+    dio('LOW', 1)
+    volt('7005', 'DIN2 Düşük Seviye Testi', 0, 0.5, ['R16', 'R17'], ['R16'])
     action('Röleyi Bağla', 'RLY1.seq', 'CloseRelay', ('Relay', 'Locals.SecilenRole'))
     unsure('"Röleyi Bağla" adımı: röle numarası Locals.SecilenRole ile çalışırken belirlenir')
     manual('SW1 anahtarını ON konumuna alın', SW1='ON')
@@ -484,6 +500,7 @@ SART = {
     '6003': [['sg1'], ['k3'], ['ayrı', 'ayır', 'kesil', 'bağlı değil', 'ulaşma']],
     '7001': [['dio1'], ['low', 'düşük']],
     '7002': [['dio1'], ['high', 'yüksek']],
+    '7005': [['dio1'], ['low', 'düşük']],
     '7003': [['sw1'], ['on konum', '(on)', ' on ']],
     '7004': [['sw1'], ['off']],
     '8001': [['out_en'], ['yüksek', 'high']],
@@ -494,6 +511,13 @@ SART = {
     '9002': [['sil', 'yazılımsız'], ['24 v']],
     '9003': [['urun_fw', 'ürün yazılımı']],
     '9004': [['ps1'], ['k1'], ['kapa', 'kesil', 'ayrı']]}
+
+
+# Benzer adli komsunun malzemeleri; bu testin supheli listesinde yer almamali.
+YABANCI = {'7001': ['R16', 'R17'], '7002': ['R16', 'R17'], '7005': ['R11', 'R12'],
+           '7003': ['R11', 'R12', 'R16', 'R17'], '7004': ['R11', 'R12', 'R16', 'R17'],
+           '5001': ['R7'], '5004': ['R7'], '2008': ['U4', 'U5', 'U7', 'U9'],
+           '8001': ['EL1', 'U3'], '1002': ['U3', 'U4'], '1003': ['U1', 'C9']}
 
 
 def main():
@@ -509,6 +533,8 @@ def main():
         group(sid, name, body)
     for sid, rows in SART.items():
         golden[sid]['durum'] = rows
+    for sid, refs in YABANCI.items():
+        golden[sid]['yabanci'] = refs
     seqs = list(dict.fromkeys(s['sekans_adi'] for s in steps))
     flow = {'source_file': SEQ, 'format': 'TestStand API (COM)', 'kaynak': 'YAPAY',
             'aciklama': 'DEMO-02 yapay test akisi', 'step_count': len(steps),

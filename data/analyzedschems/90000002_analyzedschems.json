@@ -3,15 +3,15 @@
  "meta": {
   "generated_at": "2026-12-27T00:00:00",
   "board_name": "DEMO-02 (YAPAY)",
-  "component_count": 51,
+  "component_count": 56,
   "dnp_count": 0,
   "model": {
    "id": "synthetic-demo",
    "name": "Synthetic DEMO-02",
    "role": "synthetic"
   },
-  "blocks_ok": 11,
-  "blocks_total": 11,
+  "blocks_ok": 12,
+  "blocks_total": 12,
   "complete": true,
   "scoring_mode": "synthetic"
  },
@@ -67,6 +67,21 @@
     "U5.1",
     "U7.1",
     "U9.1"
+   ],
+   "detected_by": [
+    "synthetic"
+   ],
+   "user_confirmed": true,
+   "warning": null
+  },
+  {
+   "net": "/3V3_RF",
+   "type": "positive_supply",
+   "nominal_voltage": 3.3,
+   "ground_kind": null,
+   "ic_count": 1,
+   "ic_pins": [
+    "U10.1"
    ],
    "detected_by": [
     "synthetic"
@@ -385,11 +400,13 @@
    "block_id": "B10",
    "name": "Dijital Giriş ve Ayar",
    "kind": "digital",
-   "function": "J6'dan gelen /DIN1_EXT, R11 üzerinden /DIN1 olarak FPGA'ya girer; R12 /3V3'e çeker. SW1 anahtarı ON konumunda /CFG_MODE hattını GND'ye bağlar, OFF konumunda R13 hattı /3V3'e çeker.",
+   "function": "J6'dan gelen /DIN1_EXT, R11 üzerinden /DIN1 olarak FPGA'ya girer; R12 /3V3'e çeker. /DIN2_EXT aynı biçimde R16 ve R17 ile /DIN2 olur. SW1 anahtarı ON konumunda /CFG_MODE hattını GND'ye bağlar, OFF konumunda R13 hattı /3V3'e çeker.",
    "components": [
     "J6",
     "R11",
     "R12",
+    "R16",
+    "R17",
     "SW1",
     "R13"
    ],
@@ -401,10 +418,12 @@
    ],
    "interfaces": {
     "inputs": [
-     "/DIN1_EXT"
+     "/DIN1_EXT",
+     "/DIN2_EXT"
     ],
     "outputs": [
      "/DIN1",
+     "/DIN2",
      "/CFG_MODE"
     ],
     "control": [],
@@ -438,6 +457,36 @@
     "unknown": []
    },
    "summary": "U9 sıcaklık sensörü I2C ile FPGA'ya bağlıdır; okuma için FPGA yazılımı gerekir",
+   "signal_flow": ""
+  },
+  {
+   "block_id": "B12",
+   "name": "RF Besleme Süzgeci",
+   "kind": "power",
+   "function": "FB1 ferrit boncuğu /3V3 rayını süzerek U10 yükseltecinin beslemesi olan ayrı /3V3_RF hattını oluşturur.",
+   "components": [
+    "FB1",
+    "C12",
+    "U10"
+   ],
+   "supply_rails": [
+    "/3V3",
+    "/3V3_RF"
+   ],
+   "ground": [
+    "GND"
+   ],
+   "interfaces": {
+    "inputs": [
+     "/3V3"
+    ],
+    "outputs": [
+     "/3V3_RF"
+    ],
+    "control": [],
+    "unknown": []
+   },
+   "summary": "FB1 ferrit boncuğu /3V3 rayını süzerek U10 yükseltecinin beslemesi olan ayrı /3V3_RF hattını oluşturur.",
    "signal_flow": ""
   }
  ],
@@ -1217,6 +1266,10 @@
      "net": "/CFG_MODE"
     },
     {
+     "pin": "E4",
+     "net": "/DIN2"
+    },
+    {
      "pin": "F1",
      "net": "/I2C_SCL"
     },
@@ -1843,8 +1896,8 @@
    "type_source": "netlist",
    "mpn": null,
    "manufacturer": null,
-   "description": "Connector 2 pin (yapay)",
-   "value": "2 pin",
+   "description": "Connector 3 pin (yapay)",
+   "value": "3 pin",
    "value_source": "bom",
    "populated": true,
    "dnp_note": null,
@@ -1859,6 +1912,10 @@
     {
      "pin": "2",
      "net": "GND"
+    },
+    {
+     "pin": "3",
+     "net": "/DIN2_EXT"
     }
    ]
   },
@@ -1915,6 +1972,62 @@
     {
      "pin": "2",
      "net": "/DIN1"
+    }
+   ]
+  },
+  {
+   "refdes": "R16",
+   "block_id": "B10",
+   "category": "passive",
+   "category_source": "code",
+   "type": "Resistor",
+   "type_source": "netlist",
+   "mpn": null,
+   "manufacturer": null,
+   "description": "Resistor 1k (yapay)",
+   "value": "1k",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "missing",
+   "datasheet_file": null,
+   "role": "İkinci dijital giriş seri direnci",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/DIN2_EXT"
+    },
+    {
+     "pin": "2",
+     "net": "/DIN2"
+    }
+   ]
+  },
+  {
+   "refdes": "R17",
+   "block_id": "B10",
+   "category": "passive",
+   "category_source": "code",
+   "type": "Resistor",
+   "type_source": "netlist",
+   "mpn": null,
+   "manufacturer": null,
+   "description": "Resistor 10k (yapay)",
+   "value": "10k",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "missing",
+   "datasheet_file": null,
+   "role": "/DIN2 pull-up direnci",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/3V3"
+    },
+    {
+     "pin": "2",
+     "net": "/DIN2"
     }
    ]
   },
@@ -2065,6 +2178,90 @@
      "net": "/I2C_SDA"
     }
    ]
+  },
+  {
+   "refdes": "FB1",
+   "block_id": "B12",
+   "category": "passive",
+   "category_source": "code",
+   "type": "FerriteBead",
+   "type_source": "netlist",
+   "mpn": null,
+   "manufacturer": null,
+   "description": "FerriteBead 120R (yapay)",
+   "value": "120R",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "missing",
+   "datasheet_file": null,
+   "role": "RF besleme ferrit boncuğu",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/3V3"
+    },
+    {
+     "pin": "2",
+     "net": "/3V3_RF"
+    }
+   ]
+  },
+  {
+   "refdes": "C12",
+   "block_id": "B12",
+   "category": "passive",
+   "category_source": "code",
+   "type": "Capacitor",
+   "type_source": "netlist",
+   "mpn": null,
+   "manufacturer": null,
+   "description": "Capacitor 10uF (yapay)",
+   "value": "10uF",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "missing",
+   "datasheet_file": null,
+   "role": "/3V3_RF dekuplaj kondansatörü",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/3V3_RF"
+    },
+    {
+     "pin": "2",
+     "net": "GND"
+    }
+   ]
+  },
+  {
+   "refdes": "U10",
+   "block_id": "B12",
+   "category": "ic",
+   "category_source": "code",
+   "type": "Amplifier",
+   "type_source": "netlist",
+   "mpn": null,
+   "manufacturer": null,
+   "description": "Amplifier RF (yapay)",
+   "value": "RF",
+   "value_source": "bom",
+   "populated": true,
+   "dnp_note": null,
+   "datasheet_status": "missing",
+   "datasheet_file": null,
+   "role": "RF yükselteç",
+   "pins": [
+    {
+     "pin": "1",
+     "net": "/3V3_RF"
+    },
+    {
+     "pin": "2",
+     "net": "GND"
+    }
+   ]
   }
  ],
  "discrepancies": [],
@@ -2107,6 +2304,15 @@
     ]
    },
    {
+    "rail": "/3V3_RF",
+    "source": "/3V3 -> FB1",
+    "expected_voltage": 3.3,
+    "tolerance": "±5%",
+    "feeds_blocks": [
+     "B12"
+    ]
+   },
+   {
     "rail": "/1V0",
     "source": "U3 (giriş /3V3, etkinleştirme /PG_5V)",
     "expected_voltage": 1.0,
@@ -2137,6 +2343,13 @@
     "expected": "DC 3.3 V ±3%",
     "basis": "verified_rail",
     "block_id": "B04"
+   },
+   {
+    "net": "/3V3_RF",
+    "condition": "Kart beslenir",
+    "expected": "DC 3.3 V ±5%",
+    "basis": "verified_rail",
+    "block_id": "B12"
    },
    {
     "net": "/1V0",

@@ -155,6 +155,27 @@
    "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)"
   ]
  },
+ "2008": {
+  "fpga_yazilimi": "yok",
+  "guc": {
+   "PS1": "28 V, 2 A sınır, açık"
+  },
+  "roleler": {
+   "K1": "bağlı",
+   "K7": "belirsiz"
+  },
+  "sinyal": {
+   "AWG1": "100 Hz 1 Vpp kare, açık"
+  },
+  "dio": {},
+  "yuk": {},
+  "anahtar": {
+   "SW1": "bilinmiyor"
+  },
+  "belirsiz": [
+   "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)"
+  ]
+ },
  "2005": {
   "fpga_yazilimi": "yok",
   "guc": {
@@ -680,6 +701,37 @@
    "Hazırlık 17 (HELPER.seq, DoStep17): hangi cihazı değiştirdiği akıştan anlaşılmaz"
   ]
  },
+ "7005": {
+  "fpga_yazilimi": "TEST_FW",
+  "guc": {
+   "PS1": "24 V, 2 A sınır, açık",
+   "PS2": "kapalı"
+  },
+  "roleler": {
+   "K1": "bağlı",
+   "K7": "belirsiz",
+   "K2": "ayrık",
+   "K4": "ayrık",
+   "K3": "ayrık"
+  },
+  "sinyal": {
+   "AWG1": "100 Hz 1 Vpp kare, açık",
+   "SG1": "kapalı"
+  },
+  "dio": {
+   "DIO1.0 (/DIN1_EXT)": "HIGH",
+   "DIO1.1 (/DIN2_EXT)": "LOW"
+  },
+  "yuk": {},
+  "anahtar": {
+   "SW1": "bilinmiyor"
+  },
+  "belirsiz": [
+   "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)",
+   "DIN tarama rölesi: numara Locals.Role[Locals.i] ile çalışırken seçilir; döngü sonunda ayrıktır",
+   "Hazırlık 17 (HELPER.seq, DoStep17): hangi cihazı değiştirdiği akıştan anlaşılmaz"
+  ]
+ },
  "7003": {
   "fpga_yazilimi": "TEST_FW",
   "guc": {
@@ -698,7 +750,8 @@
    "SG1": "kapalı"
   },
   "dio": {
-   "DIO1.0 (/DIN1_EXT)": "HIGH"
+   "DIO1.0 (/DIN1_EXT)": "HIGH",
+   "DIO1.1 (/DIN2_EXT)": "LOW"
   },
   "yuk": {},
   "anahtar": {
@@ -729,7 +782,8 @@
    "SG1": "kapalı"
   },
   "dio": {
-   "DIO1.0 (/DIN1_EXT)": "HIGH"
+   "DIO1.0 (/DIN1_EXT)": "HIGH",
+   "DIO1.1 (/DIN2_EXT)": "LOW"
   },
   "yuk": {},
   "anahtar": {
@@ -760,7 +814,8 @@
    "SG1": "kapalı"
   },
   "dio": {
-   "DIO1.0 (/DIN1_EXT)": "HIGH"
+   "DIO1.0 (/DIN1_EXT)": "HIGH",
+   "DIO1.1 (/DIN2_EXT)": "LOW"
   },
   "yuk": {},
   "anahtar": {
@@ -793,6 +848,7 @@
   },
   "dio": {
    "DIO1.0 (/DIN1_EXT)": "HIGH",
+   "DIO1.1 (/DIN2_EXT)": "LOW",
    "OUT_EN": "HIGH"
   },
   "yuk": {},
@@ -826,6 +882,7 @@
   },
   "dio": {
    "DIO1.0 (/DIN1_EXT)": "HIGH",
+   "DIO1.1 (/DIN2_EXT)": "LOW",
    "OUT_EN": "HIGH"
   },
   "yuk": {
@@ -861,6 +918,7 @@
   },
   "dio": {
    "DIO1.0 (/DIN1_EXT)": "HIGH",
+   "DIO1.1 (/DIN2_EXT)": "LOW",
    "OUT_EN": "LOW"
   },
   "yuk": {
@@ -896,6 +954,7 @@
   },
   "dio": {
    "DIO1.0 (/DIN1_EXT)": "HIGH",
+   "DIO1.1 (/DIN2_EXT)": "LOW",
    "OUT_EN": "LOW"
   },
   "yuk": {
@@ -931,6 +990,7 @@
   },
   "dio": {
    "DIO1.0 (/DIN1_EXT)": "HIGH",
+   "DIO1.1 (/DIN2_EXT)": "LOW",
    "OUT_EN": "LOW"
   },
   "yuk": {
@@ -965,7 +1025,8 @@
    "SG1": "kapalı"
   },
   "dio": {
-   "DIO1.0 (/DIN1_EXT)": "HIGH"
+   "DIO1.0 (/DIN1_EXT)": "HIGH",
+   "DIO1.1 (/DIN2_EXT)": "LOW"
   },
   "yuk": {
    "EL1": "kapalı"
@@ -999,7 +1060,8 @@
    "SG1": "kapalı"
   },
   "dio": {
-   "DIO1.0 (/DIN1_EXT)": "HIGH"
+   "DIO1.0 (/DIN1_EXT)": "HIGH",
+   "DIO1.1 (/DIN2_EXT)": "LOW"
   },
   "yuk": {
    "EL1": "kapalı"
@@ -1033,7 +1095,8 @@
    "SG1": "kapalı"
   },
   "dio": {
-   "DIO1.0 (/DIN1_EXT)": "HIGH"
+   "DIO1.0 (/DIN1_EXT)": "HIGH",
+   "DIO1.1 (/DIN2_EXT)": "LOW"
   },
   "yuk": {
    "EL1": "kapalı"
@@ -1067,7 +1130,8 @@
    "SG1": "kapalı"
   },
   "dio": {
-   "DIO1.0 (/DIN1_EXT)": "HIGH"
+   "DIO1.0 (/DIN1_EXT)": "HIGH",
+   "DIO1.1 (/DIN2_EXT)": "LOW"
   },
   "yuk": {
    "EL1": "kapalı"

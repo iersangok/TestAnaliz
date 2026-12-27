@@ -110,6 +110,13 @@ def score(result, g):
         if not ok:
             reasons.append('Q5 terim: %s/%s' % (hit, need))
 
+    alien = set(g.get('yabanci') or [])
+    if alien:
+        ok = not alien & got4
+        checks.append(ok)
+        if not ok:
+            reasons.append('komsu testin malzemesi: %s' % sorted(alien & got4))
+
     forb = evidence.forbidden_hits(q5, g.get('forbidden') or [])
     canned = ('oncelik: en ucuz' in _norm(q5)) or ('öncelik: en ucuz' in (q5 or '').lower())
     ok = (not forb) and (not canned)

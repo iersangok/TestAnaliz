@@ -68,7 +68,7 @@ function apply(e) {
       break; }
     case 'task': {
       const lab = e.key ? testNo(e.key) + (e.round > 1 ? ' T' + e.round : '') : e.family && chunkLabel(e.family, e.tests) || (e.tests ? e.tests.length + ' test' : 'Kart');
-      S.tasks.set(e.id, {...e, t0: e.t, t1: null, label: lab, name: KIND[e.kind], base: e.timeout || S.info?.timeouts?.[{blok: 'block', son: 'final'}[e.kind] || 'main'], attempt: 1, rate: [], toolT: [], chars: 0, seen: e.t, tail: '', text: '', doing: 'cevap bekleniyor'});
+      S.tasks.set(e.id, {...e, t0: e.t, t1: null, label: lab, name: KIND[e.kind], base: e.timeout || S.info?.timeouts?.[{blok: 'block', son: 'final'}[e.kind] || 'main'], attempt: 1, rate: [], toolT: [], chars: 0, seen: e.t, back: !!e.source, tail: '', text: '', doing: 'cevap bekleniyor'});
       if (T) { T.st = e.kind; T.round = e.round || 1; }
       if (e.kind === 'blok') log(e, lab + ' denetleniyor (' + e.tests.length + ' test).');
       break; }
@@ -94,18 +94,23 @@ function apply(e) {
     case 'rules': if (e.issues) log(e, testNo(e.key) + ': kural kontrolü ' + e.issues + ' bulgu' + quote(e.messages), 'back'); break;
     case 'test': if (T) {
       T.st = e.incomplete ? 'wait2' : e.ok ? 'ok' : 'review'; T.cached = e.cached; T.saved = true; T.done = !e.incomplete;
+      const ret = !e.incomplete && T.back?.st === 'open'; if (ret) T.back.st = e.ok ? 'fixed' : 'failed';
       if (!e.incomplete && !e.cached && T.logged !== e.rounds) { T.logged = e.rounds;
-        log(e, testNo(e.key) + (e.ok ? ' onaylandı' : ' denetimden geçemedi, incelenecek') + (e.rounds ? ' (' + (e.rounds + 1) + '. tur).' : '.'), !e.ok); } } break;
+        log(e, testNo(e.key) + (e.ok ? ret ? ' düzeltildi ve onaylandı' : ' onaylandı' : ' denetimden geçemedi, incelenecek') + (e.rounds ? ' (' + (e.rounds + 1) + '. tur).' : '.'), e.ok ? ret && 'good' : 'err'); } } break;
     case 'test_error': if (T) { T.st = 'error'; T.done = true; } S.errors++; log(e, testNo(e.key) + ' analiz edilemedi: ' + e.error, true); break;
-    case 'sent_back': S.returns++; if (T) T.back = e.source;
+    case 'sent_back': S.returns++; if (T) T.back = {source: e.source, st: 'open'};
       log(e, SOURCE[e.source] + ' ' + testNo(e.key) + ' testini analiste geri gönderdi.', 'back'); break;
     case 'blocks': S.chunks = e.chunks; S.audited.clear(); break;
     case 'block': S.blocksDone++;
-      e.tests.forEach(t => S.audited.add(t)); log(e, chunkLabel(e.family, e.tests) + (e.error ? ' denetlenemedi: ' + e.error : ' denetlendi, ' + (e.findings.length ? e.findings.length + ' bulgu: ' + e.findings[0].issue : 'bulgu yok.')), !!e.error); break;
+      e.tests.forEach(t => S.audited.add(t));
+      if (!e.cached) for (const f of e.findings) { const t = S.tests.get(f.occurrence_key);   // analiste donmeyi bekleyen test
+        if (t && !t.group && /major|critical/.test(f.severity) && t.back?.st !== 'open') t.back = {source: 'block_controller', st: 'caught'}; }
+       log(e, chunkLabel(e.family, e.tests) + (e.error ? ' denetlenemedi: ' + e.error : ' denetlendi, ' + (e.findings.length ? e.findings.length + ' bulgu: ' + e.findings[0].issue : 'bulgu yok.')), !!e.error); break;
     case 'timing': for (const [k, r] of Object.entries(e.kinds)) if (r.median != null) log(e, 'Süre, ' + KIND[k] + ': ' + r.calls + ' çağrı, ortanca ' + dur(r.median) + ', en uzun ' + dur(r.max) + (r.timeouts ? ', ' + r.timeouts + ' zaman aşımı' : '') + '.'); break;
     case 'final_chunks': S.finals = e.count; break;
     case 'error': S.errors++; log(e, 'Hata: ' + e.error, true); break;
     case 'report': S.report = e; if (S.stageT.son) S.stageT.son.t1 = e.t; S.stage = 'rapor';
+      for (const t of S.tests.values()) if (t.back?.st === 'caught') t.back = null;
       for (const key of Object.keys(e.review)) if (S.tests.has(key)) S.tests.get(key).st = 'review';
       log(e, 'Rapor yazıldı: ' + e.counts.tests + ' test, ' + e.counts.needs_review + ' incelenecek.'); break;
     case 'run_end': S.end = e.error ? 'crash' : 'done'; S.endT = e.t; if (e.error) log(e, 'Analiz durdu: ' + e.error, true); break;
@@ -152,14 +157,25 @@ function headline() {
     return [o.length + ' ajan aynı anda çalışıyor, ' + left + ' test kaldı',
       n >= 3 && left ? 'Bu hızla test analizi yaklaşık ' + dur(Math.ceil(el / n * left / 5) * 5) + ' daha sürer. Ardından blok kontrolcü başlar.' : 'Her testi kendi analisti yazar, kendi verifier\u2019ı denetler.'];
   }
-  if (S.stage === 'blok') { const b = o.filter(k => k.kind === 'blok');
+  if (S.stage === 'blok') { const b = o.filter(k => k.kind === 'blok'), fix = o.length - b.length;
     if (b.length) return ['Blok kontrolcü ' + (b.length > 1 ? b.length + ' bloğu aynı anda' : 'bir bloğu') + ' denetliyor',
-      'En uzun süren ' + b.sort((a, z) => a.t0 - z.t0)[0].label + ', ' + dur(nowT() - b[0].t0) + ' oldu. Model ' + dur(b[0].timeout || lim?.block) + ' boyunca susarsa çağrı yinelenir.'];
+      'En uzun süren ' + b.sort((a, z) => a.t0 - z.t0)[0].label + ', ' + dur(nowT() - b[0].t0) + ' oldu. Model ' + dur(b[0].timeout || lim?.block) + ' boyunca susarsa çağrı yinelenir.' + (fix ? ' Bu sırada ' + fix + ' test düzeltiliyor.' : '')];
     return ['Geri gönderilen testler düzeltiliyor', long ? long.label + ' ' + long.name + ' aşamasında.' : 'Bulgular birleştiriliyor.']; }
   if (S.stage === 'son') { const b = o.filter(k => k.kind !== 'son');
     return b.length ? ['Son kontrolden dönen testler düzeltiliyor', b[0].label + ' ' + b[0].name + ' aşamasında.'] : ['Son kontrol raporun bütününü okuyor', 'Testler arası çelişki ve dil hatası aranıyor.']; }
   if (S.stage === 'rapor') return ['Rapor yazıldı', 'Koşu kapanıyor.'];
   return ['Analiz hazırlanıyor', 'Kart ve test akışı okunuyor.'];
+}
+/* Blok veya son kontrolden analiste donen testler: acikken kirmizi ok, hepsi duzelince yesil. */
+function returnArrow(source, cls) {
+  const ts = [...S.tests.values()].filter(t => t.back?.source === source), n = st => ts.filter(t => t.back.st === st);
+  if (!ts.length) return null;
+  const bad = [...n('caught'), ...n('open'), ...n('failed')], fixed = n('fixed'), name = t => el('b', {class: t.back.st === 'fixed' ? 'fixed' : ''}, label(t.key) + (t.back.st === 'fixed' ? ' ✓' : ' !'));
+  const show = [...bad, ...fixed].slice(0, 6), more = ts.length - show.length;
+  return el('div', {class: 'ret ' + cls + (n('open').length ? ' open' : bad.length ? '' : ' fixed'), style: '--d:-' + (performance.now() / 1000 % 2.4).toFixed(2) + 's'},   // yol yeniden cizilince isik bastan baslamasin
+    el('p', {},
+    el('span', {}, SOURCE[source] + ' ' + ts.length + ' testte hata buldu'), show.map(name), more ? el('span', {}, '+' + more) : null,
+    el('span', {}, [n('caught').length ? n('caught').length + ' sırada' : '', n('open').length ? n('open').length + ' düzeltiliyor' : '', fixed.length ? fixed.length + ' düzeldi' : '', n('failed').length ? n('failed').length + ' düzelmedi' : ''].filter(Boolean).join(', '))));
 }
 function drawPath() {
   const c = counts(), m = S.info?.models || {}, o = open(), at = STAGES.indexOf(S.stage), n = k => o.filter(x => x.kind === k).length;
@@ -174,7 +190,8 @@ function drawPath() {
     node(1, 'test', 'Analist ve verifier', c.done + ' / ' + c.all, 'test' + (c.cached ? ', ' + c.cached + ' kayıtlı' : ''), c.all ? c.done / c.all * 100 : 0, null, sub),
     node(2, 'blok', 'Blok kontrolcü', S.chunks.length ? S.blocksDone + ' / ' + S.chunks.length : 'Sırada', S.chunks.length ? 'blok' : '', S.chunks.length ? S.blocksDone / S.chunks.length * 100 : null, m.block),
     node(3, 'son', 'Son kontrol', S.finals ? S.finalsDone + ' / ' + S.finals : S.report ? 'Hazır' : 'Sırada', S.finals ? 'bölüm' : '', S.finals ? S.finalsDone / S.finals * 100 : null, m.final),
-    node(4, 'rapor', 'Rapor', S.report ? 'Hazır' : 'Sırada', '', null, null));
+    node(4, 'rapor', 'Rapor', S.report ? 'Hazır' : 'Sırada', '', null, null),
+    ...[returnArrow('block_controller', 'r-blok'), returnArrow('final_control', 'r-son')].filter(Boolean));
 }
 function laneCount() {
   const i = S.info || {}, c = counts(), stage = {test: Math.min(i.workers || 1, Math.max(1, c.all - c.cached)),
@@ -201,7 +218,7 @@ function drawModel(k, live) {
   const now = nowT(), o = open().sort((a, b) => a.lane - b.lane), past = [...S.tasks.values()].filter(x => x.t1 && x.text).sort((a, b) => b.t1 - a.t1).slice(0, 40);
   if (k?.t1 && !past.includes(k)) past.unshift(k);
   const item = x => el('button', {'data-task': x.id, 'aria-pressed': String(sel === x.id), style: 'border-left-color:var(--' + x.kind + ')'},
-    el('b', {}, x.label), el('span', {}, x.name), el('span', {class: 'num'}, x.t1 ? 'bitti' : clock(now - x.t0)));
+    el('b', {class: x.back ? 'backed' : ''}, (x.back ? '← ' : '') + x.label), el('span', {}, x.name), el('span', {class: 'num'}, x.t1 ? 'bitti' : clock(now - x.t0)));
   const box = $('st-list'), had = box.contains(document.activeElement) ? document.activeElement.dataset.task : null;
   box.replaceChildren(el('button', {'data-task': '', 'aria-pressed': String(sel == null)}, el('b', {}, 'Kendiliğinden'), el('span', {}, 'yazan ajanı izler')),
     ...(o.length ? [el('h3', {}, 'Çalışanlar'), ...o.map(item)] : []), ...(past.length ? [el('h3', {}, 'Son bitenler'), ...past.map(item)] : []));
@@ -225,7 +242,7 @@ function drawLanes(n, h) {
     const k = by.get(l); if (!k) return el('li', {style: 'height:' + h + 'px'}, el('p', {}, 'Kanal ' + (l + 1) + ' boş'));
     const quiet = now - k.seen;
     return el('li', {style: 'height:' + h + 'px', class: quiet > 60 ? 'quiet' : ''}, el('button', {'aria-pressed': String(k.id === cur), 'data-task': k.id, style: 'border-left-color:var(--' + k.kind + ')'},
-      el('span', {class: 'l1'}, el('b', {}, k.label), el('span', {class: quiet > 60 ? 'hush' : ''}, h > 40 ? k.name : quiet > 60 ? dur(Math.floor(quiet / 60) * 60) + ' sessiz' : k.attempt > 1 ? k.attempt + '. deneme' : k.name), el('span', {class: 'num'}, clock(now - k.t0))),
+      el('span', {class: 'l1'}, el('b', {class: k.back ? 'backed' : ''}, (k.back ? '← ' : '') + k.label), el('span', {class: quiet > 60 ? 'hush' : ''}, h > 40 ? k.name : quiet > 60 ? dur(Math.floor(quiet / 60) * 60) + ' sessiz' : k.attempt > 1 ? k.attempt + '. deneme' : k.name), el('span', {class: 'num'}, clock(now - k.t0))),
       h > 40 ? el('small', {class: 'num'}, (k.attempt > 1 ? k.attempt + '. deneme, ' : '') + (quiet > 60 ? dur(quiet) + ' sessiz, sınır ' + dur(k.limit || k.base) : k.doing + (k.chars ? ', ' + fmt(k.chars) + ' karakter' : ''))) : null));
   }));
 }
@@ -241,16 +258,18 @@ function drawMatrix(big) {
   const busy = new Set(open().filter(k => k.kind === 'blok').flatMap(k => k.tests || [])), blocks = S.chunks.length > 0;
   $('view-live').classList.toggle('big', big);
   $('m-key').replaceChildren(...(big ? [['ok', 'onaylı', n(['ok'])], ['analist', 'analist', n(['analist'])], ['verifier', 'verifier', n(['verifier'])], ['review', 'incele', n(['review', 'error'])],
-    ['wait', 'bekliyor', n(['wait', 'wait2'])], ['aud', 'blok kontrolcüde', busy.size]].filter(x => x[2]).map(([c, t, v]) => el('span', {}, el('i', {class: 'cell ' + c}), v + ' ' + t)) : []));
+    ['wait', 'bekliyor', n(['wait', 'wait2'])], ['r-open', 'analiste döndü', all.filter(t => ['caught', 'open'].includes(t.back?.st)).length], ['ok r-fixed', 'dönüp düzeldi', all.filter(t => t.back?.st === 'fixed').length], ['aud', 'blok kontrolcüde', busy.size]].filter(x => x[2]).map(([c, t, v]) => el('span', {}, el('i', {class: 'cell ' + c}), v + ' ' + t)) : []));
   if ($('matrix').contains(document.activeElement)) return;
   $('matrix').replaceChildren(...[...grouped(all)].map(([g, ts]) => el('section', {}, big ? groupHead(g, ts, blocks) : el('h3', {}, g), el('div', {class: 'cells'}, ts.map(t => cell(t, big, busy.has(t.key)))))));
 }
+const BACK = {caught: 'blokta hata bulundu, analiste dönecek', open: 'analiste geri döndü', fixed: 'geri dönüp düzeldi', failed: 'geri döndü, düzelmedi'};
 function cell(t, big, aud) {
+  const r = t.back?.st, rc = r ? ' r-' + r : '';
   const busy = t.st === 'analist' || t.st === 'verifier';
-  if (big) return el('button', {class: 'cell ' + t.st + (aud ? ' aud' : ''), 'data-key': t.key, title: label(t.key) + ' ' + CELL[t.st] + (busy && t.round > 1 ? ', ' + t.round + '. tur' : '') + (aud ? ', blok kontrolcüde' : '') + '\n' + t.desc + (t.limit ? '\nLimit: ' + t.limit : '')},
-    label(t.key) + (t.st === 'review' || t.st === 'error' ? ' !' : ''));
-  return el('button', {class: 'cell ' + t.st + (aud ? ' aud' : ''), title: t.desc + (t.limit ? '\nLimit: ' + t.limit : ''), 'data-key': t.key},
-    el('b', {}, label(t.key)), el('small', {}, CELL[t.st] + (busy && t.round > 1 ? ' T' + t.round : t.st === 'ok' && t.cached ? ', kayıtlı' : '')));
+  if (big) return el('button', {class: 'cell ' + t.st + rc + (aud ? ' aud' : ''), 'data-key': t.key, title: label(t.key) + ' ' + CELL[t.st] + (busy && t.round > 1 ? ', ' + t.round + '. tur' : '') + (aud ? ', blok kontrolcüde' : '') + (r ? ', ' + BACK[r] : '') + '\n' + t.desc + (t.limit ? '\nLimit: ' + t.limit : '')},
+    (r === 'open' ? '← ' : '') + label(t.key) + (r === 'fixed' ? ' ✓' : r === 'caught' || t.st === 'review' || t.st === 'error' ? ' !' : ''));
+  return el('button', {class: 'cell ' + t.st + rc + (aud ? ' aud' : ''), title: t.desc + (t.limit ? '\nLimit: ' + t.limit : ''), 'data-key': t.key},
+    el('b', {}, label(t.key)), el('small', {}, r === 'caught' ? 'hata bulundu !' : r === 'fixed' ? 'düzeldi ✓' : (r === 'open' ? '← ' : '') + CELL[t.st] + (busy && t.round > 1 ? ' T' + t.round : t.st === 'ok' && t.cached ? ', kayıtlı' : '')));
 }
 function render() {
   if (!S) { $('h-main').textContent = 'Süren analiz yok'; $('h-sub').textContent = 'Yeni analiz ekranından başlatın.';

@@ -23,7 +23,7 @@ import re
 import sys
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'agent'))
@@ -567,34 +567,6 @@ def audit_card(card, cfg, chunk_size=CHUNK, escalate=True, family_filter=None,
     descs = _chunk_descs(card, chunk_size, family_filter, only_keys)
     live.emit('blocks', chunks=[{'family': d['fam'], 'tests': d['sub']} for d in descs])
     results = {}
-    if descs:
-        with ThreadPoolExecutor(max_workers=max(1, int(workers))) as ex:
-            futs = {ex.submit(_audit_one, card, cfg, d, force): d for d in descs}
-            for fut in as_completed(futs):
-                d = futs[fut]
-                try:
-                    desc, res, existing = fut.result()
-                except Exception as e:
-                    desc, res, existing = d, None, False
-                    print('  [BC] HATA %s / %s: %s' % (card, _slug(d['fam']),
-                                                       str(e)[:160]), flush=True)
-                if res is None:
-                    continue
-                results[desc['idx']] = res
-                live.emit('block', family=desc['fam'], tests=desc['sub'], cached=existing,
-                          error=res.get('error'), findings=[
-                              {k: fd.get(k) for k in ('occurrence_key', 'severity', 'issue')}
-                              for fd in res.get('findings') or [] if isinstance(fd, dict)])
-                if not existing:
-                    print('  [BC] denetim %s / %s: %d bulgu, %d not' % (
-                        card, _slug(desc['fam']),
-                        len(res.get('findings') or []),
-                        len(res.get('family_notes') or [])), flush=True)
-    ordered = [d for d in descs if d['idx'] in results]
-    for d in ordered:
-        _derive_chunk_state(card, results[d['idx']])
-        _save_json(d['fpath'], results[d['idx']])
-
     save_lock = threading.Lock()
 
     def _save_chunk_idx(idx):
@@ -604,193 +576,231 @@ def audit_card(card, cfg, chunk_size=CHUNK, escalate=True, family_filter=None,
         _derive_chunk_state(card, res)
         _save_json(descs[idx]['fpath'], res)
 
-    if escalate and ordered:
+    def _collect(idx):
+        """Biten parcanin duzeltilecek bulgulari: {test anahtari: [(parca, bulgu)]}."""
         tasks = {}
-        for d in ordered:
-            idx = d['idx']
-            res = results[idx]
-            for fi, fd in enumerate(res.get('findings') or []):
-                if not isinstance(fd, dict):
-                    continue
-                if not _is_major(fd.get('severity')):
-                    continue
-                if fd.get('status') in TERMINAL_MAJOR:
-                    continue
-                key = fd.get('occurrence_key') or str(fd.get('test') or '')
-                if _is_aggregate(card, key):
-                    fd['status'] = 'skipped_aggregate'
-                    _save_chunk_idx(idx)
-                    continue
-                st = _result_state(card, key)
-                if not st['exists']:
-                    fd['status'] = 'failed'
-                    fd['last_error'] = 'sonuc dosyasi yok'
-                    _save_chunk_idx(idx)
-                    continue
-                used = sum(1 for tr in st['triggers'] if tr.get('source') == 'block_controller')
-                if used >= agentic.MAX_ESCALATIONS:
-                    fd['status'] = 'deferred_max_rounds'
-                    fd['repair_rounds'] = st['repair_rounds']
-                    _save_chunk_idx(idx)
-                    continue
-                matched = [tr for tr in st['triggers']
-                           if _trigger_matches_finding(tr, fd)]
-                good = [tr for tr in matched if st['ok']]
-                if good:
-                    fd['status'] = 'already_escalated'
-                    if not fd.get('eid') and good[0].get('eid'):
-                        fd['eid'] = good[0].get('eid')
-                    fd['verifier_pass'] = st['verifier_pass']
-                    fd['repair_rounds'] = st['repair_rounds']
-                    _save_chunk_idx(idx)
-                    continue
-                if len(matched) >= 1 and not st['ok']:
-                    fd['last_error'] = 'onceki trigger sonucu basarisiz'
-                tasks.setdefault(key, []).append((idx, fi))
+        res = results[idx]
+        for fi, fd in enumerate(res.get('findings') or []):
+            if not isinstance(fd, dict):
+                continue
+            if not _is_major(fd.get('severity')):
+                continue
+            if fd.get('status') in TERMINAL_MAJOR:
+                continue
+            key = fd.get('occurrence_key') or str(fd.get('test') or '')
+            if _is_aggregate(card, key):
+                fd['status'] = 'skipped_aggregate'
+                continue
+            st = _result_state(card, key)
+            if not st['exists']:
+                fd['status'] = 'failed'
+                fd['last_error'] = 'sonuc dosyasi yok'
+                continue
+            used = sum(1 for tr in st['triggers'] if tr.get('source') == 'block_controller')
+            if used >= agentic.MAX_ESCALATIONS:
+                fd['status'] = 'deferred_max_rounds'
+                fd['repair_rounds'] = st['repair_rounds']
+                continue
+            matched = [tr for tr in st['triggers']
+                       if _trigger_matches_finding(tr, fd)]
+            good = [tr for tr in matched if st['ok']]
+            if good:
+                fd['status'] = 'already_escalated'
+                if not fd.get('eid') and good[0].get('eid'):
+                    fd['eid'] = good[0].get('eid')
+                fd['verifier_pass'] = st['verifier_pass']
+                fd['repair_rounds'] = st['repair_rounds']
+                continue
+            if len(matched) >= 1 and not st['ok']:
+                fd['last_error'] = 'onceki trigger sonucu basarisiz'
+            tasks.setdefault(key, []).append((idx, fi))
+        return tasks
 
-        def _run_esc_group(key, refs):
-            entries = []
-            seen_fid = set()
-            all_idx_ids = sorted({idx for idx, _fi in refs})
-            for idx, fi in refs:
+    def _run_esc_group(key, refs):
+        entries = []
+        seen_fid = set()
+        all_idx_ids = sorted({idx for idx, _fi in refs})
+        for idx, fi in refs:
+            res = results.get(idx)
+            if res is None:
+                continue
+            fds = res.get('findings') or []
+            if fi >= len(fds):
+                continue
+            fd = fds[fi]
+            fid = fd.get('finding_id')
+            if fid in seen_fid:
+                continue
+            seen_fid.add(fid)
+            entries.append((idx, fd))
+        if not entries:
+            return None
+        uniq_issues = {}
+        for _idx, fd in entries:
+            uniq_issues.setdefault(_norm_text(fd.get('issue')), fd)
+        issues_list = sorted(uniq_issues.values(), key=lambda x: x.get('issue') or '')
+        issue_strs = [x.get('issue') for x in issues_list]
+        entry_fids = {x.get('finding_id') for _i, x in entries
+                      if x.get('finding_id')}
+        finding_ids = sorted(entry_fids)
+        eid = _row_eid(key, issue_strs)
+        idx_ids = all_idx_ids
+        with save_lock:
+            for idx in idx_ids:
                 res = results.get(idx)
                 if res is None:
                     continue
-                fds = res.get('findings') or []
-                if fi >= len(fds):
+                for fd in res.get('findings') or []:
+                    if fd.get('finding_id') in entry_fids:
+                        fd['status'] = 'escalated'
+                        fd['attempts'] = int(fd.get('attempts') or 0) + 1
+                        fd['eid'] = eid
+                        fd['last_error'] = ''
+                _save_chunk_idx(idx)
+        parts = []
+        for fd in issues_list:
+            parts.append('[block_controller:%s] %s (duzeltme: %s)' % (
+                fd.get('area') or 'aile', fd.get('issue'), fd.get('correction')))
+        fb = '\n'.join(parts)
+        display = _display_test(key)
+        r = None
+        err = ''
+        try:
+            r = agentic.escalate_test(
+                card, display, cfg, feedback=fb, source='block_controller',
+                occurrence=key, key=key, eid=eid, finding_ids=finding_ids)
+            if r is None:
+                err = 'eskalasyon sonucu yok (result dosyasi bulunamadi)'
+        except Exception as e:
+            err = str(e)[:200]
+        st = _result_state(card, key)
+        trigger_added = any(
+            (tr.get('eid') and str(tr.get('eid')) == str(eid)) or
+            (tr.get('finding_ids') and
+             set(finding_ids) & set(tr.get('finding_ids') or []))
+            for tr in st['triggers'])
+        deferred = False
+        if r is not None and not trigger_added:
+            deferred = any(
+                str(dd.get('source') or '') == 'block_controller' and
+                dd.get('reason') == 'max_rounds'
+                for dd in (r.get('deferred_escalations') or []) if isinstance(dd, dict))
+        with save_lock:
+            for idx in idx_ids:
+                res = results.get(idx)
+                if res is None:
                     continue
-                fd = fds[fi]
-                fid = fd.get('finding_id')
-                if fid in seen_fid:
-                    continue
-                seen_fid.add(fid)
-                entries.append((idx, fd))
-            if not entries:
-                return None
-            uniq_issues = {}
-            for _idx, fd in entries:
-                uniq_issues.setdefault(_norm_text(fd.get('issue')), fd)
-            issues_list = sorted(uniq_issues.values(), key=lambda x: x.get('issue') or '')
-            issue_strs = [x.get('issue') for x in issues_list]
-            entry_fids = {x.get('finding_id') for _i, x in entries
-                          if x.get('finding_id')}
-            finding_ids = sorted(entry_fids)
-            eid = _row_eid(key, issue_strs)
-            idx_ids = all_idx_ids
-            with save_lock:
-                for idx in idx_ids:
-                    res = results.get(idx)
-                    if res is None:
+                for fd in res.get('findings') or []:
+                    if fd.get('finding_id') not in entry_fids:
                         continue
-                    for fd in res.get('findings') or []:
-                        if fd.get('finding_id') in entry_fids:
-                            fd['status'] = 'escalated'
-                            fd['attempts'] = int(fd.get('attempts') or 0) + 1
-                            fd['eid'] = eid
-                            fd['last_error'] = ''
-                    _save_chunk_idx(idx)
-            parts = []
-            for fd in issues_list:
-                parts.append('[block_controller:%s] %s (duzeltme: %s)' % (
-                    fd.get('area') or 'aile', fd.get('issue'), fd.get('correction')))
-            fb = '\n'.join(parts)
-            display = _display_test(key)
-            r = None
-            err = ''
-            try:
-                r = agentic.escalate_test(
-                    card, display, cfg, feedback=fb, source='block_controller',
-                    occurrence=key, key=key, eid=eid, finding_ids=finding_ids)
-                if r is None:
-                    err = 'eskalasyon sonucu yok (result dosyasi bulunamadi)'
-            except Exception as e:
-                err = str(e)[:200]
-            st = _result_state(card, key)
-            trigger_added = any(
-                (tr.get('eid') and str(tr.get('eid')) == str(eid)) or
-                (tr.get('finding_ids') and
-                 set(finding_ids) & set(tr.get('finding_ids') or []))
-                for tr in st['triggers'])
-            deferred = False
-            if r is not None and not trigger_added:
-                deferred = any(
-                    str(dd.get('source') or '') == 'block_controller' and
-                    dd.get('reason') == 'max_rounds'
-                    for dd in (r.get('deferred_escalations') or []) if isinstance(dd, dict))
-            with save_lock:
-                for idx in idx_ids:
-                    res = results.get(idx)
-                    if res is None:
-                        continue
-                    for fd in res.get('findings') or []:
-                        if fd.get('finding_id') not in entry_fids:
-                            continue
-                        if deferred:
-                            fd['status'] = 'deferred_max_rounds'
-                            fd['repair_rounds'] = st['repair_rounds']
-                            continue
-                        fd['verifier_pass'] = st['verifier_pass']
+                    if deferred:
+                        fd['status'] = 'deferred_max_rounds'
                         fd['repair_rounds'] = st['repair_rounds']
-                        if err:
-                            fd['status'] = 'failed'
-                            fd['last_error'] = err
-                        elif st['ok']:
-                            fd['status'] = 'resolved'
-                            fd['last_error'] = ''
-                            fd['verifier_pass'] = True
-                            fd['resolved_at'] = time.strftime('%Y-%m-%d %H:%M:%S')
-                        else:
-                            fd['status'] = 'failed'
-                            fd['last_error'] = 'verifier/det bulgusu kaldi'
-                    _save_chunk_idx(idx)
-            if deferred:
-                print('  [BC] ertelendi (max tur) %s / %s' % (card, display), flush=True)
-                return None
-            status = 'failed'
-            if not err and st['ok']:
-                status = 'resolved'
-            row = {
-                'test': display,
-                'occurrence_key': key,
-                'issue': ' | '.join(str(x) for x in issue_strs),
-                'issues': issue_strs,
-                'issue_count': len(issue_strs),
-                'ok': bool(r is not None and not err and st['ok']),
-                'status': status,
-                'trigger_added': bool(trigger_added),
-                'verifier_pass': bool(st['verifier_pass']),
-                'repair_rounds': st['repair_rounds'],
-                'chunks': idx_ids,
-                'eid': eid,
-                'finding_ids': finding_ids,
-                'error': err,
-                'at': time.strftime('%Y-%m-%d %H:%M:%S'),
-            }
-            with save_lock:
-                for idx in idx_ids:
-                    res = results.get(idx)
-                    if res is None:
                         continue
-                    rows = [rr for rr in (res.get('escalated') or [])
-                            if isinstance(rr, dict) and rr.get('eid') != eid]
-                    rows.append(row)
-                    res['escalated'] = rows
-                    _save_chunk_idx(idx)
-            print('  [BC] eskalasyon %s / %s: %d bulgu, ver=%s, durum=%s' % (
-                card, display, len(issue_strs), row['verifier_pass'], status),
-                flush=True)
-            return row
+                    fd['verifier_pass'] = st['verifier_pass']
+                    fd['repair_rounds'] = st['repair_rounds']
+                    if err:
+                        fd['status'] = 'failed'
+                        fd['last_error'] = err
+                    elif st['ok']:
+                        fd['status'] = 'resolved'
+                        fd['last_error'] = ''
+                        fd['verifier_pass'] = True
+                        fd['resolved_at'] = time.strftime('%Y-%m-%d %H:%M:%S')
+                    else:
+                        fd['status'] = 'failed'
+                        fd['last_error'] = 'verifier/det bulgusu kaldi'
+                _save_chunk_idx(idx)
+        if deferred:
+            print('  [BC] ertelendi (max tur) %s / %s' % (card, display), flush=True)
+            return None
+        status = 'failed'
+        if not err and st['ok']:
+            status = 'resolved'
+        row = {
+            'test': display,
+            'occurrence_key': key,
+            'issue': ' | '.join(str(x) for x in issue_strs),
+            'issues': issue_strs,
+            'issue_count': len(issue_strs),
+            'ok': bool(r is not None and not err and st['ok']),
+            'status': status,
+            'trigger_added': bool(trigger_added),
+            'verifier_pass': bool(st['verifier_pass']),
+            'repair_rounds': st['repair_rounds'],
+            'chunks': idx_ids,
+            'eid': eid,
+            'finding_ids': finding_ids,
+            'error': err,
+            'at': time.strftime('%Y-%m-%d %H:%M:%S'),
+        }
+        with save_lock:
+            for idx in idx_ids:
+                res = results.get(idx)
+                if res is None:
+                    continue
+                rows = [rr for rr in (res.get('escalated') or [])
+                        if isinstance(rr, dict) and rr.get('eid') != eid]
+                rows.append(row)
+                res['escalated'] = rows
+                _save_chunk_idx(idx)
+        print('  [BC] eskalasyon %s / %s: %d bulgu, ver=%s, durum=%s' % (
+            card, display, len(issue_strs), row['verifier_pass'], status),
+            flush=True)
+        return row
 
-        if tasks:
-            with ThreadPoolExecutor(max_workers=max(1, int(esc_workers))) as ex:
-                futs = {ex.submit(_run_esc_group, key, refs): key
-                        for key, refs in tasks.items()}
-                for fut in as_completed(futs):
-                    try:
-                        fut.result()
-                    except Exception as e:
-                        print('  [BC] eskalasyon gorevi hata: %s' % str(e)[:180],
-                              flush=True)
+    def _audited(d, fut):
+        try:
+            desc, res, existing = fut.result()
+        except Exception as e:
+            print('  [BC] HATA %s / %s: %s' % (card, _slug(d['fam']), str(e)[:160]), flush=True)
+            return
+        if res is None:
+            return
+        live.emit('block', family=desc['fam'], tests=desc['sub'], cached=existing,
+                  error=res.get('error'), findings=[
+                      {k: fd.get(k) for k in ('occurrence_key', 'severity', 'issue')}
+                      for fd in res.get('findings') or [] if isinstance(fd, dict)])
+        if not existing:
+            print('  [BC] denetim %s / %s: %d bulgu, %d not' % (
+                card, _slug(desc['fam']), len(res.get('findings') or []),
+                len(res.get('family_notes') or [])), flush=True)
+        with save_lock:
+            results[desc['idx']] = res
+            if escalate:
+                for key, refs in _collect(desc['idx']).items():
+                    waiting.setdefault(key, []).extend(refs)
+            _save_chunk_idx(desc['idx'])
+
+    # Bulgu, parcasi biter bitmez analiste doner; uzun suren baska parcayi beklemez.
+    # Denetim ve duzeltme ayni havuzu paylasir: denetim surerken toplam is `workers` sayisini
+    # asmaz. Bir test, icinde bulundugu parca denetlenirken degistirilmez ve ayni anda iki kez
+    # duzeltilmez.
+    workers, esc_workers = max(1, int(workers)), max(1, int(esc_workers))
+    owner = {k: d['idx'] for d in descs for k in d['sub']}
+    todo, unfinished = list(descs), {d['idx'] for d in descs}
+    waiting, running = {}, {}               # running: is -> ('denetim', parca) | ('duzeltme', test)
+    with ThreadPoolExecutor(max_workers=max(workers, esc_workers)) as ex:
+        while todo or waiting or running:
+            fixing = {v for kind, v in running.values() if kind == 'duzeltme'}
+            limit = workers if unfinished else esc_workers
+            for key in [k for k in waiting if k not in fixing and owner.get(k) not in unfinished]:
+                if len(running) >= limit or len(fixing) >= esc_workers:
+                    break
+                fixing.add(key)
+                running[ex.submit(_run_esc_group, key, waiting.pop(key))] = ('duzeltme', key)
+            while todo and len(running) < limit:
+                d = todo.pop(0)
+                running[ex.submit(_audit_one, card, cfg, d, force)] = ('denetim', d['idx'])
+            for fut in wait(running, return_when=FIRST_COMPLETED).done:
+                kind, what = running.pop(fut)
+                if kind == 'denetim':
+                    unfinished.discard(what)
+                    _audited(descs[what], fut)
+                elif fut.exception():
+                    print('  [BC] eskalasyon gorevi hata: %s' % str(fut.exception())[:180],
+                          flush=True)
+    ordered = [d for d in descs if d['idx'] in results]
 
     for d in ordered:
         _derive_chunk_state(card, results[d['idx']])

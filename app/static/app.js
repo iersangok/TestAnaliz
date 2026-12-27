@@ -37,13 +37,18 @@ let S = null, since = 0, skew = 0, sel = null, polling = 0;
 
 // ---------------------------------------------------------------- olaylardan durum
 function fresh(run) {
-  return {run, tests: new Map(), tasks: new Map(), stage: '', marks: [], stageT: {}, chunks: [], blocksDone: 0,
+  return {run, tests: new Map(), tasks: new Map(), stage: '', marks: [], stageT: {}, chunks: [], audited: new Set(), blocksDone: 0,
     finals: 0, finalsDone: 0, returns: 0, log: [], last: run.started, info: null, report: null, end: null, errors: 0,
     tokIn: 0, tokOut: 0, dirty: true};
 }
 const label = k => { const [t, h] = String(k).split('__'); return h ? t + ' (' + h.slice(0, 3) + ')' : t; };
 const testNo = k => label(S.tests.get(k)?.key ?? k);
 function log(e, text, err) { S.log.push({t: e.t, text, err}); if (S.log.length > 300) S.log.shift(); }
+/* 60 testlik grup birkac parca halinde denetlenir: ayni adli kanallar test araligiyla ayrilir. */
+const chunkLabel = (family, tests) => S.chunks.filter(c => c.family === family).length > 1 && tests?.length > 1
+  ? testNo(tests[0]) + '\u2013' + testNo(tests.at(-1)) + ', ' + family : family;
+const BIG = 60;   // bundan cok testte sikisik gorunum
+function grouped(tests) { const g = new Map(); for (const t of tests) { const s = t.sequence || 'Diğer'; g.has(s) || g.set(s, []); g.get(s).push(t); } return g; }
 const quote = m => m?.length ? ': ' + m[0] : '';
 
 function apply(e) {
@@ -58,10 +63,10 @@ function apply(e) {
       if (n) { S.marks.push({t: e.t, label: n}); log(e, n + ' başladı.'); }
       break; }
     case 'task': {
-      const lab = e.key ? testNo(e.key) + (e.round > 1 ? ' T' + e.round : '') : e.family || (e.tests ? e.tests.length + ' test' : 'Kart');
+      const lab = e.key ? testNo(e.key) + (e.round > 1 ? ' T' + e.round : '') : e.family && chunkLabel(e.family, e.tests) || (e.tests ? e.tests.length + ' test' : 'Kart');
       S.tasks.set(e.id, {...e, t0: e.t, t1: null, label: lab, name: KIND[e.kind], base: e.timeout || S.info?.timeouts?.[{blok: 'block', son: 'final'}[e.kind] || 'main'], attempt: 1, rate: [], toolT: [], chars: 0, seen: e.t, tail: '', doing: 'cevap bekleniyor'});
       if (T) { T.st = e.kind; T.round = e.round || 1; }
-      if (e.kind === 'blok') log(e, e.family + ' denetleniyor (' + e.tests.length + ' test).');
+      if (e.kind === 'blok') log(e, lab + ' denetleniyor (' + e.tests.length + ' test).');
       break; }
     case 'call': if (k) { k.call = e.n; k.maxCall = e.max; k.seen = e.t; k.chars0 = 0; k.attempt = 1; k.limit = k.base; k.doing = 'cevap bekleniyor'; } break;
     case 'tool': if (k) { k.toolT.push(e.t); k.seen = e.t; k.doing = e.name === 'submit_analysis' ? 'analizi teslim etti' : 'araç: ' + e.name + ' ' + e.args; } break;
@@ -87,9 +92,9 @@ function apply(e) {
     case 'test_error': if (T) { T.st = 'error'; T.done = true; } S.errors++; log(e, testNo(e.key) + ' analiz edilemedi: ' + e.error, true); break;
     case 'sent_back': S.returns++; if (T) T.back = e.source;
       log(e, SOURCE[e.source] + ' ' + testNo(e.key) + ' testini analiste geri gönderdi.'); break;
-    case 'blocks': S.chunks = e.chunks; break;
+    case 'blocks': S.chunks = e.chunks; S.audited.clear(); break;
     case 'block': S.blocksDone++;
-      log(e, e.family + (e.error ? ' denetlenemedi: ' + e.error : ' denetlendi, ' + (e.findings.length ? e.findings.length + ' bulgu: ' + e.findings[0].issue : 'bulgu yok.')), !!e.error); break;
+      e.tests.forEach(t => S.audited.add(t)); log(e, chunkLabel(e.family, e.tests) + (e.error ? ' denetlenemedi: ' + e.error : ' denetlendi, ' + (e.findings.length ? e.findings.length + ' bulgu: ' + e.findings[0].issue : 'bulgu yok.')), !!e.error); break;
     case 'timing': for (const [k, r] of Object.entries(e.kinds)) if (r.median != null) log(e, 'Süre, ' + KIND[k] + ': ' + r.calls + ' çağrı, ortanca ' + dur(r.median) + ', en uzun ' + dur(r.max) + (r.timeouts ? ', ' + r.timeouts + ' zaman aşımı' : '') + '.'); break;
     case 'final_chunks': S.finals = e.count; break;
     case 'error': S.errors++; log(e, 'Hata: ' + e.error, true); break;
@@ -177,7 +182,7 @@ function divS() {
   const o = S ? open() : [], oldest = o.length ? Math.min(...o.map(k => k.t0)) : S.last;
   return autoDiv = S.end ? niceDiv(S.endT - S.run.started) : niceDiv(Math.max(45, (nowT() - oldest) * 1.25));
 }
-const laneH = n => n <= 6 ? 58 : n <= 9 ? 42 : 30;
+const laneH = n => n <= 6 ? 58 : n <= 9 ? 42 : 25;
 function chosen() {
   const o = open(); return o.find(k => k.id === sel) || o.filter(k => k.tail).sort((a, b) => b.seen - a.seen).find(k => k.id === auto) || (auto = null, o.sort((a, b) => b.t0 - a.t0)[0]);
 }
@@ -193,9 +198,26 @@ function drawLanes(n, h) {
   }));
 }
 const CELL = {wait: 'bekliyor', wait2: 'düzeltilecek', analist: 'analist', verifier: 'verifier', ok: 'onaylı', review: 'incele', error: 'hata'};
-function cell(t) {
+/* Kalabalik kartta grup basina bir satir: solda grubun ilerlemesi, sagda numaralar. */
+function groupHead(g, ts, blocks) {
+  const done = ts.filter(t => t.done).length, bad = ts.filter(t => t.st === 'review' || t.st === 'error').length, aud = ts.filter(t => S.audited.has(t.key)).length;
+  return el('header', {}, el('h3', {title: g}, g), el('div', {class: 'bar' + (blocks ? ' blk' : '')}, el('i', {style: 'width:' + (blocks ? aud : done) / ts.length * 100 + '%'})),
+    el('p', {class: 'num'}, blocks ? aud + ' / ' + ts.length + ' denetlendi' : done + ' / ' + ts.length + ' bitti', bad ? el('b', {}, bad + ' incele') : null));
+}
+function drawMatrix(big) {
+  const all = [...S.tests.values()], n = st => all.filter(t => st.includes(t.st)).length;
+  const busy = new Set(open().filter(k => k.kind === 'blok').flatMap(k => k.tests || [])), blocks = S.chunks.length > 0;
+  $('view-live').classList.toggle('big', big);
+  $('m-key').replaceChildren(...(big ? [['ok', 'onaylı', n(['ok'])], ['analist', 'analist', n(['analist'])], ['verifier', 'verifier', n(['verifier'])], ['review', 'incele', n(['review', 'error'])],
+    ['wait', 'bekliyor', n(['wait', 'wait2'])], ['aud', 'blok kontrolcüde', busy.size]].filter(x => x[2]).map(([c, t, v]) => el('span', {}, el('i', {class: 'cell ' + c}), v + ' ' + t)) : []));
+  if ($('matrix').contains(document.activeElement)) return;
+  $('matrix').replaceChildren(...[...grouped(all)].map(([g, ts]) => el('section', {}, big ? groupHead(g, ts, blocks) : el('h3', {}, g), el('div', {class: 'cells'}, ts.map(t => cell(t, big, busy.has(t.key)))))));
+}
+function cell(t, big, aud) {
   const busy = t.st === 'analist' || t.st === 'verifier';
-  return el('button', {class: 'cell ' + t.st, title: t.desc + (t.limit ? '\nLimit: ' + t.limit : ''), 'data-key': t.key},
+  if (big) return el('button', {class: 'cell ' + t.st + (aud ? ' aud' : ''), 'data-key': t.key, title: label(t.key) + ' ' + CELL[t.st] + (busy && t.round > 1 ? ', ' + t.round + '. tur' : '') + (aud ? ', blok kontrolcüde' : '') + '\n' + t.desc + (t.limit ? '\nLimit: ' + t.limit : '')},
+    label(t.key) + (t.st === 'review' || t.st === 'error' ? ' !' : ''));
+  return el('button', {class: 'cell ' + t.st + (aud ? ' aud' : ''), title: t.desc + (t.limit ? '\nLimit: ' + t.limit : ''), 'data-key': t.key},
     el('b', {}, label(t.key)), el('small', {}, CELL[t.st] + (busy && t.round > 1 ? ' T' + t.round : t.st === 'ok' && t.cached ? ', kayıtlı' : '')));
 }
 function render() {
@@ -217,9 +239,8 @@ function render() {
   $('st-who').textContent = k ? k.label + ' ' + k.name + ', ' + k.doing : '';
   $('st-text').textContent = k ? (k.tail ? '…' + k.tail.slice(-400) : 'Modelden ilk parça bekleniyor.') : S.console && S.end === 'crash' ? S.console : live ? 'Şu an çalışan model çağrısı yok.' : 'Analiz bitti. Bir teste tıklayınca analizi açılır.';
   if (!S.dirty) return; S.dirty = false;
-  $('m-count').textContent = c.ok + ' onaylı' + (c.review ? ', ' + c.review + ' incelenecek' : '') + ', ' + (c.all - c.done) + ' kalan';
-  const groups = new Map(); for (const t of S.tests.values()) { const g = t.sequence || 'Diğer'; groups.has(g) || groups.set(g, []); groups.get(g).push(t); }
-  if (!$('matrix').contains(document.activeElement)) $('matrix').replaceChildren(...[...groups].map(([g, ts]) => el('section', {}, el('h3', {}, g), el('div', {class: 'cells'}, ts.map(cell)))));
+  $('m-count').textContent = c.all > BIG ? c.all + ' test' : c.ok + ' onaylı' + (c.review ? ', ' + c.review + ' incelenecek' : '') + ', ' + (c.all - c.done) + ' kalan';
+  drawMatrix(c.all > BIG);
   $('log').replaceChildren(...S.log.slice(-120).reverse().map(x => el('li', {class: x.err ? 'err' : ''}, el('time', {}, new Date(x.t * 1000).toLocaleTimeString('tr', {hour: '2-digit', minute: '2-digit', second: '2-digit'})), el('span', {}, x.text))));
 }
 const slow = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1000 : 66;
@@ -245,22 +266,25 @@ async function refresh() {
   $('rolesum').replaceChildren(...[['main', 'Ana model'], ['block', 'Blok kontrolcü'], ['final', 'Son kontrolcü']].flatMap(([r, t]) => [el('dt', {}, t), el('dd', {}, name(r))]));
   drawModels(); loadTree();
 }
-let treeOf = '';
+let treeOf = ''; const opened = new Set();
 async function loadTree() {
   if (!card) { $('testtree').replaceChildren(); return; }
   const want = card;
   try { const t = await api('/api/tests?card=' + encodeURIComponent(card)); if (want !== card) return; tree = t; }
   catch (e) { $('testtree').textContent = e.message; tree = null; return; }
-  if (treeOf !== card) { treeOf = card; picked = new Set(tree.tests.map(t => t.key)); }
-  const g = new Map(); tree.tests.forEach(t => { const s = t.sequence || 'Diğer'; g.has(s) || g.set(s, []); g.get(s).push(t); });
-  $('testtree').replaceChildren(...[...g].map(([s, ts]) => el('section', {},
-    el('h3', {}, el('input', {type: 'checkbox', 'aria-label': s + ' testlerinin tümü', 'data-g': s, onchange: e => { ts.forEach(t => picked[e.target.checked ? 'add' : 'delete'](t.key)); marks(); }}), s),
-    el('ul', {}, ts.map(t => el('li', {}, el('label', {}, el('input', {type: 'checkbox', 'data-k': t.key, onchange: e => { picked[e.target.checked ? 'add' : 'delete'](t.key); marks(); }}), el('b', {}, label(t.key)), el('span', {}, t.desc, t.done ? el('span', {class: 'muted'}, ' (kayıtlı)') : null))))))));
+  if (treeOf !== card) { treeOf = card; opened.clear(); picked = new Set(tree.tests.map(t => t.key)); }
+  const big = tree.tests.length > BIG;
+  $('testtree').replaceChildren(...[...grouped(tree.tests)].map(([s, ts]) => {
+    const all = el('input', {type: 'checkbox', 'aria-label': s + ' testlerinin tümü', 'data-g': s, onchange: e => { ts.forEach(t => picked[e.target.checked ? 'add' : 'delete'](t.key)); marks(); }});
+    const ul = el('ul', {}, ts.map(t => el('li', {}, el('label', {}, el('input', {type: 'checkbox', 'data-k': t.key, onchange: e => { picked[e.target.checked ? 'add' : 'delete'](t.key); marks(); }}), el('b', {}, label(t.key)), el('span', {}, t.desc, t.done ? el('span', {class: 'muted'}, ' (kayıtlı)') : null)))));
+    return el('section', {class: 'tgroup'}, all, el('details', {open: !big || opened.has(s), ontoggle: e => opened[e.target.open ? 'add' : 'delete'](s)}, el('summary', {}, s, el('span', {class: 'muted num', 'data-n': s})), ul));
+  }));
   marks();
 }
 function marks() {
   document.querySelectorAll('#testtree [data-k]').forEach(i => i.checked = picked.has(i.dataset.k));
-  document.querySelectorAll('#testtree [data-g]').forEach(i => { const ks = tree.tests.filter(t => (t.sequence || 'Diğer') === i.dataset.g), n = ks.filter(t => picked.has(t.key)).length; i.checked = n === ks.length; i.indeterminate = n > 0 && n < ks.length; });
+  document.querySelectorAll('#testtree [data-g]').forEach(i => { const ks = tree.tests.filter(t => (t.sequence || 'Diğer') === i.dataset.g), n = ks.filter(t => picked.has(t.key)).length; i.checked = n === ks.length; i.indeterminate = n > 0 && n < ks.length;
+    i.parentElement.querySelector('[data-n]').textContent = n + ' / ' + ks.length; });
   $('t-count').textContent = picked.size + ' / ' + (tree?.tests.length || 0) + ' seçili';
 }
 async function start(demo) {
@@ -374,11 +398,19 @@ async function loadResults() {
     ...(h.ready ? [] : [el('ul', {}, h.reasons.map(x => el('li', {}, x)))]));
   drawList(); overview();
 }
+const unfolded = new Set();
 function drawList() {
-  const only = $('r-only').checked;
+  const only = $('r-only').checked, q = $('r-find').value.trim().toLocaleLowerCase('tr'), big = R.doc.tests.length > BIG;
+  const hit = t => (!only || t.status === 'incele') && (!q || (label(t.key) + ' ' + (t.description || '')).toLocaleLowerCase('tr').includes(q));
+  const shown = R.doc.tests.filter(hit), row = t => el('button', {class: t.status === 'incele' ? 'review' : '', 'aria-current': t.key === R.key ? 'true' : null, onclick: () => pick(t.key)},
+    el('b', {}, label(t.key)), t.description || '', el('span', {}, t.status === 'incele' ? 'incele' : 'onaylı'));
+  const top = $('r-list').scrollTop;
   $('r-list').replaceChildren(el('button', {'aria-current': R.key ? null : 'true', onclick: overview}, el('b', {}, 'Kart'), 'Kart özeti', el('span')),
-    ...R.doc.tests.filter(t => !only || t.status === 'incele').map(t => el('button', {class: t.status === 'incele' ? 'review' : '', 'aria-current': t.key === R.key ? 'true' : null, onclick: () => pick(t.key)},
-      el('b', {}, label(t.key)), t.description || '', el('span', {}, t.status === 'incele' ? 'incele' : 'onaylı'))));
+    ...(big ? [...grouped(shown)].map(([g, ts]) => { const bad = ts.filter(t => t.status === 'incele').length;
+      return el('details', {open: !!q || only || unfolded.has(g), ontoggle: e => { if (!q && !only) unfolded[e.target.open ? 'add' : 'delete'](g); }},
+        el('summary', {}, g, el('span', {class: 'num'}, ts.length + ' test' + (bad ? ', ' : ''), bad ? el('b', {}, bad + ' incele') : null)), ts.map(row)); }) : shown.map(row)),
+    shown.length ? '' : el('p', {class: 'muted'}, 'Eşleşen test yok.'));
+  $('r-list').scrollTop = top;
 }
 function overview() {
   R.key = ''; drawList(); const o = R.doc.card_overview;
@@ -431,7 +463,7 @@ $('start').addEventListener('click', () => start(false)); $('demo').addEventList
 $('t-all').addEventListener('click', () => { picked = new Set(tree?.tests.map(t => t.key)); marks(); });
 $('t-none').addEventListener('click', () => { picked.clear(); marks(); });
 $('r-card').addEventListener('change', e => { const d = e.target.value === 'demo'; showResults(d ? S.run.card : e.target.value, d); });
-$('r-only').addEventListener('change', drawList);
+$('r-only').addEventListener('change', () => R.doc && drawList()); $('r-find').addEventListener('input', () => R.doc && drawList());
 $('legend').replaceChildren(...Object.entries(KIND).map(([k, t]) => el('span', {}, el('i', {class: 'sw', style: 'background:var(--' + k + ')'}), t)));
 setInterval(() => S && render(), 500); requestAnimationFrame(frame);
 refresh().then(() => { if (app.run) attach(app.run); go(app.run?.alive ? 'live' : app.settings.connections.length || app.run ? 'setup' : 'setup'); })

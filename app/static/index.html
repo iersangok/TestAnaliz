@@ -73,7 +73,7 @@
     <div class="scopebody"><div class="trace"><canvas id="trace" role="img" aria-label="Paralel kanalların zaman çizelgesi. Aynı bilgi sağdaki listede yazılıdır."></canvas></div><ol id="lanes" class="lanes"></ol></div>
   </section>
   <section class="lower">
-    <div class="panel"><div class="phead"><h2>Testler</h2><span id="m-count" class="muted"></span></div><div id="matrix"></div></div>
+    <div class="panel tests"><div class="phead"><h2>Testler</h2><span id="m-count" class="muted"></span><div id="m-key" class="legend"></div></div><div id="matrix"></div></div>
     <div class="panel stream"><div class="phead"><h2>Modelin yazdığı</h2><span id="st-who" class="muted"></span></div>
       <p id="st-text" class="mono"></p></div>
     <div class="panel"><div class="phead"><h2>Olaylar</h2></div><ol id="log" class="log"></ol></div>
@@ -85,6 +85,7 @@
     <div class="phead"><select id="r-card" aria-label="Kart"></select>
       <label class="check"><input id="r-only" type="checkbox"> Yalnız incelenecekler</label></div>
     <p id="r-sum" class="muted"></p>
+    <input id="r-find" type="search" aria-label="Test ara" placeholder="Numara veya ad ara" autocomplete="off">
     <div id="r-list"></div>
     <p id="r-dl"></p>
     <div id="r-handoff"></div>

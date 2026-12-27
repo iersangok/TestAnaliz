@@ -80,6 +80,10 @@ function drawScope(canvas, view) {
     c.font = '500 15px Barlow, sans-serif'; c.fillStyle = P.on;
     const text = [t.label, t.name].filter(Boolean).join('  '), fit = c.measureText(text).width < room ? text
       : c.measureText(t.label).width < room ? t.label : '';
+    if (fit && laneH <= 40) {      // alcak kanalda iz yazinin ustunden gecer: arkasini koyulastir
+      c.globalAlpha = .8; c.fillStyle = P.screen; c.fillRect(lx - 4, y0 + 1, c.measureText(fit).width + 8, y1 - y0 - 2);
+      c.globalAlpha = 1; c.fillStyle = P.on;
+    }
     if (fit) c.fillText(fit, lx, ty);
     c.font = '400 14px Barlow, sans-serif';
     if (t.failed) {                // geri donen is: kutunun sonunda carpi

@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Gercek modelle uctan uca denemede gorulen hatalar."""
 import json
+import re
 
 import pytest
 
@@ -70,3 +71,26 @@ def test_same_node_cannot_separate_parts(step, bad):
     assert bool(out) == bad
     if bad:
         assert '/VREF_2V5' in out[0]['message'] and not out[0].get('locked')
+
+
+def test_long_demo_card_is_consistent():
+    """Yapay sematik analiz kendi icinde ve test akisiyla tutarlidir."""
+    base = evidence.os.path.join(evidence.ROOT, 'data')
+    with open(base + '/analyzedschems/90000002_analyzedschems.json', encoding='utf-8') as f:
+        sch = json.load(f)
+    pins = {'%s.%s' % (c['refdes'], p['pin']): p['net'] for c in sch['components'] for p in c['pins']}
+    refs = [c['refdes'] for c in sch['components']]
+    nets = list(pins.values())
+    assert len(refs) == len(set(refs))
+    assert [n for n in set(nets) if nets.count(n) < 2] == []
+    for r in sch['verified_rails']:
+        assert all(pins[p] == r['net'] for p in r['ic_pins'])
+    assert sorted(x for b in sch['blocks'] for x in b['components']) == sorted(refs)
+    words = ' '.join(b['function'] for b in sch['blocks'])
+    assert set(re.findall(r'/[A-Z0-9_]+', words)) - {'/2'} <= set(nets)
+    assert set(re.findall(r'\b[A-Z]{1,2}\d+\b', words)) <= set(refs)
+    with open(evidence.ROOT + '/agent/golden/90000002.json', encoding='utf-8') as f:
+        golden = json.load(f)
+    for g in golden.values():
+        assert set(g['q4_refs']) <= set(refs)
+        assert {t for t in g['q5_terms'] if t.startswith('/')} <= set(nets)

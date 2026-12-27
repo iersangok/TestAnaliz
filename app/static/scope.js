@@ -33,7 +33,7 @@ function drawScope(canvas, view) {
   // bos kanal: dusuk seviye
   for (let l = 0; l < lanes; l++) {
     const y = Math.round(TOP + (l + .82) * laneH) + .5;
-    c.strokeStyle = '#3b5653'; c.beginPath(); c.moveTo(0, y); c.lineTo(x(now), y); c.stroke();
+    c.strokeStyle = '#3f4a51'; c.beginPath(); c.moveTo(0, y); c.lineTo(x(now), y); c.stroke();
   }
   let free = -Infinity;
   for (const m of marks) {

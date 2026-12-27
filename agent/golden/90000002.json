@@ -457,6 +457,10 @@
     "k3"
    ],
    [
+    "bağlı",
+    "bağlan"
+   ],
+   [
     "1 khz",
     "1000 hz"
    ]
@@ -487,7 +491,7 @@
    [
     "ayrı",
     "ayır",
-    "kesil",
+    "kesi",
     "bağlı değil",
     "ulaşma"
    ]
@@ -858,7 +862,7 @@
    ],
    [
     "kapa",
-    "kesil",
+    "kesi",
     "ayrı"
    ]
   ]

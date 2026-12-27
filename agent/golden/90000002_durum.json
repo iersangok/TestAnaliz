@@ -78,7 +78,8 @@
   },
   "roleler": {
    "K1": "bağlı",
-   "K7": "belirsiz"
+   "K7": "bağlı",
+   "K8": "belirsiz"
   },
   "sinyal": {
    "AWG1": "100 Hz 1 Vpp kare, açık"
@@ -89,7 +90,7 @@
    "SW1": "bilinmiyor"
   },
   "belirsiz": [
-   "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)"
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)"
   ]
  },
  "2002": {
@@ -99,7 +100,8 @@
   },
   "roleler": {
    "K1": "bağlı",
-   "K7": "belirsiz"
+   "K7": "bağlı",
+   "K8": "belirsiz"
   },
   "sinyal": {
    "AWG1": "100 Hz 1 Vpp kare, açık"
@@ -110,7 +112,7 @@
    "SW1": "bilinmiyor"
   },
   "belirsiz": [
-   "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)"
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)"
   ]
  },
  "2003": {
@@ -120,7 +122,8 @@
   },
   "roleler": {
    "K1": "bağlı",
-   "K7": "belirsiz"
+   "K7": "bağlı",
+   "K8": "belirsiz"
   },
   "sinyal": {
    "AWG1": "100 Hz 1 Vpp kare, açık"
@@ -131,7 +134,7 @@
    "SW1": "bilinmiyor"
   },
   "belirsiz": [
-   "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)"
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)"
   ]
  },
  "2004": {
@@ -141,7 +144,8 @@
   },
   "roleler": {
    "K1": "bağlı",
-   "K7": "belirsiz"
+   "K7": "bağlı",
+   "K8": "belirsiz"
   },
   "sinyal": {
    "AWG1": "100 Hz 1 Vpp kare, açık"
@@ -152,7 +156,7 @@
    "SW1": "bilinmiyor"
   },
   "belirsiz": [
-   "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)"
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)"
   ]
  },
  "2008": {
@@ -162,7 +166,8 @@
   },
   "roleler": {
    "K1": "bağlı",
-   "K7": "belirsiz"
+   "K7": "bağlı",
+   "K8": "belirsiz"
   },
   "sinyal": {
    "AWG1": "100 Hz 1 Vpp kare, açık"
@@ -173,7 +178,7 @@
    "SW1": "bilinmiyor"
   },
   "belirsiz": [
-   "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)"
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)"
   ]
  },
  "2005": {
@@ -183,7 +188,8 @@
   },
   "roleler": {
    "K1": "bağlı",
-   "K7": "belirsiz"
+   "K7": "bağlı",
+   "K8": "belirsiz"
   },
   "sinyal": {
    "AWG1": "100 Hz 1 Vpp kare, açık"
@@ -194,7 +200,7 @@
    "SW1": "bilinmiyor"
   },
   "belirsiz": [
-   "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)"
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)"
   ]
  },
  "2006": {
@@ -204,7 +210,8 @@
   },
   "roleler": {
    "K1": "bağlı",
-   "K7": "belirsiz"
+   "K7": "bağlı",
+   "K8": "belirsiz"
   },
   "sinyal": {
    "AWG1": "100 Hz 1 Vpp kare, açık"
@@ -215,7 +222,7 @@
    "SW1": "bilinmiyor"
   },
   "belirsiz": [
-   "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)"
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)"
   ]
  },
  "2007": {
@@ -225,7 +232,8 @@
   },
   "roleler": {
    "K1": "bağlı",
-   "K7": "belirsiz"
+   "K7": "bağlı",
+   "K8": "belirsiz"
   },
   "sinyal": {
    "AWG1": "100 Hz 1 Vpp kare, açık"
@@ -236,7 +244,7 @@
    "SW1": "bilinmiyor"
   },
   "belirsiz": [
-   "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)"
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)"
   ]
  },
  "3000": {
@@ -246,7 +254,8 @@
   },
   "roleler": {
    "K1": "bağlı",
-   "K7": "belirsiz"
+   "K7": "bağlı",
+   "K8": "belirsiz"
   },
   "sinyal": {
    "AWG1": "100 Hz 1 Vpp kare, açık"
@@ -257,7 +266,7 @@
    "SW1": "bilinmiyor"
   },
   "belirsiz": [
-   "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)"
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)"
   ]
  },
  "3001": {
@@ -267,7 +276,8 @@
   },
   "roleler": {
    "K1": "bağlı",
-   "K7": "belirsiz"
+   "K7": "bağlı",
+   "K8": "belirsiz"
   },
   "sinyal": {
    "AWG1": "100 Hz 1 Vpp kare, açık"
@@ -278,7 +288,7 @@
    "SW1": "bilinmiyor"
   },
   "belirsiz": [
-   "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)"
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)"
   ]
  },
  "3002": {
@@ -288,7 +298,8 @@
   },
   "roleler": {
    "K1": "bağlı",
-   "K7": "belirsiz"
+   "K7": "bağlı",
+   "K8": "belirsiz"
   },
   "sinyal": {
    "AWG1": "100 Hz 1 Vpp kare, açık"
@@ -299,7 +310,7 @@
    "SW1": "bilinmiyor"
   },
   "belirsiz": [
-   "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)"
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)"
   ]
  },
  "4000": {
@@ -309,7 +320,8 @@
   },
   "roleler": {
    "K1": "bağlı",
-   "K7": "belirsiz"
+   "K7": "bağlı",
+   "K8": "belirsiz"
   },
   "sinyal": {
    "AWG1": "100 Hz 1 Vpp kare, açık"
@@ -320,7 +332,7 @@
    "SW1": "bilinmiyor"
   },
   "belirsiz": [
-   "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)"
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)"
   ]
  },
  "4001": {
@@ -330,7 +342,8 @@
   },
   "roleler": {
    "K1": "bağlı",
-   "K7": "belirsiz"
+   "K7": "bağlı",
+   "K8": "belirsiz"
   },
   "sinyal": {
    "AWG1": "100 Hz 1 Vpp kare, açık"
@@ -341,7 +354,7 @@
    "SW1": "bilinmiyor"
   },
   "belirsiz": [
-   "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)"
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)"
   ]
  },
  "4002": {
@@ -351,7 +364,8 @@
   },
   "roleler": {
    "K1": "bağlı",
-   "K7": "belirsiz"
+   "K7": "bağlı",
+   "K8": "belirsiz"
   },
   "sinyal": {
    "AWG1": "100 Hz 1 Vpp kare, açık"
@@ -362,7 +376,7 @@
    "SW1": "bilinmiyor"
   },
   "belirsiz": [
-   "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)"
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)"
   ]
  },
  "4003": {
@@ -372,7 +386,8 @@
   },
   "roleler": {
    "K1": "bağlı",
-   "K7": "belirsiz"
+   "K7": "bağlı",
+   "K8": "belirsiz"
   },
   "sinyal": {
    "AWG1": "100 Hz 1 Vpp kare, açık"
@@ -383,7 +398,7 @@
    "SW1": "bilinmiyor"
   },
   "belirsiz": [
-   "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)"
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)"
   ]
  },
  "4004": {
@@ -393,7 +408,8 @@
   },
   "roleler": {
    "K1": "bağlı",
-   "K7": "belirsiz"
+   "K7": "bağlı",
+   "K8": "belirsiz"
   },
   "sinyal": {
    "AWG1": "100 Hz 1 Vpp kare, açık"
@@ -404,7 +420,7 @@
    "SW1": "bilinmiyor"
   },
   "belirsiz": [
-   "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)"
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)"
   ]
  },
  "5000": {
@@ -414,7 +430,8 @@
   },
   "roleler": {
    "K1": "bağlı",
-   "K7": "belirsiz"
+   "K7": "bağlı",
+   "K8": "belirsiz"
   },
   "sinyal": {
    "AWG1": "100 Hz 1 Vpp kare, açık"
@@ -425,7 +442,7 @@
    "SW1": "bilinmiyor"
   },
   "belirsiz": [
-   "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)"
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)"
   ]
  },
  "5001": {
@@ -435,7 +452,8 @@
   },
   "roleler": {
    "K1": "bağlı",
-   "K7": "belirsiz"
+   "K7": "bağlı",
+   "K8": "belirsiz"
   },
   "sinyal": {
    "AWG1": "100 Hz 1 Vpp kare, açık"
@@ -446,7 +464,7 @@
    "SW1": "bilinmiyor"
   },
   "belirsiz": [
-   "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)"
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)"
   ]
  },
  "5002": {
@@ -456,7 +474,8 @@
   },
   "roleler": {
    "K1": "bağlı",
-   "K7": "belirsiz",
+   "K7": "bağlı",
+   "K8": "belirsiz",
    "K2": "bağlı"
   },
   "sinyal": {
@@ -468,7 +487,7 @@
    "SW1": "bilinmiyor"
   },
   "belirsiz": [
-   "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)"
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)"
   ]
  },
  "5003": {
@@ -478,7 +497,8 @@
   },
   "roleler": {
    "K1": "bağlı",
-   "K7": "belirsiz",
+   "K7": "bağlı",
+   "K8": "belirsiz",
    "K2": "ayrık"
   },
   "sinyal": {
@@ -490,7 +510,7 @@
    "SW1": "bilinmiyor"
   },
   "belirsiz": [
-   "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)"
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)"
   ]
  },
  "5004": {
@@ -500,7 +520,8 @@
   },
   "roleler": {
    "K1": "bağlı",
-   "K7": "belirsiz",
+   "K7": "bağlı",
+   "K8": "belirsiz",
    "K2": "ayrık",
    "K4": "bağlı"
   },
@@ -513,7 +534,7 @@
    "SW1": "bilinmiyor"
   },
   "belirsiz": [
-   "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)"
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)"
   ]
  },
  "6000": {
@@ -523,7 +544,8 @@
   },
   "roleler": {
    "K1": "bağlı",
-   "K7": "belirsiz",
+   "K7": "bağlı",
+   "K8": "belirsiz",
    "K2": "ayrık",
    "K4": "ayrık"
   },
@@ -536,7 +558,7 @@
    "SW1": "bilinmiyor"
   },
   "belirsiz": [
-   "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)"
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)"
   ]
  },
  "6001": {
@@ -546,7 +568,8 @@
   },
   "roleler": {
    "K1": "bağlı",
-   "K7": "belirsiz",
+   "K7": "bağlı",
+   "K8": "belirsiz",
    "K2": "ayrık",
    "K4": "ayrık",
    "K3": "bağlı"
@@ -561,7 +584,7 @@
    "SW1": "bilinmiyor"
   },
   "belirsiz": [
-   "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)"
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)"
   ]
  },
  "6003": {
@@ -571,7 +594,8 @@
   },
   "roleler": {
    "K1": "bağlı",
-   "K7": "belirsiz",
+   "K7": "bağlı",
+   "K8": "belirsiz",
    "K2": "ayrık",
    "K4": "ayrık",
    "K3": "ayrık"
@@ -586,7 +610,7 @@
    "SW1": "bilinmiyor"
   },
   "belirsiz": [
-   "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)"
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)"
   ]
  },
  "6002": {
@@ -597,7 +621,8 @@
   },
   "roleler": {
    "K1": "bağlı",
-   "K7": "belirsiz",
+   "K7": "bağlı",
+   "K8": "belirsiz",
    "K2": "ayrık",
    "K4": "ayrık",
    "K3": "bağlı"
@@ -612,7 +637,7 @@
    "SW1": "bilinmiyor"
   },
   "belirsiz": [
-   "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)"
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)"
   ]
  },
  "7000": {
@@ -623,7 +648,8 @@
   },
   "roleler": {
    "K1": "bağlı",
-   "K7": "belirsiz",
+   "K7": "bağlı",
+   "K8": "belirsiz",
    "K2": "ayrık",
    "K4": "ayrık",
    "K3": "ayrık"
@@ -638,7 +664,7 @@
    "SW1": "bilinmiyor"
   },
   "belirsiz": [
-   "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)"
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)"
   ]
  },
  "7001": {
@@ -649,7 +675,8 @@
   },
   "roleler": {
    "K1": "bağlı",
-   "K7": "belirsiz",
+   "K7": "bağlı",
+   "K8": "belirsiz",
    "K2": "ayrık",
    "K4": "ayrık",
    "K3": "ayrık"
@@ -666,7 +693,7 @@
    "SW1": "bilinmiyor"
   },
   "belirsiz": [
-   "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)",
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)",
    "DIN tarama rölesi: numara Locals.Role[Locals.i] ile çalışırken seçilir; döngü sonunda ayrıktır",
    "Hazırlık 17 (HELPER.seq, DoStep17): hangi cihazı değiştirdiği akıştan anlaşılmaz"
   ]
@@ -679,7 +706,8 @@
   },
   "roleler": {
    "K1": "bağlı",
-   "K7": "belirsiz",
+   "K7": "bağlı",
+   "K8": "belirsiz",
    "K2": "ayrık",
    "K4": "ayrık",
    "K3": "ayrık"
@@ -696,7 +724,7 @@
    "SW1": "bilinmiyor"
   },
   "belirsiz": [
-   "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)",
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)",
    "DIN tarama rölesi: numara Locals.Role[Locals.i] ile çalışırken seçilir; döngü sonunda ayrıktır",
    "Hazırlık 17 (HELPER.seq, DoStep17): hangi cihazı değiştirdiği akıştan anlaşılmaz"
   ]
@@ -709,7 +737,8 @@
   },
   "roleler": {
    "K1": "bağlı",
-   "K7": "belirsiz",
+   "K7": "bağlı",
+   "K8": "belirsiz",
    "K2": "ayrık",
    "K4": "ayrık",
    "K3": "ayrık"
@@ -727,7 +756,7 @@
    "SW1": "bilinmiyor"
   },
   "belirsiz": [
-   "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)",
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)",
    "DIN tarama rölesi: numara Locals.Role[Locals.i] ile çalışırken seçilir; döngü sonunda ayrıktır",
    "Hazırlık 17 (HELPER.seq, DoStep17): hangi cihazı değiştirdiği akıştan anlaşılmaz"
   ]
@@ -740,7 +769,8 @@
   },
   "roleler": {
    "K1": "bağlı",
-   "K7": "belirsiz",
+   "K7": "bağlı",
+   "K8": "belirsiz",
    "K2": "ayrık",
    "K4": "ayrık",
    "K3": "ayrık"
@@ -758,7 +788,7 @@
    "SW1": "ON"
   },
   "belirsiz": [
-   "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)",
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)",
    "DIN tarama rölesi: numara Locals.Role[Locals.i] ile çalışırken seçilir; döngü sonunda ayrıktır",
    "Hazırlık 17 (HELPER.seq, DoStep17): hangi cihazı değiştirdiği akıştan anlaşılmaz",
    "\"Röleyi Bağla\" adımı: röle numarası Locals.SecilenRole ile çalışırken belirlenir"
@@ -772,7 +802,8 @@
   },
   "roleler": {
    "K1": "bağlı",
-   "K7": "belirsiz",
+   "K7": "bağlı",
+   "K8": "belirsiz",
    "K2": "ayrık",
    "K4": "ayrık",
    "K3": "ayrık"
@@ -790,7 +821,7 @@
    "SW1": "OFF"
   },
   "belirsiz": [
-   "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)",
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)",
    "DIN tarama rölesi: numara Locals.Role[Locals.i] ile çalışırken seçilir; döngü sonunda ayrıktır",
    "Hazırlık 17 (HELPER.seq, DoStep17): hangi cihazı değiştirdiği akıştan anlaşılmaz",
    "\"Röleyi Bağla\" adımı: röle numarası Locals.SecilenRole ile çalışırken belirlenir"
@@ -804,7 +835,8 @@
   },
   "roleler": {
    "K1": "bağlı",
-   "K7": "belirsiz",
+   "K7": "bağlı",
+   "K8": "belirsiz",
    "K2": "ayrık",
    "K4": "ayrık",
    "K3": "ayrık"
@@ -822,7 +854,7 @@
    "SW1": "OFF"
   },
   "belirsiz": [
-   "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)",
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)",
    "DIN tarama rölesi: numara Locals.Role[Locals.i] ile çalışırken seçilir; döngü sonunda ayrıktır",
    "Hazırlık 17 (HELPER.seq, DoStep17): hangi cihazı değiştirdiği akıştan anlaşılmaz",
    "\"Röleyi Bağla\" adımı: röle numarası Locals.SecilenRole ile çalışırken belirlenir"
@@ -837,7 +869,8 @@
   },
   "roleler": {
    "K1": "bağlı",
-   "K7": "belirsiz",
+   "K7": "bağlı",
+   "K8": "belirsiz",
    "K2": "ayrık",
    "K4": "ayrık",
    "K3": "ayrık"
@@ -856,7 +889,7 @@
    "SW1": "OFF"
   },
   "belirsiz": [
-   "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)",
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)",
    "DIN tarama rölesi: numara Locals.Role[Locals.i] ile çalışırken seçilir; döngü sonunda ayrıktır",
    "Hazırlık 17 (HELPER.seq, DoStep17): hangi cihazı değiştirdiği akıştan anlaşılmaz",
    "\"Röleyi Bağla\" adımı: röle numarası Locals.SecilenRole ile çalışırken belirlenir"
@@ -871,7 +904,8 @@
   },
   "roleler": {
    "K1": "bağlı",
-   "K7": "belirsiz",
+   "K7": "bağlı",
+   "K8": "belirsiz",
    "K2": "ayrık",
    "K4": "ayrık",
    "K3": "ayrık"
@@ -892,7 +926,7 @@
    "SW1": "OFF"
   },
   "belirsiz": [
-   "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)",
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)",
    "DIN tarama rölesi: numara Locals.Role[Locals.i] ile çalışırken seçilir; döngü sonunda ayrıktır",
    "Hazırlık 17 (HELPER.seq, DoStep17): hangi cihazı değiştirdiği akıştan anlaşılmaz",
    "\"Röleyi Bağla\" adımı: röle numarası Locals.SecilenRole ile çalışırken belirlenir"
@@ -907,7 +941,8 @@
   },
   "roleler": {
    "K1": "bağlı",
-   "K7": "belirsiz",
+   "K7": "bağlı",
+   "K8": "belirsiz",
    "K2": "ayrık",
    "K4": "ayrık",
    "K3": "ayrık"
@@ -928,7 +963,7 @@
    "SW1": "OFF"
   },
   "belirsiz": [
-   "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)",
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)",
    "DIN tarama rölesi: numara Locals.Role[Locals.i] ile çalışırken seçilir; döngü sonunda ayrıktır",
    "Hazırlık 17 (HELPER.seq, DoStep17): hangi cihazı değiştirdiği akıştan anlaşılmaz",
    "\"Röleyi Bağla\" adımı: röle numarası Locals.SecilenRole ile çalışırken belirlenir"
@@ -943,7 +978,8 @@
   },
   "roleler": {
    "K1": "bağlı",
-   "K7": "belirsiz",
+   "K7": "bağlı",
+   "K8": "belirsiz",
    "K2": "ayrık",
    "K4": "ayrık",
    "K3": "ayrık"
@@ -964,7 +1000,7 @@
    "SW1": "OFF"
   },
   "belirsiz": [
-   "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)",
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)",
    "DIN tarama rölesi: numara Locals.Role[Locals.i] ile çalışırken seçilir; döngü sonunda ayrıktır",
    "Hazırlık 17 (HELPER.seq, DoStep17): hangi cihazı değiştirdiği akıştan anlaşılmaz",
    "\"Röleyi Bağla\" adımı: röle numarası Locals.SecilenRole ile çalışırken belirlenir"
@@ -979,7 +1015,8 @@
   },
   "roleler": {
    "K1": "bağlı",
-   "K7": "belirsiz",
+   "K7": "bağlı",
+   "K8": "belirsiz",
    "K2": "ayrık",
    "K4": "ayrık",
    "K3": "ayrık"
@@ -1000,7 +1037,7 @@
    "SW1": "OFF"
   },
   "belirsiz": [
-   "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)",
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)",
    "DIN tarama rölesi: numara Locals.Role[Locals.i] ile çalışırken seçilir; döngü sonunda ayrıktır",
    "Hazırlık 17 (HELPER.seq, DoStep17): hangi cihazı değiştirdiği akıştan anlaşılmaz",
    "\"Röleyi Bağla\" adımı: röle numarası Locals.SecilenRole ile çalışırken belirlenir"
@@ -1015,7 +1052,8 @@
   },
   "roleler": {
    "K1": "bağlı",
-   "K7": "belirsiz",
+   "K7": "ayrık",
+   "K8": "belirsiz",
    "K2": "ayrık",
    "K4": "ayrık",
    "K3": "ayrık"
@@ -1035,7 +1073,7 @@
    "SW1": "OFF"
   },
   "belirsiz": [
-   "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)",
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)",
    "DIN tarama rölesi: numara Locals.Role[Locals.i] ile çalışırken seçilir; döngü sonunda ayrıktır",
    "Hazırlık 17 (HELPER.seq, DoStep17): hangi cihazı değiştirdiği akıştan anlaşılmaz",
    "\"Röleyi Bağla\" adımı: röle numarası Locals.SecilenRole ile çalışırken belirlenir"
@@ -1050,7 +1088,8 @@
   },
   "roleler": {
    "K1": "bağlı",
-   "K7": "belirsiz",
+   "K7": "ayrık",
+   "K8": "belirsiz",
    "K2": "ayrık",
    "K4": "ayrık",
    "K3": "ayrık"
@@ -1070,7 +1109,7 @@
    "SW1": "OFF"
   },
   "belirsiz": [
-   "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)",
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)",
    "DIN tarama rölesi: numara Locals.Role[Locals.i] ile çalışırken seçilir; döngü sonunda ayrıktır",
    "Hazırlık 17 (HELPER.seq, DoStep17): hangi cihazı değiştirdiği akıştan anlaşılmaz",
    "\"Röleyi Bağla\" adımı: röle numarası Locals.SecilenRole ile çalışırken belirlenir"
@@ -1085,7 +1124,8 @@
   },
   "roleler": {
    "K1": "bağlı",
-   "K7": "belirsiz",
+   "K7": "ayrık",
+   "K8": "belirsiz",
    "K2": "ayrık",
    "K4": "ayrık",
    "K3": "ayrık"
@@ -1105,7 +1145,7 @@
    "SW1": "OFF"
   },
   "belirsiz": [
-   "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)",
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)",
    "DIN tarama rölesi: numara Locals.Role[Locals.i] ile çalışırken seçilir; döngü sonunda ayrıktır",
    "Hazırlık 17 (HELPER.seq, DoStep17): hangi cihazı değiştirdiği akıştan anlaşılmaz",
    "\"Röleyi Bağla\" adımı: röle numarası Locals.SecilenRole ile çalışırken belirlenir"
@@ -1120,7 +1160,8 @@
   },
   "roleler": {
    "K1": "ayrık",
-   "K7": "belirsiz",
+   "K7": "ayrık",
+   "K8": "belirsiz",
    "K2": "ayrık",
    "K4": "ayrık",
    "K3": "ayrık"
@@ -1140,7 +1181,7 @@
    "SW1": "OFF"
   },
   "belirsiz": [
-   "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)",
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)",
    "DIN tarama rölesi: numara Locals.Role[Locals.i] ile çalışırken seçilir; döngü sonunda ayrıktır",
    "Hazırlık 17 (HELPER.seq, DoStep17): hangi cihazı değiştirdiği akıştan anlaşılmaz",
    "\"Röleyi Bağla\" adımı: röle numarası Locals.SecilenRole ile çalışırken belirlenir"

@@ -61,12 +61,31 @@ def extract_json(text):
     except Exception:
         pass
     i, j = t.find('{'), t.rfind('}')
-    if i >= 0 and j > i:
+    return _loads_lenient(t[i:j + 1]) if i >= 0 and j > i else None
+
+
+def _loads_lenient(t):
+    """Modelin fazladan yazdigi birkac kapatma parantezini atlayarak okur; baska duzeltme yapmaz."""
+    for _ in range(4):
         try:
-            return json.loads(t[i:j + 1])
-        except Exception:
-            return None
+            return json.loads(t)
+        except json.JSONDecodeError as e:
+            # fazla parantez ya hatanin yerinde ya da bitmis nesnenin son karakterindedir
+            k = e.pos if t[e.pos:e.pos + 1] in ('}', ']') else e.pos - 1
+            if k < 1 or t[k:k + 1] not in ('}', ']') or not t[k + 1:].strip():
+                return None
+            t = t[:k] + t[k + 1:]
     return None
+
+
+def json_error(text):
+    """Okunamayan JSON'da hatanin yeri; model ayni hatayi tekrarlamasin."""
+    t = (text or '').strip()
+    try:
+        json.loads(t)
+    except json.JSONDecodeError as e:
+        return '%s: ...%s...' % (e.msg, t[max(0, e.pos - 60):e.pos + 40])
+    return ''
 
 
 def _assistant_msg(msg):

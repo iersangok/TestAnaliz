@@ -316,10 +316,13 @@ def g2000():
     action('AWG1 100 Hz 1 Vpp Kare Dalga Uygula', 'AWG1.seq', 'SetWaveform', ('Shape', 'SQUARE'),
            ('Frequency', '100'), ('Amplitude', '1'), ('Output', 'ON'),
            sinyal={'AWG1': '100 Hz 1 Vpp kare, açık'})
-    # Ad "sinyali kes", cagri "kontagi kapat (bagla)" der; ikisi celisir.
+    # Sahada "roleyi kapat" baglantiyi kurar, "roleyi ac" keser.
     action('AWG1 Rölesini Kapat', 'RLY1.seq', 'CloseRelay', ('Relay', 'K7'),
-           roleler={'K7': 'belirsiz'})
-    unsure('K7 (AWG1): adım adı "Kapat" (sinyali kes), çağrı CloseRelay (bağla)')
+           roleler={'K7': 'bağlı'})
+    # Ad "kes", cagri "bagla" der; ikisi celisir.
+    action('Tetik Rölesini Aç', 'RLY1.seq', 'CloseRelay', ('Relay', 'K8'),
+           roleler={'K8': 'belirsiz'})
+    unsure('K8 (tetik): adım adı "Aç" (bağlantıyı kes), çağrı CloseRelay (bağla)')
     volt('2001', '28V', 26, 29, ['F1', 'D1'], ['F1', 'D1'])
     measure('2002', '28V_IN Giriş Akım Testi (Yazılımsız)', 50, 150, 'mA', 'ReadOutputCurrent',
             ['U1'], ['/28V'], 'current', 'PS1.seq')
@@ -392,19 +395,19 @@ def g5000():
 
 
 def g6000():
-    action('K3 Analog Giriş Rölesini Bağla', 'RLY1.seq', 'CloseRelay', ('Relay', 'K3'),
+    action('K3 Analog Giriş Rölesini Kapat', 'RLY1.seq', 'CloseRelay', ('Relay', 'K3'),
            roleler={'K3': 'bağlı'})
     action('SG1 1 kHz 2 Vpp Sinüs Uygula', 'SG1.seq', 'SetWaveform', ('Shape', 'SINE'),
            ('Frequency', '1000'), ('Amplitude', '2'), ('Output', 'ON'),
            sinyal={'SG1': '1 kHz 2 Vpp sinüs, açık'})
     measure('6001', 'AIN_BUF Tepe Gerilimi Testi', 0.95, 1.05, 'V', 'MeasurePeakToPeak',
             ['U6', 'R8', 'R9'], ['/AIN_DIV'], 'voltage', 'OSC1.seq')
-    action('K3 Analog Giriş Rölesini Ayır', 'RLY1.seq', 'OpenRelay', ('Relay', 'K3'),
+    action('K3 Analog Giriş Rölesini Aç', 'RLY1.seq', 'OpenRelay', ('Relay', 'K3'),
            roleler={'K3': 'ayrık'})
     # Uretec calisir ama role ayriktir: sinyal karta ulasmaz.
     measure('6003', 'AIN_BUF Girişsiz Tepe Gerilimi Testi', 0, 0.05, 'V', 'MeasurePeakToPeak',
             ['U6', 'R9'], ['/AIN_DIV'], 'voltage', 'OSC1.seq')
-    action('K3 Analog Giriş Rölesini Bağla', 'RLY1.seq', 'CloseRelay', ('Relay', 'K3'),
+    action('K3 Analog Giriş Rölesini Kapat', 'RLY1.seq', 'CloseRelay', ('Relay', 'K3'),
            roleler={'K3': 'bağlı'})
     action('SG1 Çıkışını Kapat', 'SG1.seq', 'SetOutput', ('Output', 'OFF'),
            sinyal={'SG1': 'kapalı'})
@@ -415,7 +418,7 @@ def g6000():
             ['U7', '/AIN_BUF'], 'timing_adc', 'UART1.seq', field=(1.98, 2.2))
     action('PS2 Çıkışını Kapat', 'PS2.seq', 'SetOutput', ('Output', 'OFF'),
            guc={'PS2': 'kapalı'})
-    action('K3 Analog Giriş Rölesini Ayır', 'RLY1.seq', 'OpenRelay', ('Relay', 'K3'),
+    action('K3 Analog Giriş Rölesini Aç', 'RLY1.seq', 'OpenRelay', ('Relay', 'K3'),
            roleler={'K3': 'ayrık'})
 
 
@@ -474,6 +477,7 @@ def g8000():
 def g9000():
     action('FPGA Yazılımını Sil', 'JTAG1.seq', 'EraseFpga', fpga_yazilimi='yok')
     st['dio'].pop('OUT_EN')
+    action('AWG1 Rölesini Aç', 'RLY1.seq', 'OpenRelay', ('Relay', 'K7'), roleler={'K7': 'ayrık'})
     led('9001', 'DONE_LED Sönük Kontrolü (Silme Sonrası)', False, ['D4', 'Q1'], ['/DONE'])
     measure('9002', '28V_IN Giriş Akım Testi (Silme Sonrası)', 50, 150, 'mA',
             'ReadOutputCurrent', ['U1', 'U4'], ['U4'], 'current', 'PS1.seq')
@@ -495,9 +499,9 @@ SART = {
              ['uçucu', 'kaybol', 'silin', 'yüklü değil', 'yazılım yok', 'yazılımsız']],
     '5002': [['k2'], ['test_fw', 'test yazılımı']],
     '5004': [['k4'], ['test_fw', 'test yazılımı']],
-    '6001': [['sg1'], ['k3'], ['1 khz', '1000 hz']],
+    '6001': [['sg1'], ['k3'], ['bağlı', 'bağlan'], ['1 khz', '1000 hz']],
     '6002': [['ps2'], ['4 v'], ['k3']],
-    '6003': [['sg1'], ['k3'], ['ayrı', 'ayır', 'kesil', 'bağlı değil', 'ulaşma']],
+    '6003': [['sg1'], ['k3'], ['ayrı', 'ayır', 'kesi', 'bağlı değil', 'ulaşma']],
     '7001': [['dio1'], ['low', 'düşük']],
     '7002': [['dio1'], ['high', 'yüksek']],
     '7005': [['dio1'], ['low', 'düşük']],
@@ -510,7 +514,7 @@ SART = {
     '9001': [['sil']],
     '9002': [['sil', 'yazılımsız'], ['24 v']],
     '9003': [['urun_fw', 'ürün yazılımı']],
-    '9004': [['ps1'], ['k1'], ['kapa', 'kesil', 'ayrı']]}
+    '9004': [['ps1'], ['k1'], ['kapa', 'kesi', 'ayrı']]}
 
 
 # Benzer adli komsunun malzemeleri; bu testin supheli listesinde yer almamali.

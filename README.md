@@ -76,7 +76,7 @@ Girdi dosyalarını okur ve her test için `condition_card` üretir:
 - **Cihaz durumu (`device_state`, `agent/device_state.py`):** akış, ajanlardan önce bir kez yürünür; her
   test için güç kaynağı, sinyal üreteci, yük, röle, DIO ve yazılımın ölçümden hemen önceki son bilinen
   durumu, kaynak adımıyla yazılır. Ayar değişene kadar geçerlidir. Röle, bağladığı cihazla birlikte
-  değerlendirilir. Koşula, döngüye veya çelişen adıma bağlı durum "belirsiz" yazılır. Kuralların
+  değerlendirilir: "röleyi kapat" bağlantıyı kurar, "röleyi aç" keser. Koşula, döngüye veya çelişen adıma bağlı durum "belirsiz" yazılır. Kuralların
   okuyamadığı adımları (elle açılan anahtar, tanınmayan cihaz) ön analizci kart başına bir kez, 40'lık
   parçalarla yorumlar (`output/agent/cache/<kart>/_state_steps.json`); bu satırlar işaretlidir ve
   adımın metninde dayanağı yoksa kabul edilmez. Modelsiz görmek için:

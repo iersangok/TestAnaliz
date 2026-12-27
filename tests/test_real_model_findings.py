@@ -128,3 +128,10 @@ def test_score_accepts_same_limit_in_another_unit():
     assert validate.score({'analysis': a}, g)[0] == 1.0
     a['q1'] = 'Sınır 20 - 25 mA.'
     assert validate.score({'analysis': a}, g)[0] < 1.0
+
+
+def test_extra_closing_bracket_does_not_lose_the_analysis():
+    assert runner.extract_json('{"q4": [{"ref": "C9"}]}, "q5": ["a"]}') == {'q4': [{'ref': 'C9'}], 'q5': ['a']}
+    assert runner.extract_json('{"q4": [{"ref": "C9"}}], "q5": ["a"]}') == {'q4': [{'ref': 'C9'}], 'q5': ['a']}
+    assert runner.extract_json('{"q4": [{"ref": "C9"') is None          # yarim cevap kurtarilmaz
+    assert runner.extract_json('{"a": 1} {"b": 2}') is None

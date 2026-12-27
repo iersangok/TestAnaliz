@@ -24,8 +24,10 @@ adımları durum değiştirmez.
    `changes` boş, `unclear` true.
 5. `target`: cihazın adımda geçen adı. Aynı cihaz `BILINEN_ADLAR` içinde varsa o yazımı kullan.
 6. `op`: `on`, `off`, `connect` (sinyal yolu kuruldu), `cut` (sinyal yolu kesildi), `load`, `erase`,
-   `reset`, `set` (yalnız ayar değişti). Bu sahada "röleyi kapat" sinyali kesmek (`cut`) demektir;
-   İngilizce `CloseRelay` ise `connect` demektir.
+   `reset`, `set` (yalnız ayar değişti). Röle ve kontakta yalnız `connect` veya `cut` kullan:
+   "röleyi kapat" / `CloseRelay` kontağı kapatır, bağlantı kurulur (`connect`); "röleyi aç" /
+   `OpenRelay` bağlantıyı keser (`cut`). Diğer cihazlarda "kapat" çıkışı kapatmaktır (`off`).
+   "RLY3 ile AWG1'i aç" gibi neyin açıldığı belli olmayan adımda `unclear` true yaz.
 7. `settings`: yalnız adımda yazan ayarlar, örneğin `{"frekans": "1 kHz"}`. Kalıba uymayan durum için
    `{"durum": "kısa açıklama"}` yaz.
 8. `links`: röle veya anahtarın bağladığı cihaz, yalnız adımda yazıyorsa.

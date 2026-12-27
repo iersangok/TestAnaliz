@@ -45,23 +45,33 @@ def test_later_change_does_not_leak_back(state):
 
 def test_cut_relay_means_running_generator_does_not_reach_card(state):
     st = state(AWG_ON, act("RLY3 ile AWG1'i Bağla", 'CloseRelay', 'RLY.seq'),
-               act('RLY3 Kapat', 'SetRelay', 'RLY.seq'), volt('9'))
-    assert 'çıkış açık' in rows(st)['AWG1'] and 'kesik' in rows(st)['RLY3']
+               act('RLY3 Aç', 'SetRelay', 'RLY.seq'), volt('9'))
+    assert 'çıkış açık' in rows(st)['AWG1'] and rows(st)['RLY3'] == 'bağlantı kesik'
     assert st['cihazlar'][1]['bagladigi'] == ['AWG1'] and 'ulaşmıyor' in st['sonuc'][0]
 
 
 @pytest.mark.parametrize('step,name,expect', [
-    (act('AWG1 Rölesini Kapat', 'SetRelay', 'RLY.seq'), 'AWG1 rölesi', 'kesik'),
-    (act('RLY3 Kapat', 'CloseRelay', 'RLY.seq'), 'RLY3', 'belirsiz'),        # ad ile cagri celisiyor
+    (act('AWG1 Rölesini Kapat', 'SetRelay', 'RLY.seq'), 'AWG1 rölesi', 'bağlı'),
+    (act('AWG1 Rölesini Aç', 'SetRelay', 'RLY.seq'), 'AWG1 rölesi', 'bağlantı kesik'),
+    (act('RLY3 Kapat', 'CloseRelay', 'RLY.seq'), 'RLY3', 'bağlı'),
+    (act('RLY3 Aç', 'OpenRelay', 'RLY.seq'), 'RLY3', 'bağlantı kesik'),
+    (act('Open RLY3'), 'RLY3', 'bağlantı kesik'),
+    (act('Close RLY3'), 'RLY3', 'bağlı'),
+    (act('RLY3 Bağlantısını Kes'), 'RLY3', 'bağlantı kesik'),
+    (act('RLY3 Enable'), 'RLY3', 'bağlı'),
+    (act('RLY3 Devreden Çıkar'), 'RLY3', 'bağlantı kesik'),
+    (act('RLY3 Kapat', 'OpenRelay', 'RLY.seq'), 'RLY3', 'çelişiyor'),
+    (act('RLY3 Aç', 'SetRelay', 'RLY.seq', state='True'), 'RLY3', 'çelişiyor'),
+    (act("RLY3 ile AWG1'i Aç", 'SetRelay', 'RLY.seq'), 'RLY3', 'belirsiz'),   # acilan hangisi?
     (act('Röle Ayarla', 'SetRelay', 'RLY.seq', relay='7', state='True'), 'RLY7', 'bağlı'),
     (act('RLY3 Ayarla', 'SetRelay', 'RLY.seq'), 'RLY3', 'belirsiz'),
-    (act('Kısa Devre Rölesini Aç'), 'kisa devre rölesi', 'bağlı'),
-    (act('RLY4 Ayır'), 'RLY4', 'kesik'),
+    (act('Kısa Devre Rölesini Aç'), 'kisa devre rölesi', 'bağlantı kesik'),
+    (act('RLY4 Ayır'), 'RLY4', 'bağlantı kesik'),
     (act('PS2 Kanal 1 Kapat', 'OutputOff', 'PS2.seq'), 'PS2 kanal 1', 'çıkış kapalı'),
     (act('Ayarla', 'SetVoltage', 'PS1.seq', voltage='Locals.V', channel='2'), 'PS1 kanal 2', 'okunamıyor'),
     (act('PS1 5 V Ayarla', 'SetVoltage', 'PS1.seq', voltage='12'), 'PS1', 'adında 5 V, çağrısında 12'),
     (act('SG1 1 kHz Uygula', 'SetWaveform', 'SG1.seq', Frequency='1000', Output='ON'), 'SG1', 'frekans 1 kHz, çıkış açık'),
-    (act('Röle Ayarla', 'SetRelay', 'RLY1.seq', Relay='K4', State='OPEN'), 'K4', 'kesik'),
+    (act('Röle Ayarla', 'SetRelay', 'RLY1.seq', Relay='K4', State='OPEN'), 'K4', 'bağlantı kesik'),
     (act('Isıtıcıyı Aç', 'SetOutput', 'HEAT1.seq', Output='ON'), 'HEAT1', 'açık'),
     (act('Güç Kaynağı 1 Aç'), 'Güç kaynağı 1', 'çıkış açık'),
     (act('FPGA Yazılım Yükleme', 'LoadFpga', 'JTAG.seq'), 'FPGA', 'kod yüklü'),
@@ -88,9 +98,8 @@ def test_long_and_short_name_are_one_device(state):
 
 
 def test_all_relays_and_later_exception(state):
-    st = state(act('RLY1 Bağla'), act('RLY2 Bağla'), act('Tüm Röleleri Kapat'), act('RLY2 Bağla'), volt('9'))
-    assert {k: v.split()[0] for k, v in rows(st).items()} == {
-        'RLY1': 'kesik', 'RLY2': 'bağlı', 'Tüm röleler': 'kesik'}
+    st = state(act('RLY1 Bağla'), act('RLY2 Bağla'), act('Tüm Röleleri Aç'), act('RLY2 Kapat'), volt('9'))
+    assert rows(st) == {'RLY1': 'bağlantı kesik', 'RLY2': 'bağlı', 'Tüm röleler': 'bağlantı kesik'}
 
 
 def test_condition_gives_two_options_after_block_but_not_inside(state):
@@ -142,7 +151,7 @@ def test_supply_opened_after_code_load_does_not_threaten_code(state):
 
 
 def test_name_and_call_conflict_is_not_left_to_ai(state):
-    state(act('AWG1 Rölesini Kapat', 'CloseRelay', 'RLY1.seq', Relay='K7'), volt('9'))
+    state(act('AWG1 Rölesini Kapat', 'OpenRelay', 'RLY1.seq', Relay='K7'), volt('9'))
     assert device_state.unread_steps(CARD) == []
 
 
@@ -201,6 +210,27 @@ def test_ai_reads_manual_switch_once_and_is_marked(model, data):
     assert (row['cihaz'], row['durum']) == ('SW2', 'açık') and 'yapay zeka' in row['yorumlayan']
     assert model.count('durum') == 1 and model.calls[0]['thinking'] is True
     assert evidence.input_fingerprint(before) != evidence.input_fingerprint(after)
+
+
+def test_answer_made_with_old_relay_rule_is_asked_again(model, data):
+    data(CARD, seq=flow(SWITCH, volt('9')))
+    model.states = answer()
+    agentic.interpret_states(CARD, {})
+    path = agentic._states_path(CARD)
+    old = {k: {n: v for n, v in r.items() if n != 'kural'} for k, r in agentic.load_states(CARD).items()}
+    with open(path, 'w', encoding='utf-8') as f:
+        json.dump(old, f)
+    assert old and agentic.load_states(CARD) == {}
+    agentic.interpret_states(CARD, {})
+    assert model.count('durum') == 2 and agentic.load_states(CARD)
+
+
+@pytest.mark.parametrize('op,expect', [('connect', 'bağlı'), ('cut', 'bağlantı kesik'), ('on', 'belirsiz')])
+def test_ai_relay_answer_must_say_connected_or_cut(model, data, op, expect):
+    data(CARD, seq=flow(act('Röle Hazırlığı', tip='MessagePopup'), volt('9')))
+    model.states = answer(target='RLY3', kind='röle', op=op, evidence='Röle Hazırlığı')
+    agentic.interpret_states(CARD, {})
+    assert expect in rows(evidence.condition_card(CARD, '9')['device_state'])['RLY3']
 
 
 @pytest.mark.parametrize('bad', [{'evidence': 'uydurma alıntı'}, {'settings': {'gerilim': '12 V'}}, {'op': 'patlat'}])

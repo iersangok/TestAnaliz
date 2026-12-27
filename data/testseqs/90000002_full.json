@@ -3,7 +3,7 @@
  "format": "TestStand API (COM)",
  "kaynak": "YAPAY",
  "aciklama": "DEMO-02 yapay test akisi",
- "step_count": 92,
+ "step_count": 94,
  "sekanslar": [
   {
    "ad": "MainSequence",
@@ -701,13 +701,67 @@
   {
    "order": 11,
    "grup": "Main",
+   "step_id": null,
+   "numara_tipi": null,
+   "is_numbered": false,
+   "description": "Tetik Rölesini Aç",
+   "aciklama_metni": "Call CloseRelay in RLY1.seq (Relay=K8)",
+   "is_group_header": false,
+   "uid": "ID#:DEMO20011",
+   "tip": "Action",
+   "module": {
+    "adaptor": "Sequence",
+    "dosya_yolu": "RLY1.seq",
+    "sekans": "CloseRelay",
+    "dll": null,
+    "fonksiyon": null,
+    "parametre_kaynagi": "SData.ActualArgs",
+    "parametreler": [
+     {
+      "ad": "Relay",
+      "deger": "K8"
+     }
+    ]
+   },
+   "ayarlar": {
+    "on_kosul": null,
+    "ifade": null,
+    "veri_kaynagi": null,
+    "durum_ifadesi": null,
+    "on_ifade": null,
+    "son_ifade": null,
+    "dongu_tipi": null,
+    "gecerse": null,
+    "kalirsa": null
+   },
+   "ozellikler": {
+    "Id": "ID#:DEMO20011",
+    "Mode": "Normal",
+    "PassAct": "Next",
+    "FailAct": "Next",
+    "LoopType": "NoLooping",
+    "PrecondIntExe": 0,
+    "Requirements.Links": []
+   },
+   "limit": null,
+   "calls_subsequence": {
+    "dosya": "RLY1.seq",
+    "sekans": "CloseRelay"
+   },
+   "subsequence": null,
+   "text": "Adim: Tetik Rölesini Aç  Tip: Action",
+   "sekans_adi": "2000. Besleme Testleri"
+  },
+  {
+   "order": 12,
+   "grup": "Main",
    "step_id": "2001",
    "numara_tipi": "ana",
    "is_numbered": true,
    "description": "28V Gerilim Testi",
    "aciklama_metni": "Numeric Limit Test, 26 <= x <= 29, V, Call MeasureDCVoltage in DMM_MUX1.seq",
    "is_group_header": false,
-   "uid": "ID#:DEMO20011",
+   "uid": "ID#:DEMO20012",
    "tip": "NumericLimitTest",
    "module": {
     "adaptor": "Sequence",
@@ -730,7 +784,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20011",
+    "Id": "ID#:DEMO20012",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -765,7 +819,7 @@
    "sekans_adi": "2000. Besleme Testleri"
   },
   {
-   "order": 12,
+   "order": 13,
    "grup": "Main",
    "step_id": "2002",
    "numara_tipi": "ana",
@@ -773,7 +827,7 @@
    "description": "28V_IN Giriş Akım Testi (Yazılımsız)",
    "aciklama_metni": "Numeric Limit Test, 50 <= x <= 150, mA, Call ReadOutputCurrent in PS1.seq",
    "is_group_header": false,
-   "uid": "ID#:DEMO20012",
+   "uid": "ID#:DEMO20013",
    "tip": "NumericLimitTest",
    "module": {
     "adaptor": "Sequence",
@@ -796,7 +850,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20012",
+    "Id": "ID#:DEMO20013",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -831,79 +885,13 @@
    "sekans_adi": "2000. Besleme Testleri"
   },
   {
-   "order": 13,
+   "order": 14,
    "grup": "Main",
    "step_id": "2003",
    "numara_tipi": "ana",
    "is_numbered": true,
    "description": "5V Gerilim Testi",
    "aciklama_metni": "Numeric Limit Test, 4.8 <= x <= 5.2, V, Call MeasureDCVoltage in DMM_MUX1.seq",
-   "is_group_header": false,
-   "uid": "ID#:DEMO20013",
-   "tip": "NumericLimitTest",
-   "module": {
-    "adaptor": "Sequence",
-    "dosya_yolu": "DMM_MUX1.seq",
-    "sekans": "MeasureDCVoltage",
-    "dll": null,
-    "fonksiyon": null,
-    "parametre_kaynagi": "SData.ActualArgs",
-    "parametreler": []
-   },
-   "ayarlar": {
-    "on_kosul": null,
-    "ifade": null,
-    "veri_kaynagi": "Step.Result.Value",
-    "durum_ifadesi": null,
-    "on_ifade": null,
-    "son_ifade": null,
-    "dongu_tipi": null,
-    "gecerse": null,
-    "kalirsa": null
-   },
-   "ozellikler": {
-    "Id": "ID#:DEMO20013",
-    "Mode": "Normal",
-    "PassAct": "Next",
-    "FailAct": "Next",
-    "LoopType": "NoLooping",
-    "PrecondIntExe": 0,
-    "Requirements.Links": []
-   },
-   "limit": {
-    "kosullar": [
-     {
-      "operator": ">=",
-      "value": 4.8
-     },
-     {
-      "operator": "<=",
-      "value": 5.2
-     }
-    ],
-    "alt_sinir": 4.8,
-    "ust_sinir": 5.2,
-    "nominal": null,
-    "karsilastirma": "GELE",
-    "birim": "V",
-    "sayi_formati": null
-   },
-   "calls_subsequence": {
-    "dosya": "DMM_MUX1.seq",
-    "sekans": "MeasureDCVoltage"
-   },
-   "subsequence": null,
-   "text": "Adim: 5V Gerilim Testi  Tip: NumericLimitTest",
-   "sekans_adi": "2000. Besleme Testleri"
-  },
-  {
-   "order": 14,
-   "grup": "Main",
-   "step_id": "2004",
-   "numara_tipi": "ana",
-   "is_numbered": true,
-   "description": "3V3 Gerilim Testi",
-   "aciklama_metni": "Numeric Limit Test, 3.2 <= x <= 3.4, V, Call MeasureDCVoltage in DMM_MUX1.seq",
    "is_group_header": false,
    "uid": "ID#:DEMO20014",
    "tip": "NumericLimitTest",
@@ -940,15 +928,15 @@
     "kosullar": [
      {
       "operator": ">=",
-      "value": 3.2
+      "value": 4.8
      },
      {
       "operator": "<=",
-      "value": 3.4
+      "value": 5.2
      }
     ],
-    "alt_sinir": 3.2,
-    "ust_sinir": 3.4,
+    "alt_sinir": 4.8,
+    "ust_sinir": 5.2,
     "nominal": null,
     "karsilastirma": "GELE",
     "birim": "V",
@@ -959,17 +947,17 @@
     "sekans": "MeasureDCVoltage"
    },
    "subsequence": null,
-   "text": "Adim: 3V3 Gerilim Testi  Tip: NumericLimitTest",
+   "text": "Adim: 5V Gerilim Testi  Tip: NumericLimitTest",
    "sekans_adi": "2000. Besleme Testleri"
   },
   {
    "order": 15,
    "grup": "Main",
-   "step_id": "2008",
+   "step_id": "2004",
    "numara_tipi": "ana",
    "is_numbered": true,
-   "description": "3V3_RF Gerilim Testi",
-   "aciklama_metni": "Numeric Limit Test, 3.1 <= x <= 3.4, V, Call MeasureDCVoltage in DMM_MUX1.seq",
+   "description": "3V3 Gerilim Testi",
+   "aciklama_metni": "Numeric Limit Test, 3.2 <= x <= 3.4, V, Call MeasureDCVoltage in DMM_MUX1.seq",
    "is_group_header": false,
    "uid": "ID#:DEMO20015",
    "tip": "NumericLimitTest",
@@ -1006,14 +994,14 @@
     "kosullar": [
      {
       "operator": ">=",
-      "value": 3.1
+      "value": 3.2
      },
      {
       "operator": "<=",
       "value": 3.4
      }
     ],
-    "alt_sinir": 3.1,
+    "alt_sinir": 3.2,
     "ust_sinir": 3.4,
     "nominal": null,
     "karsilastirma": "GELE",
@@ -1025,17 +1013,17 @@
     "sekans": "MeasureDCVoltage"
    },
    "subsequence": null,
-   "text": "Adim: 3V3_RF Gerilim Testi  Tip: NumericLimitTest",
+   "text": "Adim: 3V3 Gerilim Testi  Tip: NumericLimitTest",
    "sekans_adi": "2000. Besleme Testleri"
   },
   {
    "order": 16,
    "grup": "Main",
-   "step_id": "2005",
+   "step_id": "2008",
    "numara_tipi": "ana",
    "is_numbered": true,
-   "description": "1V0 Gerilim Testi",
-   "aciklama_metni": "Numeric Limit Test, 0.97 <= x <= 1.03, V, Call MeasureDCVoltage in DMM_MUX1.seq",
+   "description": "3V3_RF Gerilim Testi",
+   "aciklama_metni": "Numeric Limit Test, 3.1 <= x <= 3.4, V, Call MeasureDCVoltage in DMM_MUX1.seq",
    "is_group_header": false,
    "uid": "ID#:DEMO20016",
    "tip": "NumericLimitTest",
@@ -1072,15 +1060,15 @@
     "kosullar": [
      {
       "operator": ">=",
-      "value": 0.97
+      "value": 3.1
      },
      {
       "operator": "<=",
-      "value": 1.03
+      "value": 3.4
      }
     ],
-    "alt_sinir": 0.97,
-    "ust_sinir": 1.03,
+    "alt_sinir": 3.1,
+    "ust_sinir": 3.4,
     "nominal": null,
     "karsilastirma": "GELE",
     "birim": "V",
@@ -1091,17 +1079,17 @@
     "sekans": "MeasureDCVoltage"
    },
    "subsequence": null,
-   "text": "Adim: 1V0 Gerilim Testi  Tip: NumericLimitTest",
+   "text": "Adim: 3V3_RF Gerilim Testi  Tip: NumericLimitTest",
    "sekans_adi": "2000. Besleme Testleri"
   },
   {
    "order": 17,
    "grup": "Main",
-   "step_id": "2006",
+   "step_id": "2005",
    "numara_tipi": "ana",
    "is_numbered": true,
-   "description": "PG_5V Gerilim Testi",
-   "aciklama_metni": "Numeric Limit Test, 3.0 <= x <= 3.4, V, Call MeasureDCVoltage in DMM_MUX1.seq",
+   "description": "1V0 Gerilim Testi",
+   "aciklama_metni": "Numeric Limit Test, 0.97 <= x <= 1.03, V, Call MeasureDCVoltage in DMM_MUX1.seq",
    "is_group_header": false,
    "uid": "ID#:DEMO20017",
    "tip": "NumericLimitTest",
@@ -1138,6 +1126,72 @@
     "kosullar": [
      {
       "operator": ">=",
+      "value": 0.97
+     },
+     {
+      "operator": "<=",
+      "value": 1.03
+     }
+    ],
+    "alt_sinir": 0.97,
+    "ust_sinir": 1.03,
+    "nominal": null,
+    "karsilastirma": "GELE",
+    "birim": "V",
+    "sayi_formati": null
+   },
+   "calls_subsequence": {
+    "dosya": "DMM_MUX1.seq",
+    "sekans": "MeasureDCVoltage"
+   },
+   "subsequence": null,
+   "text": "Adim: 1V0 Gerilim Testi  Tip: NumericLimitTest",
+   "sekans_adi": "2000. Besleme Testleri"
+  },
+  {
+   "order": 18,
+   "grup": "Main",
+   "step_id": "2006",
+   "numara_tipi": "ana",
+   "is_numbered": true,
+   "description": "PG_5V Gerilim Testi",
+   "aciklama_metni": "Numeric Limit Test, 3.0 <= x <= 3.4, V, Call MeasureDCVoltage in DMM_MUX1.seq",
+   "is_group_header": false,
+   "uid": "ID#:DEMO20018",
+   "tip": "NumericLimitTest",
+   "module": {
+    "adaptor": "Sequence",
+    "dosya_yolu": "DMM_MUX1.seq",
+    "sekans": "MeasureDCVoltage",
+    "dll": null,
+    "fonksiyon": null,
+    "parametre_kaynagi": "SData.ActualArgs",
+    "parametreler": []
+   },
+   "ayarlar": {
+    "on_kosul": null,
+    "ifade": null,
+    "veri_kaynagi": "Step.Result.Value",
+    "durum_ifadesi": null,
+    "on_ifade": null,
+    "son_ifade": null,
+    "dongu_tipi": null,
+    "gecerse": null,
+    "kalirsa": null
+   },
+   "ozellikler": {
+    "Id": "ID#:DEMO20018",
+    "Mode": "Normal",
+    "PassAct": "Next",
+    "FailAct": "Next",
+    "LoopType": "NoLooping",
+    "PrecondIntExe": 0,
+    "Requirements.Links": []
+   },
+   "limit": {
+    "kosullar": [
+     {
+      "operator": ">=",
       "value": 3.0
      },
      {
@@ -1161,7 +1215,7 @@
    "sekans_adi": "2000. Besleme Testleri"
   },
   {
-   "order": 18,
+   "order": 19,
    "grup": "Main",
    "step_id": "2007",
    "numara_tipi": "ana",
@@ -1169,7 +1223,7 @@
    "description": "PWR_LED Yanıyor Kontrolü",
    "aciklama_metni": "Message Popup, PWR_LED Yanıyor Kontrolü? Düğmeler: YANIYOR, YANMIYOR",
    "is_group_header": false,
-   "uid": "ID#:DEMO20018",
+   "uid": "ID#:DEMO20019",
    "tip": "MessagePopup",
    "module": null,
    "ayarlar": {
@@ -1184,7 +1238,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20018",
+    "Id": "ID#:DEMO20019",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -1199,7 +1253,7 @@
    "sekans_adi": "2000. Besleme Testleri"
   },
   {
-   "order": 19,
+   "order": 20,
    "grup": "Main",
    "step_id": "3000",
    "numara_tipi": "ana",
@@ -1207,7 +1261,7 @@
    "description": "Yazılımsız FPGA Testleri",
    "aciklama_metni": "Pass/Fail Test,  Call 3000. Yazılımsız FPGA Testleri in <Current File>",
    "is_group_header": false,
-   "uid": "ID#:DEMO20019",
+   "uid": "ID#:DEMO20020",
    "tip": "PassFailTest",
    "module": {
     "adaptor": "Sequence",
@@ -1230,7 +1284,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20019",
+    "Id": "ID#:DEMO20020",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -1248,7 +1302,7 @@
    "sekans_adi": "MainSequence"
   },
   {
-   "order": 20,
+   "order": 21,
    "grup": "Main",
    "step_id": "3001",
    "numara_tipi": "ana",
@@ -1256,7 +1310,7 @@
    "description": "DONE_LED Sönük Kontrolü (Yazılım Yok)",
    "aciklama_metni": "Message Popup, DONE_LED Sönük Kontrolü (Yazılım Yok)? Düğmeler: YANIYOR, YANMIYOR",
    "is_group_header": false,
-   "uid": "ID#:DEMO20020",
+   "uid": "ID#:DEMO20021",
    "tip": "MessagePopup",
    "module": null,
    "ayarlar": {
@@ -1271,7 +1325,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20020",
+    "Id": "ID#:DEMO20021",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -1286,7 +1340,7 @@
    "sekans_adi": "3000. Yazılımsız FPGA Testleri"
   },
   {
-   "order": 21,
+   "order": 22,
    "grup": "Main",
    "step_id": "3002",
    "numara_tipi": "ana",
@@ -1294,7 +1348,7 @@
    "description": "OUT_EN Gerilim Testi (Yazılım Yok)",
    "aciklama_metni": "Numeric Limit Test, 0 <= x <= 0.4, V, Call MeasureDCVoltage in DMM_MUX1.seq",
    "is_group_header": false,
-   "uid": "ID#:DEMO20021",
+   "uid": "ID#:DEMO20022",
    "tip": "NumericLimitTest",
    "module": {
     "adaptor": "Sequence",
@@ -1317,7 +1371,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20021",
+    "Id": "ID#:DEMO20022",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -1352,7 +1406,7 @@
    "sekans_adi": "3000. Yazılımsız FPGA Testleri"
   },
   {
-   "order": 22,
+   "order": 23,
    "grup": "Main",
    "step_id": "4000",
    "numara_tipi": "ana",
@@ -1360,7 +1414,7 @@
    "description": "Yazılımlı FPGA Testleri",
    "aciklama_metni": "Pass/Fail Test,  Call 4000. Yazılımlı FPGA Testleri in <Current File>",
    "is_group_header": false,
-   "uid": "ID#:DEMO20022",
+   "uid": "ID#:DEMO20023",
    "tip": "PassFailTest",
    "module": {
     "adaptor": "Sequence",
@@ -1383,7 +1437,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20022",
+    "Id": "ID#:DEMO20023",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -1401,7 +1455,7 @@
    "sekans_adi": "MainSequence"
   },
   {
-   "order": 23,
+   "order": 24,
    "grup": "Main",
    "step_id": null,
    "numara_tipi": null,
@@ -1409,7 +1463,7 @@
    "description": "FPGA Test Yazılımı Yükle",
    "aciklama_metni": "Call LoadFpga in JTAG1.seq (File=TEST_FW.bit)",
    "is_group_header": false,
-   "uid": "ID#:DEMO20023",
+   "uid": "ID#:DEMO20024",
    "tip": "Action",
    "module": {
     "adaptor": "Sequence",
@@ -1437,7 +1491,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20023",
+    "Id": "ID#:DEMO20024",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -1455,7 +1509,7 @@
    "sekans_adi": "4000. Yazılımlı FPGA Testleri"
   },
   {
-   "order": 24,
+   "order": 25,
    "grup": "Main",
    "step_id": "4001",
    "numara_tipi": "ana",
@@ -1463,7 +1517,7 @@
    "description": "DONE_LED Yanıyor Kontrolü",
    "aciklama_metni": "Message Popup, DONE_LED Yanıyor Kontrolü? Düğmeler: YANIYOR, YANMIYOR",
    "is_group_header": false,
-   "uid": "ID#:DEMO20024",
+   "uid": "ID#:DEMO20025",
    "tip": "MessagePopup",
    "module": null,
    "ayarlar": {
@@ -1478,7 +1532,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20024",
+    "Id": "ID#:DEMO20025",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -1493,7 +1547,7 @@
    "sekans_adi": "4000. Yazılımlı FPGA Testleri"
   },
   {
-   "order": 25,
+   "order": 26,
    "grup": "Main",
    "step_id": "4002",
    "numara_tipi": "ana",
@@ -1501,7 +1555,7 @@
    "description": "CLK_50M Frekans Testi",
    "aciklama_metni": "Numeric Limit Test, 49.99 <= x <= 50.01, MHz, Call MeasureFrequency in OSC1.seq",
    "is_group_header": false,
-   "uid": "ID#:DEMO20025",
+   "uid": "ID#:DEMO20026",
    "tip": "NumericLimitTest",
    "module": {
     "adaptor": "Sequence",
@@ -1524,7 +1578,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20025",
+    "Id": "ID#:DEMO20026",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -1559,7 +1613,7 @@
    "sekans_adi": "4000. Yazılımlı FPGA Testleri"
   },
   {
-   "order": 26,
+   "order": 27,
    "grup": "Main",
    "step_id": "4003",
    "numara_tipi": "ana",
@@ -1567,7 +1621,7 @@
    "description": "28V_IN Giriş Akım Testi (Yazılım Yüklü)",
    "aciklama_metni": "Numeric Limit Test, 200 <= x <= 400, mA, Call ReadOutputCurrent in PS1.seq",
    "is_group_header": false,
-   "uid": "ID#:DEMO20026",
+   "uid": "ID#:DEMO20027",
    "tip": "NumericLimitTest",
    "module": {
     "adaptor": "Sequence",
@@ -1590,7 +1644,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20026",
+    "Id": "ID#:DEMO20027",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -1625,67 +1679,13 @@
    "sekans_adi": "4000. Yazılımlı FPGA Testleri"
   },
   {
-   "order": 27,
+   "order": 28,
    "grup": "Main",
    "step_id": null,
    "numara_tipi": null,
    "is_numbered": false,
    "description": "PS1 Çıkışını Kapat",
    "aciklama_metni": "Call SetOutput in PS1.seq (Output=OFF)",
-   "is_group_header": false,
-   "uid": "ID#:DEMO20027",
-   "tip": "Action",
-   "module": {
-    "adaptor": "Sequence",
-    "dosya_yolu": "PS1.seq",
-    "sekans": "SetOutput",
-    "dll": null,
-    "fonksiyon": null,
-    "parametre_kaynagi": "SData.ActualArgs",
-    "parametreler": [
-     {
-      "ad": "Output",
-      "deger": "OFF"
-     }
-    ]
-   },
-   "ayarlar": {
-    "on_kosul": null,
-    "ifade": null,
-    "veri_kaynagi": null,
-    "durum_ifadesi": null,
-    "on_ifade": null,
-    "son_ifade": null,
-    "dongu_tipi": null,
-    "gecerse": null,
-    "kalirsa": null
-   },
-   "ozellikler": {
-    "Id": "ID#:DEMO20027",
-    "Mode": "Normal",
-    "PassAct": "Next",
-    "FailAct": "Next",
-    "LoopType": "NoLooping",
-    "PrecondIntExe": 0,
-    "Requirements.Links": []
-   },
-   "limit": null,
-   "calls_subsequence": {
-    "dosya": "PS1.seq",
-    "sekans": "SetOutput"
-   },
-   "subsequence": null,
-   "text": "Adim: PS1 Çıkışını Kapat  Tip: Action",
-   "sekans_adi": "4000. Yazılımlı FPGA Testleri"
-  },
-  {
-   "order": 28,
-   "grup": "Main",
-   "step_id": null,
-   "numara_tipi": null,
-   "is_numbered": false,
-   "description": "PS1 Çıkışını Yeniden Aç",
-   "aciklama_metni": "Call SetOutput in PS1.seq (Output=ON)",
    "is_group_header": false,
    "uid": "ID#:DEMO20028",
    "tip": "Action",
@@ -1699,7 +1699,7 @@
     "parametreler": [
      {
       "ad": "Output",
-      "deger": "ON"
+      "deger": "OFF"
      }
     ]
    },
@@ -1729,25 +1729,38 @@
     "sekans": "SetOutput"
    },
    "subsequence": null,
-   "text": "Adim: PS1 Çıkışını Yeniden Aç  Tip: Action",
+   "text": "Adim: PS1 Çıkışını Kapat  Tip: Action",
    "sekans_adi": "4000. Yazılımlı FPGA Testleri"
   },
   {
    "order": 29,
    "grup": "Main",
-   "step_id": "4004",
-   "numara_tipi": "ana",
-   "is_numbered": true,
-   "description": "DONE_LED Sönük Kontrolü (Güç Kesilip Verildi)",
-   "aciklama_metni": "Message Popup, DONE_LED Sönük Kontrolü (Güç Kesilip Verildi)? Düğmeler: YANIYOR, YANMIYOR",
+   "step_id": null,
+   "numara_tipi": null,
+   "is_numbered": false,
+   "description": "PS1 Çıkışını Yeniden Aç",
+   "aciklama_metni": "Call SetOutput in PS1.seq (Output=ON)",
    "is_group_header": false,
    "uid": "ID#:DEMO20029",
-   "tip": "MessagePopup",
-   "module": null,
+   "tip": "Action",
+   "module": {
+    "adaptor": "Sequence",
+    "dosya_yolu": "PS1.seq",
+    "sekans": "SetOutput",
+    "dll": null,
+    "fonksiyon": null,
+    "parametre_kaynagi": "SData.ActualArgs",
+    "parametreler": [
+     {
+      "ad": "Output",
+      "deger": "ON"
+     }
+    ]
+   },
    "ayarlar": {
     "on_kosul": null,
     "ifade": null,
-    "veri_kaynagi": "Locals.buttonStatus == 2",
+    "veri_kaynagi": null,
     "durum_ifadesi": null,
     "on_ifade": null,
     "son_ifade": null,
@@ -1765,13 +1778,54 @@
     "Requirements.Links": []
    },
    "limit": null,
+   "calls_subsequence": {
+    "dosya": "PS1.seq",
+    "sekans": "SetOutput"
+   },
+   "subsequence": null,
+   "text": "Adim: PS1 Çıkışını Yeniden Aç  Tip: Action",
+   "sekans_adi": "4000. Yazılımlı FPGA Testleri"
+  },
+  {
+   "order": 30,
+   "grup": "Main",
+   "step_id": "4004",
+   "numara_tipi": "ana",
+   "is_numbered": true,
+   "description": "DONE_LED Sönük Kontrolü (Güç Kesilip Verildi)",
+   "aciklama_metni": "Message Popup, DONE_LED Sönük Kontrolü (Güç Kesilip Verildi)? Düğmeler: YANIYOR, YANMIYOR",
+   "is_group_header": false,
+   "uid": "ID#:DEMO20030",
+   "tip": "MessagePopup",
+   "module": null,
+   "ayarlar": {
+    "on_kosul": null,
+    "ifade": null,
+    "veri_kaynagi": "Locals.buttonStatus == 2",
+    "durum_ifadesi": null,
+    "on_ifade": null,
+    "son_ifade": null,
+    "dongu_tipi": null,
+    "gecerse": null,
+    "kalirsa": null
+   },
+   "ozellikler": {
+    "Id": "ID#:DEMO20030",
+    "Mode": "Normal",
+    "PassAct": "Next",
+    "FailAct": "Next",
+    "LoopType": "NoLooping",
+    "PrecondIntExe": 0,
+    "Requirements.Links": []
+   },
+   "limit": null,
    "calls_subsequence": null,
    "subsequence": null,
    "text": "Adim: DONE_LED Sönük Kontrolü (Güç Kesilip Verildi)  Tip: MessagePopup",
    "sekans_adi": "4000. Yazılımlı FPGA Testleri"
   },
   {
-   "order": 30,
+   "order": 31,
    "grup": "Main",
    "step_id": null,
    "numara_tipi": null,
@@ -1779,7 +1833,7 @@
    "description": "FPGA Test Yazılımı Yükle",
    "aciklama_metni": "Call LoadFpga in JTAG1.seq (File=TEST_FW.bit)",
    "is_group_header": false,
-   "uid": "ID#:DEMO20030",
+   "uid": "ID#:DEMO20031",
    "tip": "Action",
    "module": {
     "adaptor": "Sequence",
@@ -1807,7 +1861,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20030",
+    "Id": "ID#:DEMO20031",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -1825,7 +1879,7 @@
    "sekans_adi": "4000. Yazılımlı FPGA Testleri"
   },
   {
-   "order": 31,
+   "order": 32,
    "grup": "Main",
    "step_id": "5000",
    "numara_tipi": "ana",
@@ -1833,7 +1887,7 @@
    "description": "Haberleşme Testleri",
    "aciklama_metni": "Pass/Fail Test,  Call 5000. Haberleşme Testleri in <Current File>",
    "is_group_header": false,
-   "uid": "ID#:DEMO20031",
+   "uid": "ID#:DEMO20032",
    "tip": "PassFailTest",
    "module": {
     "adaptor": "Sequence",
@@ -1856,7 +1910,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20031",
+    "Id": "ID#:DEMO20032",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -1874,7 +1928,7 @@
    "sekans_adi": "MainSequence"
   },
   {
-   "order": 32,
+   "order": 33,
    "grup": "Main",
    "step_id": "5001",
    "numara_tipi": "ana",
@@ -1882,7 +1936,7 @@
    "description": "RS422_TXP Verici Gerilim Testi",
    "aciklama_metni": "Numeric Limit Test, 2.0 <= x <= 3.6, V, Call MeasureDCVoltage in DMM_MUX1.seq",
    "is_group_header": false,
-   "uid": "ID#:DEMO20032",
+   "uid": "ID#:DEMO20033",
    "tip": "NumericLimitTest",
    "module": {
     "adaptor": "Sequence",
@@ -1905,7 +1959,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20032",
+    "Id": "ID#:DEMO20033",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -1940,7 +1994,7 @@
    "sekans_adi": "5000. Haberleşme Testleri"
   },
   {
-   "order": 33,
+   "order": 34,
    "grup": "Main",
    "step_id": null,
    "numara_tipi": null,
@@ -1948,7 +2002,7 @@
    "description": "K2 RS422 Geri Döngü Rölesini Bağla",
    "aciklama_metni": "Call CloseRelay in RLY1.seq (Relay=K2)",
    "is_group_header": false,
-   "uid": "ID#:DEMO20033",
+   "uid": "ID#:DEMO20034",
    "tip": "Action",
    "module": {
     "adaptor": "Sequence",
@@ -1976,7 +2030,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20033",
+    "Id": "ID#:DEMO20034",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -1994,7 +2048,7 @@
    "sekans_adi": "5000. Haberleşme Testleri"
   },
   {
-   "order": 34,
+   "order": 35,
    "grup": "Main",
    "step_id": "5002",
    "numara_tipi": "ana",
@@ -2002,7 +2056,7 @@
    "description": "RS422_RXP Geri Döngü Hata Sayısı Testi",
    "aciklama_metni": "Numeric Limit Test, 0 <= x <= 0, , Call ReadErrorCount in UART1.seq",
    "is_group_header": false,
-   "uid": "ID#:DEMO20034",
+   "uid": "ID#:DEMO20035",
    "tip": "NumericLimitTest",
    "module": {
     "adaptor": "Sequence",
@@ -2025,7 +2079,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20034",
+    "Id": "ID#:DEMO20035",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -2060,7 +2114,7 @@
    "sekans_adi": "5000. Haberleşme Testleri"
   },
   {
-   "order": 35,
+   "order": 36,
    "grup": "Main",
    "step_id": null,
    "numara_tipi": null,
@@ -2068,7 +2122,7 @@
    "description": "K2 RS422 Geri Döngü Rölesini Ayır",
    "aciklama_metni": "Call OpenRelay in RLY1.seq (Relay=K2)",
    "is_group_header": false,
-   "uid": "ID#:DEMO20035",
+   "uid": "ID#:DEMO20036",
    "tip": "Action",
    "module": {
     "adaptor": "Sequence",
@@ -2096,7 +2150,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20035",
+    "Id": "ID#:DEMO20036",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -2114,7 +2168,7 @@
    "sekans_adi": "5000. Haberleşme Testleri"
   },
   {
-   "order": 36,
+   "order": 37,
    "grup": "Main",
    "step_id": "5003",
    "numara_tipi": "ana",
@@ -2122,7 +2176,7 @@
    "description": "U9 Sıcaklık Okuma Testi",
    "aciklama_metni": "Numeric Limit Test, 15 <= x <= 45, C, Call ReadTemperature in UART1.seq",
    "is_group_header": false,
-   "uid": "ID#:DEMO20036",
+   "uid": "ID#:DEMO20037",
    "tip": "NumericLimitTest",
    "module": {
     "adaptor": "Sequence",
@@ -2145,7 +2199,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20036",
+    "Id": "ID#:DEMO20037",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -2180,7 +2234,7 @@
    "sekans_adi": "5000. Haberleşme Testleri"
   },
   {
-   "order": 37,
+   "order": 38,
    "grup": "Main",
    "step_id": "5004",
    "numara_tipi": "ana",
@@ -2188,7 +2242,7 @@
    "description": "RS422_TXN Kısa Devre Akım Testi",
    "aciklama_metni": "Numeric Limit Test, 20 <= x <= 250, mA, Call RS422 Kısa Devre Alt Sekansı in 90000002_demo.seq",
    "is_group_header": false,
-   "uid": "ID#:DEMO20037",
+   "uid": "ID#:DEMO20038",
    "tip": "NumericLimitTest",
    "module": {
     "adaptor": "Sequence",
@@ -2211,7 +2265,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20037",
+    "Id": "ID#:DEMO20038",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -2246,7 +2300,7 @@
    "sekans_adi": "5000. Haberleşme Testleri"
   },
   {
-   "order": 38,
+   "order": 39,
    "grup": "Main",
    "step_id": null,
    "numara_tipi": null,
@@ -2254,7 +2308,7 @@
    "description": "Röle Ayarla",
    "aciklama_metni": "Call SetRelay in RLY1.seq (Relay=K4, State=CLOSE)",
    "is_group_header": false,
-   "uid": "ID#:DEMO20038",
+   "uid": "ID#:DEMO20039",
    "tip": "Action",
    "module": {
     "adaptor": "Sequence",
@@ -2286,7 +2340,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20038",
+    "Id": "ID#:DEMO20039",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -2304,7 +2358,7 @@
    "sekans_adi": "RS422 Kısa Devre Alt Sekansı"
   },
   {
-   "order": 39,
+   "order": 40,
    "grup": "Main",
    "step_id": null,
    "numara_tipi": null,
@@ -2312,7 +2366,7 @@
    "description": "Akımı Oku",
    "aciklama_metni": "Call MeasureDCCurrent in DMM_MUX1.seq",
    "is_group_header": false,
-   "uid": "ID#:DEMO20039",
+   "uid": "ID#:DEMO20040",
    "tip": "Action",
    "module": {
     "adaptor": "Sequence",
@@ -2335,7 +2389,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20039",
+    "Id": "ID#:DEMO20040",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -2353,7 +2407,7 @@
    "sekans_adi": "RS422 Kısa Devre Alt Sekansı"
   },
   {
-   "order": 40,
+   "order": 41,
    "grup": "Main",
    "step_id": null,
    "numara_tipi": null,
@@ -2361,7 +2415,7 @@
    "description": "Röle Ayarla",
    "aciklama_metni": "Call SetRelay in RLY1.seq (Relay=K4, State=OPEN)",
    "is_group_header": false,
-   "uid": "ID#:DEMO20040",
+   "uid": "ID#:DEMO20041",
    "tip": "Action",
    "module": {
     "adaptor": "Sequence",
@@ -2393,7 +2447,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20040",
+    "Id": "ID#:DEMO20041",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -2411,7 +2465,7 @@
    "sekans_adi": "RS422 Kısa Devre Alt Sekansı"
   },
   {
-   "order": 41,
+   "order": 42,
    "grup": "Main",
    "step_id": null,
    "numara_tipi": null,
@@ -2419,7 +2473,7 @@
    "description": "PS1 24 V Ayarla",
    "aciklama_metni": "Call SetVoltage in PS1.seq (Voltage=24, CurrentLimit=2, Output=ON)",
    "is_group_header": false,
-   "uid": "ID#:DEMO20041",
+   "uid": "ID#:DEMO20042",
    "tip": "Action",
    "module": {
     "adaptor": "Sequence",
@@ -2455,7 +2509,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20041",
+    "Id": "ID#:DEMO20042",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -2473,7 +2527,7 @@
    "sekans_adi": "5000. Haberleşme Testleri"
   },
   {
-   "order": 42,
+   "order": 43,
    "grup": "Main",
    "step_id": "6000",
    "numara_tipi": "ana",
@@ -2481,7 +2535,7 @@
    "description": "Analog Giriş Testleri",
    "aciklama_metni": "Pass/Fail Test,  Call 6000. Analog Giriş Testleri in <Current File>",
    "is_group_header": false,
-   "uid": "ID#:DEMO20042",
+   "uid": "ID#:DEMO20043",
    "tip": "PassFailTest",
    "module": {
     "adaptor": "Sequence",
@@ -2504,7 +2558,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20042",
+    "Id": "ID#:DEMO20043",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -2522,15 +2576,15 @@
    "sekans_adi": "MainSequence"
   },
   {
-   "order": 43,
+   "order": 44,
    "grup": "Main",
    "step_id": null,
    "numara_tipi": null,
    "is_numbered": false,
-   "description": "K3 Analog Giriş Rölesini Bağla",
+   "description": "K3 Analog Giriş Rölesini Kapat",
    "aciklama_metni": "Call CloseRelay in RLY1.seq (Relay=K3)",
    "is_group_header": false,
-   "uid": "ID#:DEMO20043",
+   "uid": "ID#:DEMO20044",
    "tip": "Action",
    "module": {
     "adaptor": "Sequence",
@@ -2558,7 +2612,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20043",
+    "Id": "ID#:DEMO20044",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -2572,11 +2626,11 @@
     "sekans": "CloseRelay"
    },
    "subsequence": null,
-   "text": "Adim: K3 Analog Giriş Rölesini Bağla  Tip: Action",
+   "text": "Adim: K3 Analog Giriş Rölesini Kapat  Tip: Action",
    "sekans_adi": "6000. Analog Giriş Testleri"
   },
   {
-   "order": 44,
+   "order": 45,
    "grup": "Main",
    "step_id": null,
    "numara_tipi": null,
@@ -2584,7 +2638,7 @@
    "description": "SG1 1 kHz 2 Vpp Sinüs Uygula",
    "aciklama_metni": "Call SetWaveform in SG1.seq (Shape=SINE, Frequency=1000, Amplitude=2, Output=ON)",
    "is_group_header": false,
-   "uid": "ID#:DEMO20044",
+   "uid": "ID#:DEMO20045",
    "tip": "Action",
    "module": {
     "adaptor": "Sequence",
@@ -2624,7 +2678,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20044",
+    "Id": "ID#:DEMO20045",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -2642,7 +2696,7 @@
    "sekans_adi": "6000. Analog Giriş Testleri"
   },
   {
-   "order": 45,
+   "order": 46,
    "grup": "Main",
    "step_id": "6001",
    "numara_tipi": "ana",
@@ -2650,7 +2704,7 @@
    "description": "AIN_BUF Tepe Gerilimi Testi",
    "aciklama_metni": "Numeric Limit Test, 0.95 <= x <= 1.05, V, Call MeasurePeakToPeak in OSC1.seq",
    "is_group_header": false,
-   "uid": "ID#:DEMO20045",
+   "uid": "ID#:DEMO20046",
    "tip": "NumericLimitTest",
    "module": {
     "adaptor": "Sequence",
@@ -2673,7 +2727,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20045",
+    "Id": "ID#:DEMO20046",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -2708,15 +2762,15 @@
    "sekans_adi": "6000. Analog Giriş Testleri"
   },
   {
-   "order": 46,
+   "order": 47,
    "grup": "Main",
    "step_id": null,
    "numara_tipi": null,
    "is_numbered": false,
-   "description": "K3 Analog Giriş Rölesini Ayır",
+   "description": "K3 Analog Giriş Rölesini Aç",
    "aciklama_metni": "Call OpenRelay in RLY1.seq (Relay=K3)",
    "is_group_header": false,
-   "uid": "ID#:DEMO20046",
+   "uid": "ID#:DEMO20047",
    "tip": "Action",
    "module": {
     "adaptor": "Sequence",
@@ -2744,7 +2798,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20046",
+    "Id": "ID#:DEMO20047",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -2758,11 +2812,11 @@
     "sekans": "OpenRelay"
    },
    "subsequence": null,
-   "text": "Adim: K3 Analog Giriş Rölesini Ayır  Tip: Action",
+   "text": "Adim: K3 Analog Giriş Rölesini Aç  Tip: Action",
    "sekans_adi": "6000. Analog Giriş Testleri"
   },
   {
-   "order": 47,
+   "order": 48,
    "grup": "Main",
    "step_id": "6003",
    "numara_tipi": "ana",
@@ -2770,7 +2824,7 @@
    "description": "AIN_BUF Girişsiz Tepe Gerilimi Testi",
    "aciklama_metni": "Numeric Limit Test, 0 <= x <= 0.05, V, Call MeasurePeakToPeak in OSC1.seq",
    "is_group_header": false,
-   "uid": "ID#:DEMO20047",
+   "uid": "ID#:DEMO20048",
    "tip": "NumericLimitTest",
    "module": {
     "adaptor": "Sequence",
@@ -2793,7 +2847,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20047",
+    "Id": "ID#:DEMO20048",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -2828,15 +2882,15 @@
    "sekans_adi": "6000. Analog Giriş Testleri"
   },
   {
-   "order": 48,
+   "order": 49,
    "grup": "Main",
    "step_id": null,
    "numara_tipi": null,
    "is_numbered": false,
-   "description": "K3 Analog Giriş Rölesini Bağla",
+   "description": "K3 Analog Giriş Rölesini Kapat",
    "aciklama_metni": "Call CloseRelay in RLY1.seq (Relay=K3)",
    "is_group_header": false,
-   "uid": "ID#:DEMO20048",
+   "uid": "ID#:DEMO20049",
    "tip": "Action",
    "module": {
     "adaptor": "Sequence",
@@ -2864,7 +2918,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20048",
+    "Id": "ID#:DEMO20049",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -2878,11 +2932,11 @@
     "sekans": "CloseRelay"
    },
    "subsequence": null,
-   "text": "Adim: K3 Analog Giriş Rölesini Bağla  Tip: Action",
+   "text": "Adim: K3 Analog Giriş Rölesini Kapat  Tip: Action",
    "sekans_adi": "6000. Analog Giriş Testleri"
   },
   {
-   "order": 49,
+   "order": 50,
    "grup": "Main",
    "step_id": null,
    "numara_tipi": null,
@@ -2890,7 +2944,7 @@
    "description": "SG1 Çıkışını Kapat",
    "aciklama_metni": "Call SetOutput in SG1.seq (Output=OFF)",
    "is_group_header": false,
-   "uid": "ID#:DEMO20049",
+   "uid": "ID#:DEMO20050",
    "tip": "Action",
    "module": {
     "adaptor": "Sequence",
@@ -2918,7 +2972,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20049",
+    "Id": "ID#:DEMO20050",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -2936,7 +2990,7 @@
    "sekans_adi": "6000. Analog Giriş Testleri"
   },
   {
-   "order": 50,
+   "order": 51,
    "grup": "Main",
    "step_id": null,
    "numara_tipi": null,
@@ -2944,7 +2998,7 @@
    "description": "PS2 4 V Ayarla ve Çıkışı Aç",
    "aciklama_metni": "Call SetVoltage in PS2.seq (Voltage=4, CurrentLimit=0.1, Output=ON)",
    "is_group_header": false,
-   "uid": "ID#:DEMO20050",
+   "uid": "ID#:DEMO20051",
    "tip": "Action",
    "module": {
     "adaptor": "Sequence",
@@ -2980,7 +3034,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20050",
+    "Id": "ID#:DEMO20051",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -2998,7 +3052,7 @@
    "sekans_adi": "6000. Analog Giriş Testleri"
   },
   {
-   "order": 51,
+   "order": 52,
    "grup": "Main",
    "step_id": "6002",
    "numara_tipi": "ana",
@@ -3006,7 +3060,7 @@
    "description": "AIN ADC Okuma Testi",
    "aciklama_metni": "Numeric Limit Test, 1.98 <= x <= 2.02, V, Call ReadAdc in UART1.seq",
    "is_group_header": false,
-   "uid": "ID#:DEMO20051",
+   "uid": "ID#:DEMO20052",
    "tip": "NumericLimitTest",
    "module": {
     "adaptor": "Sequence",
@@ -3029,7 +3083,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20051",
+    "Id": "ID#:DEMO20052",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -3064,7 +3118,7 @@
    "sekans_adi": "6000. Analog Giriş Testleri"
   },
   {
-   "order": 52,
+   "order": 53,
    "grup": "Main",
    "step_id": null,
    "numara_tipi": null,
@@ -3072,7 +3126,7 @@
    "description": "PS2 Çıkışını Kapat",
    "aciklama_metni": "Call SetOutput in PS2.seq (Output=OFF)",
    "is_group_header": false,
-   "uid": "ID#:DEMO20052",
+   "uid": "ID#:DEMO20053",
    "tip": "Action",
    "module": {
     "adaptor": "Sequence",
@@ -3100,7 +3154,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20052",
+    "Id": "ID#:DEMO20053",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -3118,15 +3172,15 @@
    "sekans_adi": "6000. Analog Giriş Testleri"
   },
   {
-   "order": 53,
+   "order": 54,
    "grup": "Main",
    "step_id": null,
    "numara_tipi": null,
    "is_numbered": false,
-   "description": "K3 Analog Giriş Rölesini Ayır",
+   "description": "K3 Analog Giriş Rölesini Aç",
    "aciklama_metni": "Call OpenRelay in RLY1.seq (Relay=K3)",
    "is_group_header": false,
-   "uid": "ID#:DEMO20053",
+   "uid": "ID#:DEMO20054",
    "tip": "Action",
    "module": {
     "adaptor": "Sequence",
@@ -3154,7 +3208,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20053",
+    "Id": "ID#:DEMO20054",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -3168,11 +3222,11 @@
     "sekans": "OpenRelay"
    },
    "subsequence": null,
-   "text": "Adim: K3 Analog Giriş Rölesini Ayır  Tip: Action",
+   "text": "Adim: K3 Analog Giriş Rölesini Aç  Tip: Action",
    "sekans_adi": "6000. Analog Giriş Testleri"
   },
   {
-   "order": 54,
+   "order": 55,
    "grup": "Main",
    "step_id": "7000",
    "numara_tipi": "ana",
@@ -3180,7 +3234,7 @@
    "description": "Dijital Giriş Testleri",
    "aciklama_metni": "Pass/Fail Test,  Call 7000. Dijital Giriş Testleri in <Current File>",
    "is_group_header": false,
-   "uid": "ID#:DEMO20054",
+   "uid": "ID#:DEMO20055",
    "tip": "PassFailTest",
    "module": {
     "adaptor": "Sequence",
@@ -3203,7 +3257,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20054",
+    "Id": "ID#:DEMO20055",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -3221,7 +3275,7 @@
    "sekans_adi": "MainSequence"
   },
   {
-   "order": 55,
+   "order": 56,
    "grup": "Main",
    "step_id": null,
    "numara_tipi": null,
@@ -3229,63 +3283,12 @@
    "description": "For",
    "aciklama_metni": "Locals.i = 0; Locals.i < 2; Locals.i += 1",
    "is_group_header": false,
-   "uid": "ID#:DEMO20055",
+   "uid": "ID#:DEMO20056",
    "tip": "NI_Flow_For",
    "module": null,
    "ayarlar": {
     "on_kosul": null,
     "ifade": "Locals.i = 0; Locals.i < 2; Locals.i += 1",
-    "veri_kaynagi": null,
-    "durum_ifadesi": null,
-    "on_ifade": null,
-    "son_ifade": null,
-    "dongu_tipi": null,
-    "gecerse": null,
-    "kalirsa": null
-   },
-   "ozellikler": {
-    "Id": "ID#:DEMO20055",
-    "Mode": "Normal",
-    "PassAct": "Next",
-    "FailAct": "Next",
-    "LoopType": "NoLooping",
-    "PrecondIntExe": 0,
-    "Requirements.Links": []
-   },
-   "limit": null,
-   "calls_subsequence": null,
-   "subsequence": null,
-   "text": "Adim: For  Tip: NI_Flow_For",
-   "sekans_adi": "7000. Dijital Giriş Testleri"
-  },
-  {
-   "order": 56,
-   "grup": "Main",
-   "step_id": null,
-   "numara_tipi": null,
-   "is_numbered": false,
-   "description": "DIN Tarama Rölesini Bağla",
-   "aciklama_metni": "Call CloseRelay in RLY1.seq (Relay=Locals.Role[Locals.i])",
-   "is_group_header": false,
-   "uid": "ID#:DEMO20056",
-   "tip": "Action",
-   "module": {
-    "adaptor": "Sequence",
-    "dosya_yolu": "RLY1.seq",
-    "sekans": "CloseRelay",
-    "dll": null,
-    "fonksiyon": null,
-    "parametre_kaynagi": "SData.ActualArgs",
-    "parametreler": [
-     {
-      "ad": "Relay",
-      "deger": "Locals.Role[Locals.i]"
-     }
-    ]
-   },
-   "ayarlar": {
-    "on_kosul": null,
-    "ifade": null,
     "veri_kaynagi": null,
     "durum_ifadesi": null,
     "on_ifade": null,
@@ -3304,12 +3307,9 @@
     "Requirements.Links": []
    },
    "limit": null,
-   "calls_subsequence": {
-    "dosya": "RLY1.seq",
-    "sekans": "CloseRelay"
-   },
+   "calls_subsequence": null,
    "subsequence": null,
-   "text": "Adim: DIN Tarama Rölesini Bağla  Tip: Action",
+   "text": "Adim: For  Tip: NI_Flow_For",
    "sekans_adi": "7000. Dijital Giriş Testleri"
   },
   {
@@ -3318,15 +3318,15 @@
    "step_id": null,
    "numara_tipi": null,
    "is_numbered": false,
-   "description": "DIN Tarama Rölesini Ayır",
-   "aciklama_metni": "Call OpenRelay in RLY1.seq (Relay=Locals.Role[Locals.i])",
+   "description": "DIN Tarama Rölesini Bağla",
+   "aciklama_metni": "Call CloseRelay in RLY1.seq (Relay=Locals.Role[Locals.i])",
    "is_group_header": false,
    "uid": "ID#:DEMO20057",
    "tip": "Action",
    "module": {
     "adaptor": "Sequence",
     "dosya_yolu": "RLY1.seq",
-    "sekans": "OpenRelay",
+    "sekans": "CloseRelay",
     "dll": null,
     "fonksiyon": null,
     "parametre_kaynagi": "SData.ActualArgs",
@@ -3360,10 +3360,10 @@
    "limit": null,
    "calls_subsequence": {
     "dosya": "RLY1.seq",
-    "sekans": "OpenRelay"
+    "sekans": "CloseRelay"
    },
    "subsequence": null,
-   "text": "Adim: DIN Tarama Rölesini Ayır  Tip: Action",
+   "text": "Adim: DIN Tarama Rölesini Bağla  Tip: Action",
    "sekans_adi": "7000. Dijital Giriş Testleri"
   },
   {
@@ -3372,12 +3372,25 @@
    "step_id": null,
    "numara_tipi": null,
    "is_numbered": false,
-   "description": "End",
-   "aciklama_metni": "",
+   "description": "DIN Tarama Rölesini Ayır",
+   "aciklama_metni": "Call OpenRelay in RLY1.seq (Relay=Locals.Role[Locals.i])",
    "is_group_header": false,
    "uid": "ID#:DEMO20058",
-   "tip": "NI_Flow_End",
-   "module": null,
+   "tip": "Action",
+   "module": {
+    "adaptor": "Sequence",
+    "dosya_yolu": "RLY1.seq",
+    "sekans": "OpenRelay",
+    "dll": null,
+    "fonksiyon": null,
+    "parametre_kaynagi": "SData.ActualArgs",
+    "parametreler": [
+     {
+      "ad": "Relay",
+      "deger": "Locals.Role[Locals.i]"
+     }
+    ]
+   },
    "ayarlar": {
     "on_kosul": null,
     "ifade": null,
@@ -3399,9 +3412,12 @@
     "Requirements.Links": []
    },
    "limit": null,
-   "calls_subsequence": null,
+   "calls_subsequence": {
+    "dosya": "RLY1.seq",
+    "sekans": "OpenRelay"
+   },
    "subsequence": null,
-   "text": "Adim: End  Tip: NI_Flow_End",
+   "text": "Adim: DIN Tarama Rölesini Ayır  Tip: Action",
    "sekans_adi": "7000. Dijital Giriş Testleri"
   },
   {
@@ -3410,10 +3426,48 @@
    "step_id": null,
    "numara_tipi": null,
    "is_numbered": false,
+   "description": "End",
+   "aciklama_metni": "",
+   "is_group_header": false,
+   "uid": "ID#:DEMO20059",
+   "tip": "NI_Flow_End",
+   "module": null,
+   "ayarlar": {
+    "on_kosul": null,
+    "ifade": null,
+    "veri_kaynagi": null,
+    "durum_ifadesi": null,
+    "on_ifade": null,
+    "son_ifade": null,
+    "dongu_tipi": null,
+    "gecerse": null,
+    "kalirsa": null
+   },
+   "ozellikler": {
+    "Id": "ID#:DEMO20059",
+    "Mode": "Normal",
+    "PassAct": "Next",
+    "FailAct": "Next",
+    "LoopType": "NoLooping",
+    "PrecondIntExe": 0,
+    "Requirements.Links": []
+   },
+   "limit": null,
+   "calls_subsequence": null,
+   "subsequence": null,
+   "text": "Adim: End  Tip: NI_Flow_End",
+   "sekans_adi": "7000. Dijital Giriş Testleri"
+  },
+  {
+   "order": 60,
+   "grup": "Main",
+   "step_id": null,
+   "numara_tipi": null,
+   "is_numbered": false,
    "description": "Hazırlık 17",
    "aciklama_metni": "Call DoStep17 in HELPER.seq",
    "is_group_header": false,
-   "uid": "ID#:DEMO20059",
+   "uid": "ID#:DEMO20060",
    "tip": "Action",
    "module": {
     "adaptor": "Sequence",
@@ -3436,7 +3490,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20059",
+    "Id": "ID#:DEMO20060",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -3454,7 +3508,7 @@
    "sekans_adi": "7000. Dijital Giriş Testleri"
   },
   {
-   "order": 60,
+   "order": 61,
    "grup": "Main",
    "step_id": null,
    "numara_tipi": null,
@@ -3462,7 +3516,7 @@
    "description": "DIO1 Kanal 0 Çıkışını LOW Yap",
    "aciklama_metni": "Call WriteLine in DIO1.seq (Line=0, Value=LOW)",
    "is_group_header": false,
-   "uid": "ID#:DEMO20060",
+   "uid": "ID#:DEMO20061",
    "tip": "Action",
    "module": {
     "adaptor": "Sequence",
@@ -3494,7 +3548,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20060",
+    "Id": "ID#:DEMO20061",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -3512,7 +3566,7 @@
    "sekans_adi": "7000. Dijital Giriş Testleri"
   },
   {
-   "order": 61,
+   "order": 62,
    "grup": "Main",
    "step_id": "7001",
    "numara_tipi": "ana",
@@ -3520,7 +3574,7 @@
    "description": "DIN1 Düşük Seviye Testi",
    "aciklama_metni": "Numeric Limit Test, 0 <= x <= 0.5, V, Call MeasureDCVoltage in DMM_MUX1.seq",
    "is_group_header": false,
-   "uid": "ID#:DEMO20061",
+   "uid": "ID#:DEMO20062",
    "tip": "NumericLimitTest",
    "module": {
     "adaptor": "Sequence",
@@ -3543,7 +3597,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20061",
+    "Id": "ID#:DEMO20062",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -3578,7 +3632,7 @@
    "sekans_adi": "7000. Dijital Giriş Testleri"
   },
   {
-   "order": 62,
+   "order": 63,
    "grup": "Main",
    "step_id": null,
    "numara_tipi": null,
@@ -3586,7 +3640,7 @@
    "description": "DIO1 Kanal 0 Çıkışını HIGH Yap",
    "aciklama_metni": "Call WriteLine in DIO1.seq (Line=0, Value=HIGH)",
    "is_group_header": false,
-   "uid": "ID#:DEMO20062",
+   "uid": "ID#:DEMO20063",
    "tip": "Action",
    "module": {
     "adaptor": "Sequence",
@@ -3618,7 +3672,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20062",
+    "Id": "ID#:DEMO20063",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -3636,7 +3690,7 @@
    "sekans_adi": "7000. Dijital Giriş Testleri"
   },
   {
-   "order": 63,
+   "order": 64,
    "grup": "Main",
    "step_id": "7002",
    "numara_tipi": "ana",
@@ -3644,7 +3698,7 @@
    "description": "DIN1 Yüksek Seviye Testi",
    "aciklama_metni": "Numeric Limit Test, 3.0 <= x <= 3.4, V, Call MeasureDCVoltage in DMM_MUX1.seq",
    "is_group_header": false,
-   "uid": "ID#:DEMO20063",
+   "uid": "ID#:DEMO20064",
    "tip": "NumericLimitTest",
    "module": {
     "adaptor": "Sequence",
@@ -3667,7 +3721,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20063",
+    "Id": "ID#:DEMO20064",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -3702,7 +3756,7 @@
    "sekans_adi": "7000. Dijital Giriş Testleri"
   },
   {
-   "order": 64,
+   "order": 65,
    "grup": "Main",
    "step_id": null,
    "numara_tipi": null,
@@ -3710,7 +3764,7 @@
    "description": "DIO1 Kanal 1 Çıkışını LOW Yap",
    "aciklama_metni": "Call WriteLine in DIO1.seq (Line=1, Value=LOW)",
    "is_group_header": false,
-   "uid": "ID#:DEMO20064",
+   "uid": "ID#:DEMO20065",
    "tip": "Action",
    "module": {
     "adaptor": "Sequence",
@@ -3742,7 +3796,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20064",
+    "Id": "ID#:DEMO20065",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -3760,7 +3814,7 @@
    "sekans_adi": "7000. Dijital Giriş Testleri"
   },
   {
-   "order": 65,
+   "order": 66,
    "grup": "Main",
    "step_id": "7005",
    "numara_tipi": "ana",
@@ -3768,7 +3822,7 @@
    "description": "DIN2 Düşük Seviye Testi",
    "aciklama_metni": "Numeric Limit Test, 0 <= x <= 0.5, V, Call MeasureDCVoltage in DMM_MUX1.seq",
    "is_group_header": false,
-   "uid": "ID#:DEMO20065",
+   "uid": "ID#:DEMO20066",
    "tip": "NumericLimitTest",
    "module": {
     "adaptor": "Sequence",
@@ -3791,7 +3845,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20065",
+    "Id": "ID#:DEMO20066",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -3826,7 +3880,7 @@
    "sekans_adi": "7000. Dijital Giriş Testleri"
   },
   {
-   "order": 66,
+   "order": 67,
    "grup": "Main",
    "step_id": null,
    "numara_tipi": null,
@@ -3834,7 +3888,7 @@
    "description": "Röleyi Bağla",
    "aciklama_metni": "Call CloseRelay in RLY1.seq (Relay=Locals.SecilenRole)",
    "is_group_header": false,
-   "uid": "ID#:DEMO20066",
+   "uid": "ID#:DEMO20067",
    "tip": "Action",
    "module": {
     "adaptor": "Sequence",
@@ -3862,7 +3916,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20066",
+    "Id": "ID#:DEMO20067",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -3880,7 +3934,7 @@
    "sekans_adi": "7000. Dijital Giriş Testleri"
   },
   {
-   "order": 67,
+   "order": 68,
    "grup": "Main",
    "step_id": null,
    "numara_tipi": null,
@@ -3888,7 +3942,7 @@
    "description": "SW1 anahtarını ON konumuna alın",
    "aciklama_metni": "Message Popup, SW1 anahtarını ON konumuna alın",
    "is_group_header": false,
-   "uid": "ID#:DEMO20067",
+   "uid": "ID#:DEMO20068",
    "tip": "MessagePopup",
    "module": null,
    "ayarlar": {
@@ -3903,7 +3957,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20067",
+    "Id": "ID#:DEMO20068",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -3918,7 +3972,7 @@
    "sekans_adi": "7000. Dijital Giriş Testleri"
   },
   {
-   "order": 68,
+   "order": 69,
    "grup": "Main",
    "step_id": "7003",
    "numara_tipi": "ana",
@@ -3926,7 +3980,7 @@
    "description": "CFG_MODE Düşük Seviye Testi",
    "aciklama_metni": "Numeric Limit Test, 0 <= x <= 0.4, V, Call MeasureDCVoltage in DMM_MUX1.seq",
    "is_group_header": false,
-   "uid": "ID#:DEMO20068",
+   "uid": "ID#:DEMO20069",
    "tip": "NumericLimitTest",
    "module": {
     "adaptor": "Sequence",
@@ -3949,7 +4003,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20068",
+    "Id": "ID#:DEMO20069",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -3984,7 +4038,7 @@
    "sekans_adi": "7000. Dijital Giriş Testleri"
   },
   {
-   "order": 69,
+   "order": 70,
    "grup": "Main",
    "step_id": null,
    "numara_tipi": null,
@@ -3992,7 +4046,7 @@
    "description": "SW1 anahtarını OFF konumuna alın",
    "aciklama_metni": "Message Popup, SW1 anahtarını OFF konumuna alın",
    "is_group_header": false,
-   "uid": "ID#:DEMO20069",
+   "uid": "ID#:DEMO20070",
    "tip": "MessagePopup",
    "module": null,
    "ayarlar": {
@@ -4007,7 +4061,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20069",
+    "Id": "ID#:DEMO20070",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -4022,7 +4076,7 @@
    "sekans_adi": "7000. Dijital Giriş Testleri"
   },
   {
-   "order": 70,
+   "order": 71,
    "grup": "Main",
    "step_id": "7004",
    "numara_tipi": "ana",
@@ -4030,7 +4084,7 @@
    "description": "CFG_MODE Yüksek Seviye Testi",
    "aciklama_metni": "Numeric Limit Test, 3.0 <= x <= 3.4, V, Call MeasureDCVoltage in DMM_MUX1.seq",
    "is_group_header": false,
-   "uid": "ID#:DEMO20070",
+   "uid": "ID#:DEMO20071",
    "tip": "NumericLimitTest",
    "module": {
     "adaptor": "Sequence",
@@ -4053,7 +4107,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20070",
+    "Id": "ID#:DEMO20071",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -4088,7 +4142,7 @@
    "sekans_adi": "7000. Dijital Giriş Testleri"
   },
   {
-   "order": 71,
+   "order": 72,
    "grup": "Main",
    "step_id": "8000",
    "numara_tipi": "ana",
@@ -4096,7 +4150,7 @@
    "description": "Anahtarlı Çıkış Testleri",
    "aciklama_metni": "Pass/Fail Test,  Call 8000. Anahtarlı Çıkış Testleri in <Current File>",
    "is_group_header": false,
-   "uid": "ID#:DEMO20071",
+   "uid": "ID#:DEMO20072",
    "tip": "PassFailTest",
    "module": {
     "adaptor": "Sequence",
@@ -4119,7 +4173,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20071",
+    "Id": "ID#:DEMO20072",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -4137,7 +4191,7 @@
    "sekans_adi": "MainSequence"
   },
   {
-   "order": 72,
+   "order": 73,
    "grup": "Main",
    "step_id": null,
    "numara_tipi": null,
@@ -4145,7 +4199,7 @@
    "description": "FPGA Komutu: OUT_EN Yüksek",
    "aciklama_metni": "Call WriteRegister in UART1.seq (Register=OUT_EN, Value=1)",
    "is_group_header": false,
-   "uid": "ID#:DEMO20072",
+   "uid": "ID#:DEMO20073",
    "tip": "Action",
    "module": {
     "adaptor": "Sequence",
@@ -4177,7 +4231,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20072",
+    "Id": "ID#:DEMO20073",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -4195,7 +4249,7 @@
    "sekans_adi": "8000. Anahtarlı Çıkış Testleri"
   },
   {
-   "order": 73,
+   "order": 74,
    "grup": "Main",
    "step_id": null,
    "numara_tipi": null,
@@ -4203,7 +4257,7 @@
    "description": "If",
    "aciklama_metni": "FileGlobals.FanVar == True",
    "is_group_header": false,
-   "uid": "ID#:DEMO20073",
+   "uid": "ID#:DEMO20074",
    "tip": "NI_Flow_If",
    "module": null,
    "ayarlar": {
@@ -4218,7 +4272,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20073",
+    "Id": "ID#:DEMO20074",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -4233,7 +4287,7 @@
    "sekans_adi": "8000. Anahtarlı Çıkış Testleri"
   },
   {
-   "order": 74,
+   "order": 75,
    "grup": "Main",
    "step_id": null,
    "numara_tipi": null,
@@ -4241,7 +4295,7 @@
    "description": "PS3 12 V Fan Beslemesini Aç",
    "aciklama_metni": "Call SetVoltage in PS3.seq (Voltage=12, CurrentLimit=1, Output=ON)",
    "is_group_header": false,
-   "uid": "ID#:DEMO20074",
+   "uid": "ID#:DEMO20075",
    "tip": "Action",
    "module": {
     "adaptor": "Sequence",
@@ -4277,7 +4331,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20074",
+    "Id": "ID#:DEMO20075",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -4295,7 +4349,7 @@
    "sekans_adi": "8000. Anahtarlı Çıkış Testleri"
   },
   {
-   "order": 75,
+   "order": 76,
    "grup": "Main",
    "step_id": null,
    "numara_tipi": null,
@@ -4303,7 +4357,7 @@
    "description": "End",
    "aciklama_metni": "",
    "is_group_header": false,
-   "uid": "ID#:DEMO20075",
+   "uid": "ID#:DEMO20076",
    "tip": "NI_Flow_End",
    "module": null,
    "ayarlar": {
@@ -4318,7 +4372,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20075",
+    "Id": "ID#:DEMO20076",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -4333,7 +4387,7 @@
    "sekans_adi": "8000. Anahtarlı Çıkış Testleri"
   },
   {
-   "order": 76,
+   "order": 77,
    "grup": "Main",
    "step_id": "8001",
    "numara_tipi": "ana",
@@ -4341,7 +4395,7 @@
    "description": "OUT_5V Boşta Gerilim Testi",
    "aciklama_metni": "Numeric Limit Test, 4.8 <= x <= 5.2, V, Call MeasureDCVoltage in DMM_MUX1.seq",
    "is_group_header": false,
-   "uid": "ID#:DEMO20076",
+   "uid": "ID#:DEMO20077",
    "tip": "NumericLimitTest",
    "module": {
     "adaptor": "Sequence",
@@ -4364,7 +4418,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20076",
+    "Id": "ID#:DEMO20077",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -4399,7 +4453,7 @@
    "sekans_adi": "8000. Anahtarlı Çıkış Testleri"
   },
   {
-   "order": 77,
+   "order": 78,
    "grup": "Main",
    "step_id": null,
    "numara_tipi": null,
@@ -4407,7 +4461,7 @@
    "description": "EL1 Elektronik Yükü 0.5 A Ayarla",
    "aciklama_metni": "Call SetLoad in ELOAD1.seq (Current=0.5, Input=ON)",
    "is_group_header": false,
-   "uid": "ID#:DEMO20077",
+   "uid": "ID#:DEMO20078",
    "tip": "Action",
    "module": {
     "adaptor": "Sequence",
@@ -4439,7 +4493,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20077",
+    "Id": "ID#:DEMO20078",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -4457,7 +4511,7 @@
    "sekans_adi": "8000. Anahtarlı Çıkış Testleri"
   },
   {
-   "order": 78,
+   "order": 79,
    "grup": "Main",
    "step_id": "8002",
    "numara_tipi": "ana",
@@ -4465,7 +4519,7 @@
    "description": "OUT_5V Yük Altında Gerilim Testi",
    "aciklama_metni": "Numeric Limit Test, 4.7 <= x <= 5.2, V, Call MeasureDCVoltage in DMM_MUX1.seq",
    "is_group_header": false,
-   "uid": "ID#:DEMO20078",
+   "uid": "ID#:DEMO20079",
    "tip": "NumericLimitTest",
    "module": {
     "adaptor": "Sequence",
@@ -4488,7 +4542,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20078",
+    "Id": "ID#:DEMO20079",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -4523,7 +4577,7 @@
    "sekans_adi": "8000. Anahtarlı Çıkış Testleri"
   },
   {
-   "order": 79,
+   "order": 80,
    "grup": "Main",
    "step_id": null,
    "numara_tipi": null,
@@ -4531,7 +4585,7 @@
    "description": "EL1 Elektronik Yükü Kapat",
    "aciklama_metni": "Call SetLoad in ELOAD1.seq (Input=OFF)",
    "is_group_header": false,
-   "uid": "ID#:DEMO20079",
+   "uid": "ID#:DEMO20080",
    "tip": "Action",
    "module": {
     "adaptor": "Sequence",
@@ -4559,7 +4613,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20079",
+    "Id": "ID#:DEMO20080",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -4577,7 +4631,7 @@
    "sekans_adi": "8000. Anahtarlı Çıkış Testleri"
   },
   {
-   "order": 80,
+   "order": 81,
    "grup": "Main",
    "step_id": null,
    "numara_tipi": null,
@@ -4585,7 +4639,7 @@
    "description": "FPGA Komutu: OUT_EN Düşük",
    "aciklama_metni": "Call WriteRegister in UART1.seq (Register=OUT_EN, Value=0)",
    "is_group_header": false,
-   "uid": "ID#:DEMO20080",
+   "uid": "ID#:DEMO20081",
    "tip": "Action",
    "module": {
     "adaptor": "Sequence",
@@ -4617,7 +4671,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20080",
+    "Id": "ID#:DEMO20081",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -4635,79 +4689,13 @@
    "sekans_adi": "8000. Anahtarlı Çıkış Testleri"
   },
   {
-   "order": 81,
+   "order": 82,
    "grup": "Main",
    "step_id": "8003",
    "numara_tipi": "ana",
    "is_numbered": true,
    "description": "OUT_5V Kapalı Gerilim Testi",
    "aciklama_metni": "Numeric Limit Test, 0 <= x <= 0.3, V, Call MeasureDCVoltage in DMM_MUX1.seq",
-   "is_group_header": false,
-   "uid": "ID#:DEMO20081",
-   "tip": "NumericLimitTest",
-   "module": {
-    "adaptor": "Sequence",
-    "dosya_yolu": "DMM_MUX1.seq",
-    "sekans": "MeasureDCVoltage",
-    "dll": null,
-    "fonksiyon": null,
-    "parametre_kaynagi": "SData.ActualArgs",
-    "parametreler": []
-   },
-   "ayarlar": {
-    "on_kosul": null,
-    "ifade": null,
-    "veri_kaynagi": "Step.Result.Value",
-    "durum_ifadesi": null,
-    "on_ifade": null,
-    "son_ifade": null,
-    "dongu_tipi": null,
-    "gecerse": null,
-    "kalirsa": null
-   },
-   "ozellikler": {
-    "Id": "ID#:DEMO20081",
-    "Mode": "Normal",
-    "PassAct": "Next",
-    "FailAct": "Next",
-    "LoopType": "NoLooping",
-    "PrecondIntExe": 0,
-    "Requirements.Links": []
-   },
-   "limit": {
-    "kosullar": [
-     {
-      "operator": ">=",
-      "value": 0
-     },
-     {
-      "operator": "<=",
-      "value": 0.3
-     }
-    ],
-    "alt_sinir": 0,
-    "ust_sinir": 0.3,
-    "nominal": null,
-    "karsilastirma": "GELE",
-    "birim": "V",
-    "sayi_formati": null
-   },
-   "calls_subsequence": {
-    "dosya": "DMM_MUX1.seq",
-    "sekans": "MeasureDCVoltage"
-   },
-   "subsequence": null,
-   "text": "Adim: OUT_5V Kapalı Gerilim Testi  Tip: NumericLimitTest",
-   "sekans_adi": "8000. Anahtarlı Çıkış Testleri"
-  },
-  {
-   "order": 82,
-   "grup": "Main",
-   "step_id": "8004",
-   "numara_tipi": "ana",
-   "is_numbered": true,
-   "description": "28V Gerilim Testi",
-   "aciklama_metni": "Numeric Limit Test, 22 <= x <= 25, V, Call MeasureDCVoltage in DMM_MUX1.seq",
    "is_group_header": false,
    "uid": "ID#:DEMO20082",
    "tip": "NumericLimitTest",
@@ -4744,6 +4732,72 @@
     "kosullar": [
      {
       "operator": ">=",
+      "value": 0
+     },
+     {
+      "operator": "<=",
+      "value": 0.3
+     }
+    ],
+    "alt_sinir": 0,
+    "ust_sinir": 0.3,
+    "nominal": null,
+    "karsilastirma": "GELE",
+    "birim": "V",
+    "sayi_formati": null
+   },
+   "calls_subsequence": {
+    "dosya": "DMM_MUX1.seq",
+    "sekans": "MeasureDCVoltage"
+   },
+   "subsequence": null,
+   "text": "Adim: OUT_5V Kapalı Gerilim Testi  Tip: NumericLimitTest",
+   "sekans_adi": "8000. Anahtarlı Çıkış Testleri"
+  },
+  {
+   "order": 83,
+   "grup": "Main",
+   "step_id": "8004",
+   "numara_tipi": "ana",
+   "is_numbered": true,
+   "description": "28V Gerilim Testi",
+   "aciklama_metni": "Numeric Limit Test, 22 <= x <= 25, V, Call MeasureDCVoltage in DMM_MUX1.seq",
+   "is_group_header": false,
+   "uid": "ID#:DEMO20083",
+   "tip": "NumericLimitTest",
+   "module": {
+    "adaptor": "Sequence",
+    "dosya_yolu": "DMM_MUX1.seq",
+    "sekans": "MeasureDCVoltage",
+    "dll": null,
+    "fonksiyon": null,
+    "parametre_kaynagi": "SData.ActualArgs",
+    "parametreler": []
+   },
+   "ayarlar": {
+    "on_kosul": null,
+    "ifade": null,
+    "veri_kaynagi": "Step.Result.Value",
+    "durum_ifadesi": null,
+    "on_ifade": null,
+    "son_ifade": null,
+    "dongu_tipi": null,
+    "gecerse": null,
+    "kalirsa": null
+   },
+   "ozellikler": {
+    "Id": "ID#:DEMO20083",
+    "Mode": "Normal",
+    "PassAct": "Next",
+    "FailAct": "Next",
+    "LoopType": "NoLooping",
+    "PrecondIntExe": 0,
+    "Requirements.Links": []
+   },
+   "limit": {
+    "kosullar": [
+     {
+      "operator": ">=",
       "value": 22
      },
      {
@@ -4767,7 +4821,7 @@
    "sekans_adi": "8000. Anahtarlı Çıkış Testleri"
   },
   {
-   "order": 83,
+   "order": 84,
    "grup": "Main",
    "step_id": "9000",
    "numara_tipi": "ana",
@@ -4775,61 +4829,12 @@
    "description": "Ürün Yazılımı ve Kapanış Testleri",
    "aciklama_metni": "Pass/Fail Test,  Call 9000. Ürün Yazılımı ve Kapanış Testleri in <Current File>",
    "is_group_header": false,
-   "uid": "ID#:DEMO20083",
+   "uid": "ID#:DEMO20084",
    "tip": "PassFailTest",
    "module": {
     "adaptor": "Sequence",
     "dosya_yolu": "90000002_demo.seq",
     "sekans": "9000. Ürün Yazılımı ve Kapanış Testleri",
-    "dll": null,
-    "fonksiyon": null,
-    "parametre_kaynagi": "SData.ActualArgs",
-    "parametreler": []
-   },
-   "ayarlar": {
-    "on_kosul": null,
-    "ifade": null,
-    "veri_kaynagi": null,
-    "durum_ifadesi": null,
-    "on_ifade": null,
-    "son_ifade": null,
-    "dongu_tipi": null,
-    "gecerse": null,
-    "kalirsa": null
-   },
-   "ozellikler": {
-    "Id": "ID#:DEMO20083",
-    "Mode": "Normal",
-    "PassAct": "Next",
-    "FailAct": "Next",
-    "LoopType": "NoLooping",
-    "PrecondIntExe": 0,
-    "Requirements.Links": []
-   },
-   "limit": null,
-   "calls_subsequence": {
-    "dosya": "90000002_demo.seq",
-    "sekans": "9000. Ürün Yazılımı ve Kapanış Testleri"
-   },
-   "subsequence": null,
-   "text": "Adim: Ürün Yazılımı ve Kapanış Testleri  Tip: PassFailTest",
-   "sekans_adi": "MainSequence"
-  },
-  {
-   "order": 84,
-   "grup": "Main",
-   "step_id": null,
-   "numara_tipi": null,
-   "is_numbered": false,
-   "description": "FPGA Yazılımını Sil",
-   "aciklama_metni": "Call EraseFpga in JTAG1.seq",
-   "is_group_header": false,
-   "uid": "ID#:DEMO20084",
-   "tip": "Action",
-   "module": {
-    "adaptor": "Sequence",
-    "dosya_yolu": "JTAG1.seq",
-    "sekans": "EraseFpga",
     "dll": null,
     "fonksiyon": null,
     "parametre_kaynagi": "SData.ActualArgs",
@@ -4857,29 +4862,37 @@
    },
    "limit": null,
    "calls_subsequence": {
-    "dosya": "JTAG1.seq",
-    "sekans": "EraseFpga"
+    "dosya": "90000002_demo.seq",
+    "sekans": "9000. Ürün Yazılımı ve Kapanış Testleri"
    },
    "subsequence": null,
-   "text": "Adim: FPGA Yazılımını Sil  Tip: Action",
-   "sekans_adi": "9000. Ürün Yazılımı ve Kapanış Testleri"
+   "text": "Adim: Ürün Yazılımı ve Kapanış Testleri  Tip: PassFailTest",
+   "sekans_adi": "MainSequence"
   },
   {
    "order": 85,
    "grup": "Main",
-   "step_id": "9001",
-   "numara_tipi": "ana",
-   "is_numbered": true,
-   "description": "DONE_LED Sönük Kontrolü (Silme Sonrası)",
-   "aciklama_metni": "Message Popup, DONE_LED Sönük Kontrolü (Silme Sonrası)? Düğmeler: YANIYOR, YANMIYOR",
+   "step_id": null,
+   "numara_tipi": null,
+   "is_numbered": false,
+   "description": "FPGA Yazılımını Sil",
+   "aciklama_metni": "Call EraseFpga in JTAG1.seq",
    "is_group_header": false,
    "uid": "ID#:DEMO20085",
-   "tip": "MessagePopup",
-   "module": null,
+   "tip": "Action",
+   "module": {
+    "adaptor": "Sequence",
+    "dosya_yolu": "JTAG1.seq",
+    "sekans": "EraseFpga",
+    "dll": null,
+    "fonksiyon": null,
+    "parametre_kaynagi": "SData.ActualArgs",
+    "parametreler": []
+   },
    "ayarlar": {
     "on_kosul": null,
     "ifade": null,
-    "veri_kaynagi": "Locals.buttonStatus == 2",
+    "veri_kaynagi": null,
     "durum_ifadesi": null,
     "on_ifade": null,
     "son_ifade": null,
@@ -4897,13 +4910,108 @@
     "Requirements.Links": []
    },
    "limit": null,
+   "calls_subsequence": {
+    "dosya": "JTAG1.seq",
+    "sekans": "EraseFpga"
+   },
+   "subsequence": null,
+   "text": "Adim: FPGA Yazılımını Sil  Tip: Action",
+   "sekans_adi": "9000. Ürün Yazılımı ve Kapanış Testleri"
+  },
+  {
+   "order": 86,
+   "grup": "Main",
+   "step_id": null,
+   "numara_tipi": null,
+   "is_numbered": false,
+   "description": "AWG1 Rölesini Aç",
+   "aciklama_metni": "Call OpenRelay in RLY1.seq (Relay=K7)",
+   "is_group_header": false,
+   "uid": "ID#:DEMO20086",
+   "tip": "Action",
+   "module": {
+    "adaptor": "Sequence",
+    "dosya_yolu": "RLY1.seq",
+    "sekans": "OpenRelay",
+    "dll": null,
+    "fonksiyon": null,
+    "parametre_kaynagi": "SData.ActualArgs",
+    "parametreler": [
+     {
+      "ad": "Relay",
+      "deger": "K7"
+     }
+    ]
+   },
+   "ayarlar": {
+    "on_kosul": null,
+    "ifade": null,
+    "veri_kaynagi": null,
+    "durum_ifadesi": null,
+    "on_ifade": null,
+    "son_ifade": null,
+    "dongu_tipi": null,
+    "gecerse": null,
+    "kalirsa": null
+   },
+   "ozellikler": {
+    "Id": "ID#:DEMO20086",
+    "Mode": "Normal",
+    "PassAct": "Next",
+    "FailAct": "Next",
+    "LoopType": "NoLooping",
+    "PrecondIntExe": 0,
+    "Requirements.Links": []
+   },
+   "limit": null,
+   "calls_subsequence": {
+    "dosya": "RLY1.seq",
+    "sekans": "OpenRelay"
+   },
+   "subsequence": null,
+   "text": "Adim: AWG1 Rölesini Aç  Tip: Action",
+   "sekans_adi": "9000. Ürün Yazılımı ve Kapanış Testleri"
+  },
+  {
+   "order": 87,
+   "grup": "Main",
+   "step_id": "9001",
+   "numara_tipi": "ana",
+   "is_numbered": true,
+   "description": "DONE_LED Sönük Kontrolü (Silme Sonrası)",
+   "aciklama_metni": "Message Popup, DONE_LED Sönük Kontrolü (Silme Sonrası)? Düğmeler: YANIYOR, YANMIYOR",
+   "is_group_header": false,
+   "uid": "ID#:DEMO20087",
+   "tip": "MessagePopup",
+   "module": null,
+   "ayarlar": {
+    "on_kosul": null,
+    "ifade": null,
+    "veri_kaynagi": "Locals.buttonStatus == 2",
+    "durum_ifadesi": null,
+    "on_ifade": null,
+    "son_ifade": null,
+    "dongu_tipi": null,
+    "gecerse": null,
+    "kalirsa": null
+   },
+   "ozellikler": {
+    "Id": "ID#:DEMO20087",
+    "Mode": "Normal",
+    "PassAct": "Next",
+    "FailAct": "Next",
+    "LoopType": "NoLooping",
+    "PrecondIntExe": 0,
+    "Requirements.Links": []
+   },
+   "limit": null,
    "calls_subsequence": null,
    "subsequence": null,
    "text": "Adim: DONE_LED Sönük Kontrolü (Silme Sonrası)  Tip: MessagePopup",
    "sekans_adi": "9000. Ürün Yazılımı ve Kapanış Testleri"
   },
   {
-   "order": 86,
+   "order": 88,
    "grup": "Main",
    "step_id": "9002",
    "numara_tipi": "ana",
@@ -4911,7 +5019,7 @@
    "description": "28V_IN Giriş Akım Testi (Silme Sonrası)",
    "aciklama_metni": "Numeric Limit Test, 50 <= x <= 150, mA, Call ReadOutputCurrent in PS1.seq",
    "is_group_header": false,
-   "uid": "ID#:DEMO20086",
+   "uid": "ID#:DEMO20088",
    "tip": "NumericLimitTest",
    "module": {
     "adaptor": "Sequence",
@@ -4934,7 +5042,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20086",
+    "Id": "ID#:DEMO20088",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -4969,7 +5077,7 @@
    "sekans_adi": "9000. Ürün Yazılımı ve Kapanış Testleri"
   },
   {
-   "order": 87,
+   "order": 89,
    "grup": "Main",
    "step_id": null,
    "numara_tipi": null,
@@ -4977,7 +5085,7 @@
    "description": "FPGA Ürün Yazılımı Yükle",
    "aciklama_metni": "Call LoadFpga in JTAG1.seq (File=URUN_FW.bit)",
    "is_group_header": false,
-   "uid": "ID#:DEMO20087",
+   "uid": "ID#:DEMO20089",
    "tip": "Action",
    "module": {
     "adaptor": "Sequence",
@@ -5005,7 +5113,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20087",
+    "Id": "ID#:DEMO20089",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -5023,7 +5131,7 @@
    "sekans_adi": "9000. Ürün Yazılımı ve Kapanış Testleri"
   },
   {
-   "order": 88,
+   "order": 90,
    "grup": "Main",
    "step_id": "9003",
    "numara_tipi": "ana",
@@ -5031,7 +5139,7 @@
    "description": "DONE_LED Yanıyor Kontrolü (Ürün Yazılımı)",
    "aciklama_metni": "Message Popup, DONE_LED Yanıyor Kontrolü (Ürün Yazılımı)? Düğmeler: YANIYOR, YANMIYOR",
    "is_group_header": false,
-   "uid": "ID#:DEMO20088",
+   "uid": "ID#:DEMO20090",
    "tip": "MessagePopup",
    "module": null,
    "ayarlar": {
@@ -5046,7 +5154,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20088",
+    "Id": "ID#:DEMO20090",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -5061,7 +5169,7 @@
    "sekans_adi": "9000. Ürün Yazılımı ve Kapanış Testleri"
   },
   {
-   "order": 89,
+   "order": 91,
    "grup": "Main",
    "step_id": null,
    "numara_tipi": null,
@@ -5069,7 +5177,7 @@
    "description": "PS1 Çıkışını Kapat",
    "aciklama_metni": "Call SetOutput in PS1.seq (Output=OFF)",
    "is_group_header": false,
-   "uid": "ID#:DEMO20089",
+   "uid": "ID#:DEMO20091",
    "tip": "Action",
    "module": {
     "adaptor": "Sequence",
@@ -5097,7 +5205,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20089",
+    "Id": "ID#:DEMO20091",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -5115,7 +5223,7 @@
    "sekans_adi": "9000. Ürün Yazılımı ve Kapanış Testleri"
   },
   {
-   "order": 90,
+   "order": 92,
    "grup": "Main",
    "step_id": null,
    "numara_tipi": null,
@@ -5123,7 +5231,7 @@
    "description": "K1 Güç Rölesini Ayır",
    "aciklama_metni": "Call OpenRelay in RLY1.seq (Relay=K1)",
    "is_group_header": false,
-   "uid": "ID#:DEMO20090",
+   "uid": "ID#:DEMO20092",
    "tip": "Action",
    "module": {
     "adaptor": "Sequence",
@@ -5151,7 +5259,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20090",
+    "Id": "ID#:DEMO20092",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",
@@ -5169,7 +5277,7 @@
    "sekans_adi": "9000. Ürün Yazılımı ve Kapanış Testleri"
   },
   {
-   "order": 91,
+   "order": 93,
    "grup": "Main",
    "step_id": "9004",
    "numara_tipi": "ana",
@@ -5177,7 +5285,7 @@
    "description": "28V Güç Kesildi Gerilim Testi",
    "aciklama_metni": "Numeric Limit Test, 0 <= x <= 1, V, Call MeasureDCVoltage in DMM_MUX1.seq",
    "is_group_header": false,
-   "uid": "ID#:DEMO20091",
+   "uid": "ID#:DEMO20093",
    "tip": "NumericLimitTest",
    "module": {
     "adaptor": "Sequence",
@@ -5200,7 +5308,7 @@
     "kalirsa": null
    },
    "ozellikler": {
-    "Id": "ID#:DEMO20091",
+    "Id": "ID#:DEMO20093",
     "Mode": "Normal",
     "PassAct": "Next",
     "FailAct": "Next",

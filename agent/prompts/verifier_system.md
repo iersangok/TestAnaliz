@@ -118,7 +118,8 @@ yalnız denetim. Karar vermeden önce **ayrıntılı düşün**; kanıtı acele 
    (`test_icinde` testin kendi değişiklikleridir). Analiz bununla çelişiyorsa (kapalı kaynağı açık,
    kesik röleyi bağlı, silinmiş kodu yüklü saymak) major yaz. "belirsiz" bir durumu veya
    `yorumlayan` alanı olan bir yapay zeka yorumunu kesin gibi yazmak da hatadır. Sonucu etkilemeyen
-   bir durumun anılmaması hata değildir.
+   bir durumun anılmaması hata değildir. Adım adlarında "röleyi kapat" bağlantıyı kurar, "röleyi aç"
+   bağlantıyı keser; güç kaynağı ve üreteçte "kapat" çıkışı kapatır.
 
 ## Kanıta bağlılık (zorunlu)
 

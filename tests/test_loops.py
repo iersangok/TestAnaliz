@@ -1,9 +1,11 @@
 # -*- coding: utf-8 -*-
 """Katmanlar ve geri gonderme donguleri (sahte modelle; metin kalitesini olcmez)."""
+import contextlib
 import copy
 import json
 import threading
 import time
+import types
 
 import pytest
 
@@ -76,6 +78,68 @@ def test_block_finding_returns_to_analyst_even_if_repairs_spent(model, spent):
     s = block_controller.audit_card(DEMO, {})
     assert model.count('analist') == before + 1 and s['status'] == 'complete'
     assert model.calls[-2]['thinking'] is True
+
+
+@pytest.fixture
+def slow_audit(model, monkeypatch):
+    """Parcalar tek testlik; 2003 bulgulu, 3001 izin verilene kadar surer. Ayni anda kosan is sayilir."""
+    log = types.SimpleNamespace(release=threading.Event(), active=0, peak=0, order=[])
+    lock = threading.Lock()
+
+    @contextlib.contextmanager
+    def busy(name):
+        with lock:
+            log.active += 1
+            log.peak = max(log.peak, log.active)
+            log.order.append(name)
+        try:
+            time.sleep(.02)
+            yield
+        finally:
+            with lock:
+                log.active -= 1
+
+    def audit_chunk(card, fam, keys, cfg, logp=None):
+        with busy('denetim ' + keys[0]):
+            if keys == ['3001']:
+                log.freed = log.release.wait(5)
+            return {'findings': [dict(FINDING[0])] if keys == ['2003'] else [],
+                    'family_notes': [], 'escalated': []}
+    real = agentic.escalate_test
+
+    def escalate_test(card, test, cfg, **kw):
+        with busy('duzeltme ' + kw['key']):
+            r = real(card, test, cfg, **kw)
+        log.release.set()
+        return r
+    monkeypatch.setattr(block_controller, 'audit_chunk', audit_chunk)
+    monkeypatch.setattr(agentic, 'escalate_test', escalate_test)
+    for t in ('2001', '2002', '2003', '3001'):
+        run(t)
+    return log
+
+
+def test_fix_starts_without_waiting_for_other_chunks(slow_audit):
+    s = block_controller.audit_card(DEMO, {}, chunk_size=1, workers=2)
+    assert slow_audit.freed and s['status'] == 'complete'     # duzeltme, 3001 denetimi surerken bitti
+    assert slow_audit.order.index('denetim 2003') < slow_audit.order.index('duzeltme 2003')
+    assert slow_audit.order.count('duzeltme 2003') == 1
+
+
+@pytest.mark.parametrize('workers', [1, 2])
+def test_audits_and_fixes_share_the_call_limit(slow_audit, workers):
+    slow_audit.release.set()
+    block_controller.audit_card(DEMO, {}, chunk_size=1, workers=workers)
+    assert slow_audit.peak == workers and 'duzeltme 2003' in slow_audit.order
+
+
+def test_failed_chunk_does_not_stop_the_others(slow_audit, monkeypatch):
+    slow_audit.release.set()
+    ok = block_controller.audit_chunk
+    monkeypatch.setattr(block_controller, 'audit_chunk', lambda c, f, keys, *a, **k:
+                        1 / 0 if keys == ['2001'] else ok(c, f, keys, *a, **k))
+    s = block_controller.audit_card(DEMO, {}, chunk_size=1, workers=2)
+    assert s['chunk_errors'] == 1 and s['counts']['escalation_resolved'] == 1
 
 
 def test_block_escalation_limit_is_reported(model):

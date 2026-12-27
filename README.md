@@ -257,6 +257,8 @@ docs/analysis/<kart>/agentic_<kart>.json + .md  +  docs/reviews/agentic_validati
 - **Eskalasyon:** Blok Denetleyici veya dış tetikleyici, sonucu `escalate_test` ile
   mevcut round'dan devam ettirir. Onarım turları harcanmış olsa bile Blok Denetleyici için bir
   tur açılır; aynı test en çok 2 kez geri gönderilir, sonrası `needs_review` olarak raporlanır.
+  Düzeltme, bulguyu veren blok parçası biter bitmez başlar; uzun süren başka parçaları beklemez. Denetim
+  ve düzeltmeler aynı havuzdadır: denetim sürerken toplam eşzamanlı iş `block_workers` sayısını aşmaz.
 
 ### Birleştirme (merge) işleri
 

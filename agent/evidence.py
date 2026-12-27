@@ -9,6 +9,7 @@ import json
 import os
 import re
 import sys
+import threading
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'docs', 'analysis'))
@@ -18,6 +19,7 @@ import limits  # noqa: E402
 from limits import fmt_num, limit_text, normalize_unit  # noqa: E402,F401
 
 _CARDS = {}
+_CARD_LOCK = threading.Lock()
 # Baglam bilgileri ayri ayri kapatilabilir (DEVICE_STATE=0, NEIGHBOR_TESTS=0); etkileri olculebilsin
 OPTIONS = {'device_state': True, 'neighbors': True}
 
@@ -29,8 +31,11 @@ def set_options(cfg):
 
 
 def card_obj(card):
+    # Yurutme sirasi ve durum listesi adim nesnelerine bagli: es zamanli ilk yuklemede tek nesne kalmali
     if card not in _CARDS:
-        _CARDS[card] = core.AnCard(str(card))
+        with _CARD_LOCK:
+            if card not in _CARDS:
+                _CARDS[card] = core.AnCard(str(card))
     return _CARDS[card]
 
 

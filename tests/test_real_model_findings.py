@@ -101,3 +101,22 @@ def test_state_score_needs_every_expected_fact():
     g = {'durum': [['24 v'], ['k3'], ['ayrı', 'kesil']]}
     assert validate.state_missing({'analysis': {'q1': 'PS1 24V verir, K3 ayrıktır.'}}, g) == []
     assert validate.state_missing({'analysis': {'q1': 'PS1 28 V verir, K3 ayrıktır.'}}, g) == [['24 v']]
+
+
+def test_parallel_first_load_keeps_context(monkeypatch):
+    """Kart ilk kez ayni anda birkac is parcaciginda yuklenirse onceki testler ve cihaz durumu kaybolmaz."""
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+    real = evidence.core.AnCard
+
+    def slow(card):
+        time.sleep(0.05)
+        return real(card)
+    monkeypatch.setattr(evidence.core, 'AnCard', slow)
+    for name in ('_CARDS', '_EXEC_RANK', '_OCC_INDEX', '_INFER_CACHE'):
+        monkeypatch.setattr(evidence, name, {})
+    monkeypatch.setattr(agentic.device_state, '_TIMELINES', {})
+    with ThreadPoolExecutor(6) as ex:
+        cards = list(ex.map(lambda t: evidence.condition_card('90000002', t),
+                            ['8004', '7003', '6003', '5004', '8003', '7001']))
+    assert all(c['prior_tests'] and c['device_state'] for c in cards)

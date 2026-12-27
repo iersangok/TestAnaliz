@@ -409,8 +409,8 @@ $('r-save').addEventListener('click', async () => {
 
 // ---------------------------------------------------------------- sonuclar
 /* Kart Hata Bulma Asistani henuz bagli degil: dugme hazir oldugunu gosterir, aktarilmis gibi davranmaz. */
-function handoffButton(h, demo, tell) {
-  return el('button', {disabled: !h?.ready, title: h?.ready ? '' : (h?.reasons || ['Rapor hazır değil.']).join('\n'),
+function handoffButton(h, demo, tell, cls) {
+  return el('button', {class: cls, disabled: !h?.ready, title: h?.ready ? '' : (h?.reasons || ['Rapor hazır değil.']).join('\n'),
     onclick: () => tell(demo ? 'Demo sonucu aktarılmaz. Gerçek analizde rapor buradan aktarılacak.'
       : 'Henüz aktarılmadı: Kart Hata Bulma Asistanı bu uygulamaya bağlı değil. Şimdilik Sonuçlar ekranından JSON raporunu indirebilirsiniz.')}, 'Kart Hata Bulma Asistanına aktar');
 }
@@ -428,7 +428,7 @@ async function loadResults() {
   const n = R.doc.counts; $('r-sum').textContent = n.tests + ' test, ' + n.needs_review + ' incelenecek' + (n.missing ? ', ' + n.missing + ' analiz edilmedi' : '') + '. ' + R.doc.generated_at;
   if (!window.TA_API) $('r-dl').replaceChildren(...['json', 'md'].map(k => el('a', {href: '/api/download?kind=' + k + '&' + q}, k === 'json' ? 'JSON indir' : 'Markdown indir')));
   const h = R.doc.handoff || {ready: false, reasons: ['Bu rapor eski sürümle yazılmış; analizi yeniden çalıştırın.']}, note = el('p', {class: 'msg', role: 'status'});
-  $('r-handoff').replaceChildren(handoffButton(h, R.demo, t => { note.textContent = t; }), note,
+  $('r-handoff').replaceChildren(handoffButton(h, R.demo, t => { note.textContent = t; }, 'neon'), note,
     ...(h.ready ? [] : [el('ul', {}, h.reasons.map(x => el('li', {}, x)))]));
   drawList(); overview();
 }

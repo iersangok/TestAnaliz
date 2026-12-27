@@ -27,6 +27,12 @@ button{background:var(--raise);border:1px solid var(--edge);border-radius:5px;pa
 button:hover{background:var(--hover)}button:disabled{opacity:.5;cursor:default}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:500}.primary:hover{background:#6be6f6}
+.neon{position:relative;overflow:hidden;min-height:50px;font-size:18px;font-weight:600;color:var(--on-accent);border:1px solid #9af4ff;background:linear-gradient(180deg,#5bf0ff,var(--accent) 45%,#10b4e8);box-shadow:0 0 6px #19e3ffb0,0 0 24px #19e3ff66;transition:box-shadow .2s}
+.neon:hover{background:linear-gradient(180deg,#8af5ff,#3be8ff 45%,#19c3f5);box-shadow:0 0 10px #19e3ff,0 0 38px #19e3ff99}
+.neon::after{content:"";position:absolute;inset:0 auto 0 -40%;width:30%;background:linear-gradient(100deg,transparent,#fff9,transparent);transform:skewX(-18deg)}
+.neon:hover::after{left:115%;transition:left .6s}
+.neon:disabled{opacity:1;color:var(--soft);background:none;border:1px dashed var(--edge);box-shadow:none}.neon:disabled::after{display:none}
+@media(prefers-reduced-motion:reduce){.neon::after{display:none}}
 .link{background:none;border:0;padding:4px 6px;min-height:0;text-decoration:underline;text-underline-offset:3px}
 input:not([type=checkbox]):not([type=file]),select{background:var(--field);border:1px solid var(--edge);border-radius:5px;padding:7px 9px;min-height:38px;width:100%}
 input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent);flex:none}
@@ -37,7 +43,7 @@ summary{cursor:pointer;padding:4px 0}
 
 .top{display:flex;align-items:center;gap:26px;padding:8px 22px;border-bottom:1px solid var(--edge);flex:none;flex-wrap:wrap}
 .brand{display:flex;align-items:center;gap:9px;font-size:18px;white-space:nowrap}.brand b{font-size:23px;font-weight:600}.brand span{border-left:1px solid var(--edge);padding-left:10px}.brand img{display:block}.brand i{font-style:normal;color:var(--accent)}
-#r-handoff{margin-top:14px;border-top:1px solid var(--edge);padding-top:14px}#r-handoff button{width:100%}#r-handoff ul{margin:8px 0 0;padding-left:1.2em;color:var(--soft)}#r-handoff .msg{margin-top:8px}
+#r-handoff{margin:14px -18px 0;border-top:1px solid var(--edge);padding:18px 18px 8px}#r-handoff button{width:100%}#r-handoff ul{margin:8px 0 0;padding-left:1.2em;color:var(--soft)}#r-handoff .msg{margin-top:8px}
 nav{display:flex;gap:2px}nav button{background:none;border:0;border-radius:5px;padding:7px 13px}
 nav button:hover{background:var(--raise)}nav button[aria-current]{background:var(--raise);color:var(--accent);font-weight:500}
 .runbox{margin-left:auto;display:flex;align-items:center;gap:14px}.runbox b{font-size:21px}

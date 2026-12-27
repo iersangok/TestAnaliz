@@ -168,6 +168,10 @@ def _main():
                     help='ayni anda islenen test sayisi (varsayilan: TEST_WORKERS veya 4)')
     ap.add_argument('--no-card-context', action='store_true',
                     help='kart ozetini analiste verme (karsilastirma icin)')
+    ap.add_argument('--no-device-state', action='store_true',
+                    help='olcum anindaki cihaz durumunu ajanlara verme (karsilastirma icin)')
+    ap.add_argument('--no-neighbors', action='store_true',
+                    help='komsu testlerin adini ajanlara verme (karsilastirma icin)')
     ap.add_argument('--no-block-controller', action='store_true',
                     help='Blok Denetleyici denetimini atla')
     ap.add_argument('--no-final-control', action='store_true',
@@ -182,6 +186,11 @@ def _main():
     cards = [c.strip() for c in args.cards.split(',') if c.strip()]
     cfg = {} if args.render_only else runner.load_cfg()   # rapor yenilemek API istemez
     workers = max(1, args.workers or int(cfg.get('test_workers', 4)))
+    if args.no_device_state:
+        cfg['device_state'] = False
+    if args.no_neighbors:
+        cfg['neighbors'] = False
+    evidence.set_options(cfg)
     if args.no_card_context:
         cfg['card_context'] = 0
     all_val = []

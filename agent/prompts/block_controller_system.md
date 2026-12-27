@@ -36,6 +36,8 @@ testlerin analiz özetlerini topluca denetlersin. Tekil verifier'ın göremediğ
    cihazların, rölelerin ve yazılımın son bilinen durumudur. Kardeş testler farklı durumda
    koşuyorsa (ör. kod silinmişken ve yüklüyken LED) farklı yorum **doğrudur**; aynı durumda koşup
    farklı durum anlatan veya durumla çelişen analiz bulgudur. "belirsiz" satıra dayanarak bulgu yazma.
+   `KOMSU_TESTLER` yalnız parçanın akıştaki yerini gösterir. Komşu testin ağını, malzemesini veya
+   limitini bu parçadaki bir testin kanıtı sayma; komşu teste dayanan bulgu veya düzeltme yazma.
 5. **İstisnalar aile genelinde tutarlı mı:** LED-off (`led_expected_off`) testleri,
    kısa devre/süreklilik niyeti, test noktası ölçümleri kardeş testlerde aynı mantıkla
    ele alınmış mı?

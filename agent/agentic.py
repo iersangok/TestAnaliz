@@ -242,6 +242,18 @@ def card_note(card):
         return ''
 
 
+def _split_context(card):
+    """Kanit ile yalniz baglam olan bilgiyi ayirir: (condition_card, baglam metni)"""
+    c = dict(card)
+    ctx = {k: c.pop(k) for k in ('device_state', 'context_nets') if c.get(k)}
+    if not ctx:
+        return c, ''
+    return c, ('YALNIZ_BAGLAM (olculen agi, limiti ve kontrol edilecek malzemeleri BELIRLEMEZ. device_state: '
+               'olcumden hemen onceki cihaz durumu; buradaki role, kaynak ve anahtarlar test duzenegine aittir, '
+               'kart malzemesi degildir. context_nets: komsu testlerin adinda gecen aglar, bu testte olculmez):\n'
+               + budget.dumps(ctx))
+
+
 def _user_analyst(cc, feedback=None, previous=None, limit=None):
     parts = [
         'CARD=%s TEST=%s MODE=%s' % (cc.get('card'), cc.get('test'), cc.get('mode')),
@@ -278,10 +290,8 @@ def _user_analyst(cc, feedback=None, previous=None, limit=None):
         parts.append(note)
     if cc.get('led_expected_off'):
         parts.append('TEST-SPESIFIK NOT (zorunlu): ' + cc.get('test_note'))
-    parts += [
-        'CONDITION_CARD (%s):' % budget.NOTATION,
-        budget.dumps(budget.prompt_card(cc, limit)),
-    ]
+    card, context = _split_context(budget.prompt_card(cc, limit))
+    parts += ['CONDITION_CARD (%s):' % budget.NOTATION, budget.dumps(card)] + ([context] if context else [])
     if previous:
         parts.append('ONCEKI ANALIZ:')
         parts.append(json.dumps(previous, ensure_ascii=False))
@@ -473,6 +483,35 @@ def same_node_issues(card, steps):
     return out
 
 
+def _foreign_context(cc, analysis, q4refs):
+    """Baglamdan gelen bilgi testin kendi kaniti yerine gecmis mi?"""
+    issues, card = [], cc['card']
+    own = list(cc.get('nets') or [])
+    text = (' %s %s ' % (analysis.get('q2') or '', (analysis.get('facts') or {}).get('source') or '')).upper()
+
+    def named(net):
+        bare = net.strip('/').upper()
+        return bool(bare) and any(evidence._net_re(a).search(text) for a in evidence._net_aliases(bare))
+    if own and not any(named(n) for n in own):
+        flow, other = cc.get('flow') or {}, list(cc.get('context_nets') or [])
+        for r in (flow.get('numbered_before') or []) + (flow.get('numbered_after') or []):
+            other += evidence.infer_nets(card, {'order': r.get('order'), 'description': r.get('description')}, '')
+        allowed = set(own) | evidence.related_nets(card, own)
+        wrong = [n for n in dict.fromkeys(other) if n not in allowed and named(n)]
+        if wrong:
+            issues.append({'severity': 'major', 'area': 'q2',
+                           'message': 'olculen ag yerine komsu testin agi yazilmis: %s' % ', '.join(wrong[:3]),
+                           'correction': 'Bu testin olculen agini yaz: %s.' % ', '.join(own)})
+    station = set()
+    for d in (cc.get('device_state') or {}).get('cihazlar') or []:
+        station |= {str(d.get('cihaz')).split(' ')[0]} | set(d.get('bagladigi') or [])
+    for ref in sorted(q4refs & station - set(cc.get('facts_key_refs') or [])):
+        issues.append({'severity': 'major', 'area': 'q4',
+                       'message': 'test duzenegi cihazi kart malzemesi gibi yazilmis: %s' % ref,
+                       'correction': '%s satirini kaldir; duzenek cihazini ariza kontrol sirasinda an.' % ref})
+    return issues
+
+
 def deterministic_issues(cc, analysis):
     issues = []
     if analysis.get('error'):
@@ -589,6 +628,7 @@ def deterministic_issues(cc, analysis):
                            'message': 'Q4 satiri tekrar ediyor: %s %s' % (ref, pin),
                            'correction': 'Ayni ref/pin satirini tekrarlama.'})
         seen_q4.add(key)
+    issues += _foreign_context(cc, analysis, q4refs)
     # kanal testi: Q4'e yalniz testin kanalinin elemanlari girer.
     comps = evidence.card_obj(cc['card']).comp or {}
     chan = _test_channel(cc)
@@ -677,6 +717,7 @@ def _user_verifier(cc, analysis, ledger=None, det=None, limit=None):
     head = ''
     if note:
         head = ('KART-SPESIFIK SAHA NOTU (operasyon gercegi; kanit say):\n' + note + '\n\n')
+    card, context = _split_context(budget.prompt_card(cc, limit))
     parts = [head + 'Asagidaki kanit ve analizi denetle. Gerekirse tool kullan; '
              'sonunda yalniz JSON verdict dondur.\n'
              'BAGLAM KURALI: Onceki testlerin ne yaptigini context_pack '
@@ -693,7 +734,7 @@ def _user_verifier(cc, analysis, ledger=None, det=None, limit=None):
              'kisaltmalar kullanma; uzun adlari kullan. uid ve ic occurrence '
              'anahtarindan soz etme.\n'
              'CONDITION_CARD (%s):\n' % budget.NOTATION +
-             budget.dumps(budget.prompt_card(cc, limit)) +
+             budget.dumps(card) + ('\n' + context if context else '') +
              '\nANALYSIS:\n' + json.dumps(analysis, ensure_ascii=False)]
     if ledger:
         parts.append('\nTOOL_EVIDENCE (analistin gercek tool cagrilari; kanit say):')
@@ -1173,6 +1214,8 @@ def interpret_states(card, cfg, force=False):
 
     Yalniz yeni veya metni degismis adimlar sorulur. Yanitsiz kalan adim listede 'okunamadi' diye kalir."""
     saved = load_states(card)
+    if not evidence.OPTIONS['device_state']:
+        return saved
     steps = device_state.unread_steps(card)
     flow = sorted(evidence.full_steps(card), key=lambda s: evidence.run_rank(card, s))
     place = {id(s): i for i, s in enumerate(flow)}

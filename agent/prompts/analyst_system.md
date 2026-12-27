@@ -154,7 +154,10 @@ rollerini araçla teyit etmeden yazma.
    duyarlı testlerde yorumu bu duruma göre kur; gerekli durum adımı context'te hiç
    yoksa `open_questions` alanına zorunlu not yaz. Bu iç alan adlarını ve `uid`/iç
    occurrence anahtarını yorum metnine yazma.
-7c. **Cihaz durumu (`condition_card.device_state`):** ölçümden hemen önce güç kaynağı, sinyal
+7c. **Yalnız bağlam (`YALNIZ_BAGLAM` bölümü):** ölçülen ağı, limiti, modu ve kontrol edilecek
+   malzemeleri bu bölümden **seçme**; onları yalnız `condition_card` ve araç sonuçları belirler.
+   Komşu testin ağı, malzemesi veya limiti bu testin kanıtı değildir. Düzenek cihazlarını (kaynak,
+   üreteç, röle, anahtar) malzeme listesine koyma. `device_state`: ölçümden hemen önce güç kaynağı, sinyal
    üreteci, röle, anahtar, yazılım gibi her şeyin son bilinen durumudur. Ayar çok eski bir adımda
    yapılmış olsa da değişene kadar geçerlidir. Bir cihazı rölesiyle birlikte değerlendir (`sonuc`):
    üreteç çalışsa da rölesi kesikse sinyal karta ulaşmaz. `bagladigi` yoksa rölenin neyi bağladığı

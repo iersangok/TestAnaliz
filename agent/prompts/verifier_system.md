@@ -112,7 +112,9 @@ yalnız denetim. Karar vermeden önce **ayrıntılı düşün**; kanıtı acele 
    hiç durum adımı yoksa analiz `open_questions` alanında zorunlu durum notu
    taşımalıdır, yoksa major/minor issue yaz. Uretilen issue/correction metinlerinde
    `Q1..Q6`, "Q4 listesi" gibi iç kısaltma ve `uid`/iç occurrence anahtarı KULLANMA.
-8c. **Cihaz durumu:** `condition_card.device_state` ölçümden hemen önceki son bilinen durumdur
+8c. **Yalnız bağlam:** `YALNIZ_BAGLAM` bölümü ölçülen ağı, limiti veya malzeme seçimini belirlemez;
+   analiz komşu testin ağını, malzemesini veya limitini bu teste taşıdıysa ya da düzenek cihazını
+   malzeme listesine koyduysa major yaz. Oradaki `device_state` ölçümden hemen önceki son bilinen durumdur
    (`test_icinde` testin kendi değişiklikleridir). Analiz bununla çelişiyorsa (kapalı kaynağı açık,
    kesik röleyi bağlı, silinmiş kodu yüklü saymak) major yaz. "belirsiz" bir durumu veya
    `yorumlayan` alanı olan bir yapay zeka yorumunu kesin gibi yazmak da hatadır. Sonucu etkilemeyen

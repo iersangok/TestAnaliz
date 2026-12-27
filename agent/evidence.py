@@ -18,6 +18,14 @@ import limits  # noqa: E402
 from limits import fmt_num, limit_text, normalize_unit  # noqa: E402,F401
 
 _CARDS = {}
+# Baglam bilgileri ayri ayri kapatilabilir (DEVICE_STATE=0, NEIGHBOR_TESTS=0); etkileri olculebilsin
+OPTIONS = {'device_state': True, 'neighbors': True}
+
+
+def set_options(cfg):
+    for k in OPTIONS:
+        OPTIONS[k] = bool((cfg or {}).get(k, True))
+
 
 
 def card_obj(card):
@@ -342,6 +350,8 @@ def numeric_sibling(card, step):
             continue
         if (s.get('order') or 0) > (step.get('order') or 0):
             continue
+        if s.get('step_id') and str(s['step_id']) != str(step.get('step_id')):
+            continue        # baska bir testin limiti bu testin limiti olamaz
         sd = re.sub(r'\s+', ' ', _desc(s)).strip().lower()
         score = 0
         if sd == base:
@@ -830,11 +840,12 @@ def rail_namesake_refs(card, nets):
     return out
 
 
-def measurement_nets(card, step, seq, nets):
-    """threshold_sweep icin komsu/kardes testlerin isaret ettigi olcum netlerini ekle."""
+def neighbor_nets(card, step, nets):
+    """Ayni sekanstaki diger testlerin adinda gecen aglar. Yalniz baglamdir: olculen ag, limit veya
+    malzeme secimine girmez."""
     c = card_obj(card)
     extra = []
-    texts = [seq or '']
+    texts = []
     try:
         flow = test_flow_context(card, step)
         for key in ('numbered_before', 'numbered_after'):
@@ -1458,7 +1469,6 @@ def condition_card(card, test, occurrence=None):
                 if n2:
                     nets = list(n2)
                     break
-    own_nets = list(nets)      # testin kendi adinda gecen aglar
     measured_extra = []
     tps = test_point_context(card, step)
     for t in tps:
@@ -1467,13 +1477,9 @@ def condition_card(card, test, occurrence=None):
             nets.insert(0, n)
         if n and n not in measured_extra:
             measured_extra.append(n)
+    context_nets = []
     if mode in ('threshold_sweep', 'monitor'):
-        for n in measurement_nets(card, step, seq, nets):
-            if n not in nets:
-                nets.append(n)
-                # komsu test adindan gelen ag, test kendi agini soyluyorsa olculen ag degildir
-                if not own_nets:
-                    measured_extra.append(n)
+        context_nets = neighbor_nets(card, step, nets) if OPTIONS['neighbors'] else []
     card_data = card_obj(card)
     key_refs = []
     probe = []
@@ -1632,7 +1638,9 @@ def condition_card(card, test, occurrence=None):
         'power': power,
         'flow': flow,
         'prior_tests': prior,
-        'device_state': device_state.for_test(card, step, numeric),
+        **({'context_nets': context_nets} if context_nets else {}),
+        'device_state': (device_state.for_test(card, step, numeric)
+                         if OPTIONS['device_state'] else None),
         'state_actions': state_acts,
         'setup_cleanup': setup,
         'context_pack': context_pack,

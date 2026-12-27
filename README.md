@@ -81,6 +81,10 @@ Girdi dosyalarını okur ve her test için `condition_card` üretir:
   parçalarla yorumlar (`output/agent/cache/<kart>/_state_steps.json`); bu satırlar işaretlidir ve
   adımın metninde dayanağı yoksa kabul edilmez. Modelsiz görmek için:
   `python -X utf8 agent/device_state.py --card 90000001`
+- **Bağlam koruması:** cihaz durumu ve komşu testlerin ağları ajanlara kanıttan ayrı, `YALNIZ_BAGLAM`
+  başlığıyla gider; ölçülen ağı, limiti ve malzemeleri değiştiremez. Komşu testin ağını veya düzenek
+  rölesini kendi kanıtı gibi yazan analiz geri döner, komşu teste dayanan blok bulgusu sayılmaz.
+  Ayrı ayrı kapatmak için `DEVICE_STATE=0` / `NEIGHBOR_TESTS=0` ya da `--no-device-state` / `--no-neighbors`.
 - Ayrıca ajan araçlarının kullandığı yardımcı sorgular: `get_component`,
   `get_net`, `resolve_ref`, `get_block`, `get_power`, `get_prior`, `card_summary`.
 

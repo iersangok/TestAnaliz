@@ -1310,8 +1310,10 @@ def state_actions(card, step, limit=60):
         return out
 
     special = _dedup([r for r in rows if r.get('kind') != 'power_relay'])
-    # Ilk 40 ozel (yazilim/config/LED) + son/ilk guc-role satirlari; kronolojik sirala.
-    special = special[-max(40, 1):]
+    # Teste en yakin ozel adimlar (yazilim/config/LED); 40'i asarsa cogu onceki adimlara ayrilir.
+    if len(special) > 40:
+        after = [r for r in special if r['relation'] == 'after'][:10]
+        special = [r for r in special if r['relation'] == 'before'][-30:] + after
     p_before = _dedup([r for r in rows if r.get('kind') == 'power_relay'
                        and r.get('relation') == 'before'])[-10:]
     p_after = _dedup([r for r in rows if r.get('kind') == 'power_relay'
@@ -1422,12 +1424,14 @@ def schematic_hints(card, nets, limit=6):
 
 def input_fingerprint(cc):
     """Analizi etkileyen girdilerin ozeti; degisirse kayitli analiz gecersizdir."""
-    body = {k: v for k, v in (cc or {}).items() if k != 'card_known_refs'}
+    body = {k: v for k, v in (cc or {}).items()
+            if k != 'card_known_refs' and not (k == 'device_state' and not v)}
     return hashlib.sha256(json.dumps(body, ensure_ascii=False, sort_keys=True,
                                      default=str).encode('utf-8')).hexdigest()[:16]
 
 
 def condition_card(card, test, occurrence=None):
+    import device_state      # evidence'i kullanir; dongusel import olmasin
     step, occ = pick_occurrence(card, test, occurrence)
     if step is None:
         return {'error': 'test bulunamadi', 'test': str(test)}
@@ -1628,6 +1632,7 @@ def condition_card(card, test, occurrence=None):
         'power': power,
         'flow': flow,
         'prior_tests': prior,
+        'device_state': device_state.for_test(card, step, numeric),
         'state_actions': state_acts,
         'setup_cleanup': setup,
         'context_pack': context_pack,

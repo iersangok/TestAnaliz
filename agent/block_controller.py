@@ -29,6 +29,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'agent'))
 import agentic  # noqa: E402
 import agent_decide  # noqa: E402
+import device_state  # noqa: E402
 import evidence  # noqa: E402
 import live  # noqa: E402
 import runner  # noqa: E402
@@ -292,6 +293,7 @@ def _dossier(card, keys):
             'numbered_before': before,
             'setup_cleanup': setup,
             'state_actions': state,
+            'device_state': cc.get('device_state'),
             'verifier_minor': minors,
             'verifier_pass': bool((d.get('verifier') or {}).get('pass')),
             'repair_rounds': d.get('repair_rounds'),
@@ -300,10 +302,46 @@ def _dossier(card, keys):
     return items
 
 
+NEIGHBORS = 3
+
+
+def _neighbors(card, keys):
+    """Parcadan hemen once ve sonra kosan testlerin yalniz numarasi ve adi."""
+    specs = {sp['key']: sp for sp in evidence.occurrence_specs(card)}
+    order = [k for k in evidence.execution_order_keys(card) if k in specs or k in keys]
+    at = [i for i, k in enumerate(order) if k in keys]
+    if not at:
+        return {}
+
+    def names(ks):
+        return ['%s %s' % (specs[k]['test'], specs[k]['description']) for k in ks]
+    out = {'once': names([k for k in order[:at[0]] if k in specs][-NEIGHBORS:]),
+           'sonra': names([k for k in order[at[-1] + 1:] if k in specs][:NEIGHBORS])}
+    return {k: v for k, v in out.items() if v}
+
+
+def _context_text(card, keys, dossier):
+    """Komsu testler ve parcanin ortak cihaz durumu; ortak satirlar kayitlardan cikarilir."""
+    same, rest = device_state.common([d.get('device_state') for d in dossier])
+    for d, st in zip(dossier, rest):
+        d.pop('device_state', None)
+        if st:
+            d['device_state'] = st
+    text, near = '', _neighbors(card, keys)
+    if near:
+        text += ('KOMSU_TESTLER (bu parcada degil; yalniz numara ve ad, bulgu yazma):\n%s\n' %
+                 json.dumps(near, ensure_ascii=False))
+    if same:
+        text += ('ORTAK_CIHAZ_DURUMU (asagidaki testlerin hepsinde ayni; farkli olanlar kaydin '
+                 'device_state alaninda):\n%s\n' % json.dumps(same, ensure_ascii=False))
+    return text
+
+
 def audit_chunk(card, fam, keys, cfg, logp=None):
     dossier = _dossier(card, keys)
     if not dossier:
         return None
+    context = _context_text(card, keys, dossier)
     defs, impls, _led = agentic._tools(card)
     defs = [d for d in defs
             if (d.get('function') or {}).get('name') != 'submit_analysis']
@@ -312,7 +350,7 @@ def audit_chunk(card, fam, keys, cfg, logp=None):
             've kacmis hata acisindan denetle. Her kaydin `key` alani ic occurrence '
             'anahtaridir; ayni step_id birden fazla kez gecerse finding.occurrence '
             'alanina ilgili kaydin `key` degerini kopyala. Supheli ref/net/pin icin '
-            'tool kullan. Sonunda YALNIZ JSON dondur.\nAILE_OZETI:\n' % fam +
+            'tool kullan. Sonunda YALNIZ JSON dondur.\n' % fam + context + 'AILE_OZETI:\n' +
             json.dumps(dossier, ensure_ascii=False))
     bcfg = agent_decide.role_cfg(cfg, 'block')      # ayri model ve uzun zaman asimi
     with live.task('blok', family=fam, tests=list(keys), thinking=True,

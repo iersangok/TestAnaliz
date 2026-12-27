@@ -32,6 +32,10 @@ testlerin analiz özetlerini topluca denetlersin. Tekil verifier'ın göremediğ
    durumu gösterir. Sonraki testi önceki kanıt gibi kullanma; farklı net/arıza modu
    için doğrudan eleme iddiası; aile içi önceki/sonraki karışıklığı; durum değiştiren
    adımları (FPGA yazılım yükleme/silme, configure, LED, güç/röle) yok sayma.
+   `ORTAK_CIHAZ_DURUMU` ile kaydın `device_state` alanı birlikte, o testin ölçümünden hemen önce
+   cihazların, rölelerin ve yazılımın son bilinen durumudur. Kardeş testler farklı durumda
+   koşuyorsa (ör. kod silinmişken ve yüklüyken LED) farklı yorum **doğrudur**; aynı durumda koşup
+   farklı durum anlatan veya durumla çelişen analiz bulgudur. "belirsiz" satıra dayanarak bulgu yazma.
 5. **İstisnalar aile genelinde tutarlı mı:** LED-off (`led_expected_off`) testleri,
    kısa devre/süreklilik niyeti, test noktası ölçümleri kardeş testlerde aynı mantıkla
    ele alınmış mı?

@@ -138,3 +138,52 @@ def large_card(blocks=12):
 
 
 CARDS = {'PWR-A': power_card, 'DIG-B': digital_card}
+
+
+def act(desc, call='', file='', tip='Action', precond=None, mode=None, **params):
+    """Sirasi ve sekansi flow() ile verilen numarasiz adim."""
+    s = step(0, None, desc, '', 'Call %s in %s' % (call, file) if call else '', call=call or None,
+             file=file, tip=tip, precond=precond)
+    if params:
+        s['module']['parametreler'] = [{'ad': k, 'deger': v} for k, v in params.items()]
+    if mode:
+        s['ozellikler']['Mode'] = mode
+    return s
+
+
+def volt(sid, desc='+5V Gerilim Testi'):
+    return step(0, sid, desc, '', nlt('4.9 <= x <= 5.1', 'V'), lim(4.9, 5.1, 'V'), 'MeasureDCVoltage')
+
+
+def call(name, sid=None, desc=None):
+    return step(0, sid, desc or name, '', 'Call %s in <Current File>' % name, call=name,
+                file='<Current File>', tip='SequenceCall')
+
+
+def flow(*main, **subs):
+    """Ana sekans ve alt sekanslar (adlari anahtar sozcuk) -> test akisi."""
+    rows = []
+    for name, steps in [('MainSequence', main)] + list(subs.items()):
+        for s in steps:
+            rows.append(dict(s, order=len(rows), sekans_adi=name, uid='ID#:F%04d' % len(rows)))
+    return {'steps': rows}
+
+
+def bench_flow(groups=20, per_group=14):
+    """Uzun duzenek akisi: kaynak, uretec, role, DIO, kod, elle anahtar; ayarlar cok geride kalir."""
+    subs, main = {}, [act('PS1 5V 0.5A Ayarla', 'SetVoltage', 'PS1.seq'),
+                      act('PS1 Çıkış Aç', 'SetOutput', 'PS1.seq', state='True'),
+                      act('AWG1 1 kHz Sinüs Ayarla', 'Configure', 'AWG1.seq'),
+                      act('AWG1 Çıkışını Aç', 'OutputOn', 'AWG1.seq'),
+                      act('FPGA Yazılım Silme', 'EraseFpga', 'JTAG.seq')]
+    for g in range(groups):
+        name, rows = 'Grup%02d' % g, []
+        for t in range(per_group):
+            rows += [act('RLY%d ile AWG1 Bağla' % (t % 6 + 1), 'CloseRelay', 'RLY.seq'),
+                     act('Fikstür Ayarı %d-%d' % (g, t), 'RunStep%d' % t, 'Station.seq', deger='%d' % (g * t)),
+                     act("SW%d anahtarını ON konumuna alın" % (g * per_group + t), tip='MessagePopup'),
+                     volt(str((g + 1) * 1000 + t + 1), '+5V Gerilim Testi Nokta %d' % t),
+                     act('RLY%d Kapat' % (t % 6 + 1), 'OpenRelay', 'RLY.seq')]
+        subs[name] = rows
+        main.append(call(name, str((g + 1) * 1000)))
+    return flow(*main, **subs)

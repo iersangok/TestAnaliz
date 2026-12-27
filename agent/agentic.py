@@ -11,10 +11,12 @@ import os
 import re
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'agent'))
 import budget  # noqa: E402
+import device_state  # noqa: E402
 import evidence  # noqa: E402
 import limits  # noqa: E402
 import live  # noqa: E402
@@ -176,6 +178,7 @@ def _tools(card):
             return {'error': cc.get('error')}
         return {'prior_tests': cc.get('prior_tests'), 'flow': cc.get('flow'),
                 'facts': cc.get('facts'), 'mode': cc.get('mode'),
+                'device_state': cc.get('device_state'),
                 'state_actions': cc.get('state_actions'),
                 'occurrence': cc.get('occurrence'),
                 'context_pack': cc.get('context_pack')}
@@ -259,6 +262,9 @@ def _user_analyst(cc, feedback=None, previous=None, limit=None):
         'LED/yazilim/configure gibi baglama duyarli testlerde yorumunu bu duruma gore '
         'kur; gerekli durum adimi contextte hic yoksa open_questions alanina zorunlu '
         'not yaz.',
+        'CIHAZ DURUMU: device_state, bu testin olcumu baslamadan hemen onceki son bilinen durumdur; '
+        'ayar ne kadar eski olursa olsun degisene kadar gecerlidir ve onceki testlerin gectigi akis '
+        'varsayilir. Yorumu bu duruma gore kur; "belirsiz" olani kesin gibi yazma.',
         'YORUM DILI: Uretilen metinlerde Q1, Q2, Q3, Q4, Q5, Q6 veya "Q4 listesi" '
         'gibi ic kisaltmalar kullanma; uzun adlari kullan: "testte fiziksel olarak '
         'ne yapildigi", "olculen blok veya ag", "testin amaci ve ozeti", "kontrol '
@@ -345,6 +351,7 @@ def normalize_analysis(a):
 
 
 CARD_CONTEXT_TOKENS = 2000
+SYNTHESIS_TOKENS = 64000
 
 
 def _out(cfg):
@@ -680,6 +687,8 @@ def _user_verifier(cc, analysis, ledger=None, det=None, limit=None):
              'testlerinde durum adimlari (yazilim yukleme/silme, configure, LED) '
              'contextte yoksa veya analiz bunlari yok saymissa major issue yaz; '
              'analiz open_questions durum notu tasimiyorsa bunu da issue yap. '
+             'device_state, olcumden hemen onceki son bilinen cihaz/role/yazilim durumudur; '
+             'analiz bununla celisiyorsa major issue yaz. '
              'Uretilen issue/correction metinlerinde Q1-Q6 veya "Q4 listesi" gibi ic '
              'kisaltmalar kullanma; uzun adlari kullan. uid ve ic occurrence '
              'anahtarindan soz etme.\n'
@@ -900,7 +909,8 @@ def _legacy_same(old, new):
                            c.get('intent'), sorted(c.get('nets') or []),
                            (c.get('execution_step') or {}).get('description'),
                            [(str(p.get('test')), p.get('limit_text'))
-                            for p in c.get('prior_tests') or []]], ensure_ascii=False)
+                            for p in c.get('prior_tests') or []],
+                           c.get('device_state') or None], ensure_ascii=False)
     return key(old or {}) == key(new or {})
 
 
@@ -1082,7 +1092,7 @@ def synthesize(card, cfg, force=False):
     with live.task('on_analiz'):
         content = runner.run_tool_loop(
             cfg, system_prompt('card_synthesis_system.md'), user, [], {}, max_rounds=1,
-            log_path=logp, max_tokens=int((cfg or {}).get('synthesis_tokens', 32000)))
+            log_path=logp, max_tokens=int((cfg or {}).get('synthesis_tokens', SYNTHESIS_TOKENS)))
     syn = runner.extract_json(content)
     if not isinstance(syn, dict) or not syn.get('working_logic_md'):
         print('  UYARI: kart ozeti uretilemedi; kaydedilmedi, sonraki kosuda denenecek')
@@ -1093,6 +1103,119 @@ def synthesize(card, cfg, force=False):
     with open(cachep, 'w', encoding='utf-8') as f:
         json.dump(syn, f, ensure_ascii=False, indent=1)
     return syn
+
+
+STATE_BATCH = 40      # cagri basina adim: cevap kisa kalir, sinirda kesilmez
+STATE_OPS = {'on', 'off', 'connect', 'cut', 'load', 'erase', 'reset', 'set'}
+
+
+def _states_path(card):
+    return os.path.join(CACHE, str(card), '_state_steps.json')
+
+
+def load_states(card):
+    """Kayitli on analizci yorumlari: {adim imzasi: {changes, unclear}}"""
+    try:
+        with open(_states_path(card), encoding='utf-8') as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+device_state.notes_loader = load_states
+
+
+def _checked_state(row, text):
+    """Yorumu adimin metniyle denetler; dayanagi olmayan degisiklik 'okunamadi' sayilir."""
+    body = device_state.low(' '.join(text.values()))
+    changes, unclear = [], bool(row.get('unclear'))
+    for c in row.get('changes') or []:
+        c = c if isinstance(c, dict) else {}
+        quote, target = device_state.low(c.get('evidence')), str(c.get('target') or '').strip()
+        sets = c.get('settings') if isinstance(c.get('settings'), dict) else {}
+        sets = {str(k): str(v) for k, v in sets.items() if v not in (None, '')}
+        if not target or c.get('op') not in STATE_OPS or len(quote) < 3 or quote not in body or \
+                not _nums(' '.join(sets.values())) <= _nums(body):
+            unclear = True
+            continue
+        links = c.get('links') if isinstance(c.get('links'), list) else []
+        changes.append({'target': target, 'kind': str(c.get('kind') or 'diğer'), 'op': c['op'],
+                        'settings': sets, 'evidence': str(c['evidence']),
+                        'links': [str(x) for x in links if x and device_state.low(x) in body]})
+    return {'changes': changes, 'unclear': unclear}
+
+
+def _ask_states(card, cfg, rows, names):
+    """rows: [(no, imza, girdi)]. Cevapta olmayan adimlar daha kucuk parcalarla yeniden sorulur."""
+    user = ('Asagidaki adimlari yorumla. Yalniz JSON dondur.\nBILINEN_ADLAR: %s\nADIMLAR:\n%s' % (
+        json.dumps(names, ensure_ascii=False),
+        '\n'.join(json.dumps(dict({'id': n}, **r), ensure_ascii=False) for n, _s, r in rows)))
+    with live.task('on_analiz', thinking=True):
+        content = runner.run_tool_loop(
+            cfg, system_prompt('state_steps_system.md'), user, [], {}, max_rounds=1,
+            log_path=os.path.join(WORK, str(card), '_state_steps.jsonl'),
+            max_tokens=int((cfg or {}).get('synthesis_tokens', SYNTHESIS_TOKENS)), thinking=True)
+    got = (runner.extract_json(content) or {})
+    got = {str(r.get('id')): r for r in (got.get('steps') if isinstance(got, dict) else None) or []
+           if isinstance(r, dict)}
+    out = {s: _checked_state(got[str(n)], r['adim']) for n, s, r in rows if str(n) in got}
+    left = [r for r in rows if r[1] not in out]
+    if left and len(rows) > 1:
+        half = (len(left) + 1) // 2
+        for part in (left[:half], left[half:]):
+            if part:
+                out.update(_ask_states(card, cfg, part, names))
+    return out
+
+
+def interpret_states(card, cfg, force=False):
+    """Kurallarin okuyamadigi durum adimlarini kart basina bir kez yorumlatir.
+
+    Yalniz yeni veya metni degismis adimlar sorulur. Yanitsiz kalan adim listede 'okunamadi' diye kalir."""
+    saved = load_states(card)
+    steps = device_state.unread_steps(card)
+    flow = sorted(evidence.full_steps(card), key=lambda s: evidence.run_rank(card, s))
+    place = {id(s): i for i, s in enumerate(flow)}
+    rows = []
+    for sig, s in steps:
+        if sig in saved and not saved[sig].get('yanitsiz') and not force:
+            continue
+        i = place[id(s)]
+        rows.append((len(rows) + 1, sig, {
+            'adim': device_state.step_text(s), 'tip': s.get('tip'), 'sekans': s.get('sekans_adi'),
+            'onceki': [x.get('description') for x in flow[max(0, i - 2):i]],
+            'sonraki': [x.get('description') for x in flow[i + 1:i + 3]]}))
+    if not rows:
+        return saved
+    names = device_state.device_names(card)
+    parts = [rows[i:i + STATE_BATCH] for i in range(0, len(rows), STATE_BATCH)]
+    new, errors = {}, []
+
+    def ask(part):
+        try:
+            return _ask_states(card, cfg, part, names)
+        except Exception as e:
+            errors.append(str(e)[:200])
+            return {}
+    with ThreadPoolExecutor(max_workers=max(1, int((cfg or {}).get('test_workers') or 4))) as ex:
+        for got in ex.map(ask, parts):
+            new.update(got)
+    # yanitsiz adim her testte uyari olarak gorunur ve sonraki kosuda yeniden sorulur
+    lost = {sig: {'changes': [], 'unclear': True, 'yanitsiz': True} for _n, sig, _r in rows if sig not in new}
+    out = {**saved, **new, **lost}
+    path = _states_path(card)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + '.tmp', 'w', encoding='utf-8') as f:
+        json.dump(out, f, ensure_ascii=False, indent=1)
+    os.replace(path + '.tmp', path)
+    device_state.forget(card)
+    print('  durum adimlari: %d yorumlandi, %d belirsiz, %d yanitsiz%s' % (
+        len(new), sum(r['unclear'] for r in new.values()), len(rows) - len(new),
+        '; HATA %s' % errors[0] if errors else ''))
+    if lost:
+        live.emit('error', where='on_analiz', error='%d durum adımı yorumlanamadı; testlerde "okunamadı" '
+                  'uyarısıyla görünür' % len(lost))
+    return out
 
 
 _OP_LONG = {

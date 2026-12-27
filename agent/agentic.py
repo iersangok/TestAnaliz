@@ -426,6 +426,46 @@ def _analyst(card, test, occurrence, cfg, feedback, previous, thinking):
     return analysis, cc, ledger
 
 
+_PIN_RE = re.compile(r'\b([A-Z]{1,4}\d+)(?:\.(\w+))?\b|\b[Pp]in\s+(\w+)')
+_DIFFERS = re.compile(r'farkli|\bdegil\b|iki (?:deger|okuma) ayni|yalniz(?:ca)?\b')
+# Ayni dugum oldugunu soyleyen veya hat/lehim kopuklugu arayan adim gecerlidir.
+_SAME_NODE_OK = re.compile(r'ayrilamaz|ayirt edilemez|ayni (?:dugum|ag|net|hat)|kopuk|acik devre'
+                           r'|lehim|sureklilik|iletim|temas|prob')
+
+
+def same_node_issues(card, steps):
+    """Ayni aga bagli iki malzeme pininde farkli okuma bekleyen ariza adimlari."""
+    comp = evidence.card_obj(card).comp if card else {}
+    out = []
+    for step in steps if isinstance(steps, list) else []:
+        step = str(step)
+        if _SAME_NODE_OK.search(evidence._ascii_up(step).lower()):
+            continue
+        parts = re.split(r'(?<=[.;])\s+', step)
+        for i, part in enumerate(parts):
+            if not _DIFFERS.search(evidence._ascii_up(part).lower()):
+                continue
+            nets, ref = {}, None
+            for m in _PIN_RE.finditer(' '.join(parts[max(0, i - 1):i + 1])):
+                if m.group(1):
+                    ref = m.group(1)
+                pin = m.group(2) or m.group(3)
+                net = ((comp.get(ref) or {}).get('pins') or {}).get(pin) if pin else None
+                if net and not evidence._is_ground_net(net):
+                    nets.setdefault(net, {})[ref] = pin
+            hit = next(((n, r) for n, r in nets.items() if len(r) > 1), None)
+            if hit:
+                names = ' ve '.join('%s pin %s' % x for x in sorted(hit[1].items()))
+                out.append({'severity': 'major', 'area': 'topology',
+                            'message': 'ariza kontrol adimi, ayni %s agindaki %s icin farkli okuma '
+                                       'bekliyor: "%s"' % (hit[0], names, part[:160]),
+                            'correction': 'Bu pinler tek dugumdur; farkli okumaya gore malzeme secme. '
+                                          'Ayrimi ayri aglar uzerinden kur ya da bu olcumle '
+                                          'ayrilamayacagini yaz.'})
+                break
+    return out
+
+
 def deterministic_issues(cc, analysis):
     issues = []
     if analysis.get('error'):
@@ -621,6 +661,7 @@ def deterministic_issues(cc, analysis):
         issues.append({'severity': 'major', 'area': 'style',
                        'message': 'ezber "Oncelik: en ucuz..." cumlesi',
                        'correction': 'Test-spesifik, gerekceli bir oncelik sirasi yaz.'})
+    issues += same_node_issues(cc.get('card'), analysis.get('q5'))
     return issues
 
 

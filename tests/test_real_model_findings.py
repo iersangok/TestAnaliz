@@ -2,6 +2,8 @@
 """Gercek modelle uctan uca denemede gorulen hatalar."""
 import json
 
+import pytest
+
 import agentic
 import evidence
 import final_control
@@ -52,3 +54,19 @@ def test_long_demo_card_modes_and_limits():
 def test_voltage_call_beats_short_circuit_name():
     step = {'description': 'P1 Kısa Devre Testi', 'aciklama_metni': 'Call MeasureDCVoltage in X.seq'}
     assert evidence.mode_of('1', step, '') == 'voltage'
+
+
+@pytest.mark.parametrize('step, bad', [
+    ("Düşük değer U2 pin 5'te değil, C1 pin 1'de ölçülüyorsa C1 kısa devredir.", True),
+    ('U1 (pin 6) ile U2 (pin 5) gerilimini ölçün. İki değer aynı ise sorun U1 çıkışındadır.', True),
+    ('U1.6 normal, U2.5 farklıysa U2 arızalıdır.', True),
+    ('U1 pin 2 ile pin 6 gerilimlerini karşılaştır; çıkış farklıysa U1 şüphelidir.', False),
+    ('C1 pin 1, U1 pin 6 ve U2 pin 5 aynı ağda olduğu için ölçümle ayrılamaz.', False),
+    ('U1 pin 6 ile U2 pin 5 farklı okunuyorsa aradaki hatta kopukluk ara.', False),
+    ('D1 pin 1 ile D1 pin 2 farkı büyük değilse diyot sağlamdır.', False),
+    ('C1 pin 2 ile U2 pin 2 arasında farklı okuma bekleme.', False)])
+def test_same_node_cannot_separate_parts(step, bad):
+    out = agentic.same_node_issues(DEMO, [step])
+    assert bool(out) == bad
+    if bad:
+        assert '/VREF_2V5' in out[0]['message'] and not out[0].get('locked')

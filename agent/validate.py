@@ -9,6 +9,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'agent'))
 import evidence  # noqa: E402
+import limits  # noqa: E402
 
 
 def load_golden(card):
@@ -61,8 +62,8 @@ def score(result, g):
 
     if g.get('value'):
         exp = [float(str(x)) for x in g['value']]
-        got = [float(x) for x in re.findall(r'-?\d+(?:\.\d+)?', _norm(nt))]
-        ok = all(any(abs(e - a) <= 1e-6 for a in got) for e in exp)
+        got = limits.numbers(nt)
+        ok = all(any(limits.same_number(e, x) for x in got) for e in exp)
         checks.append(ok)
         if not ok:
             reasons.append('limit: beklenen %s, bulunan %s' % (exp, got))

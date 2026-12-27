@@ -214,7 +214,7 @@ def _result_state(card, key):
         return {'exists': False, 'ok': False, 'triggers': [],
                 'verifier_pass': False, 'repair_rounds': 0, 'incomplete': True}
     ver = res.get('verifier') or {}
-    ok = bool(ver.get('pass')) and not (res.get('deterministic_issues') or []) \
+    ok = not agentic.needs_repair(res.get('deterministic_issues'), ver) \
         and not res.get('incomplete')
     return {
         'exists': True, 'ok': ok, 'res': res,
@@ -466,10 +466,26 @@ def _normalize_loaded(card, data):
     return True
 
 
-def _chunk_descs(card, chunk_size, family_filter):
+def _results_sig(card, keys):
+    """Denetlenen sonuclarin girdi ozeti; test girdisi degisirse denetim yenilenir."""
+    fps = [(k, (_read_result(card, k) or {}).get('input_fingerprint')) for k in keys]
+    return hashlib.sha256(json.dumps(fps).encode('utf-8')).hexdigest()[:16]
+
+
+def _reusable(card, desc, res):
+    if list(res.get('tests') or []) != list(desc['sub']) or res.get('error'):
+        return False
+    if res.get('results_sig'):
+        return res['results_sig'] == _results_sig(card, desc['sub'])
+    return not any((_read_result(card, k) or {}).get('input_fingerprint') for k in desc['sub'])
+
+
+def _chunk_descs(card, chunk_size, family_filter, only_keys=None):
     descs = []
     for fam, keys in families(card).items():
         if family_filter and family_filter.lower() not in fam.lower():
+            continue
+        if only_keys is not None and not set(keys) & set(only_keys):
             continue
         done = [k for k in keys if os.path.exists(_result_path(card, k))]
         if not done:
@@ -492,17 +508,19 @@ def _audit_one(card, cfg, desc, force):
         res = _load_json(fpath)
         if res is not None:
             changed = _normalize_loaded(card, res)
-            _derive_chunk_state(card, res)
-            if changed:
-                _save_json(fpath, res)
-            return desc, res, True
+            if _reusable(card, desc, res):
+                _derive_chunk_state(card, res)
+                if changed:
+                    _save_json(fpath, res)
+                return desc, res, True
     if os.path.exists(desc.get('legacy_path') or '') and not force:
         res = _load_json(desc['legacy_path'])
         if res is not None:
             _normalize_loaded(card, res)
-            _derive_chunk_state(card, res)
-            _save_json(fpath, res)
-            return desc, res, True
+            if _reusable(card, desc, res):
+                _derive_chunk_state(card, res)
+                _save_json(fpath, res)
+                return desc, res, True
     logp = os.path.join(agentic.WORK, str(card), '_block_controller_chunks',
                         desc['fname'][:-5] + '.jsonl')
     try:
@@ -514,6 +532,7 @@ def _audit_one(card, cfg, desc, force):
     if res is None:
         return desc, None, False
     res['tests'] = list(res.get('tests') or desc['sub'])
+    res['results_sig'] = _results_sig(card, desc['sub'])
     _ensure_findings(card, res['tests'], res)
     res['state_version'] = STATE_VERSION
     _derive_chunk_state(card, res)
@@ -534,9 +553,10 @@ def _row_issues(row):
 
 
 def audit_card(card, cfg, chunk_size=CHUNK, escalate=True, family_filter=None,
-               force=False, workers=AUDIT_WORKERS, esc_workers=ESC_WORKERS):
+               force=False, workers=AUDIT_WORKERS, esc_workers=ESC_WORKERS,
+               only_keys=None):
     os.makedirs(OUT, exist_ok=True)
-    descs = _chunk_descs(card, chunk_size, family_filter)
+    descs = _chunk_descs(card, chunk_size, family_filter, only_keys)
     results = {}
     if descs:
         with ThreadPoolExecutor(max_workers=max(1, int(workers))) as ex:
@@ -594,7 +614,8 @@ def audit_card(card, cfg, chunk_size=CHUNK, escalate=True, family_filter=None,
                     fd['last_error'] = 'sonuc dosyasi yok'
                     _save_chunk_idx(idx)
                     continue
-                if st['repair_rounds'] >= 2:
+                used = sum(1 for tr in st['triggers'] if tr.get('source') == 'block_controller')
+                if used >= agentic.MAX_ESCALATIONS:
                     fd['status'] = 'deferred_max_rounds'
                     fd['repair_rounds'] = st['repair_rounds']
                     _save_chunk_idx(idx)
@@ -851,7 +872,8 @@ def audit_card(card, cfg, chunk_size=CHUNK, escalate=True, family_filter=None,
     legacy_unverified_chunks = sum(
         1 for c in summary['chunks'] if c.get('legacy_unverified'))
     chunk_errors = sum(1 for c in summary['chunks'] if c.get('error'))
-    complete = bool(unprocessed == 0 and failed_count == 0 and
+    needs_review = major_by_status['deferred_max_rounds']
+    complete = bool(unprocessed == 0 and needs_review == 0 and failed_count == 0 and
                     major_open_count == 0 and reconciled and
                     legacy_unverified_chunks == 0 and chunk_errors == 0)
     summary['counts'] = {
@@ -879,7 +901,10 @@ def audit_card(card, cfg, chunk_size=CHUNK, escalate=True, family_filter=None,
         'match': bool(reconciled),
     }
     summary['complete'] = complete
-    summary['status'] = 'complete' if complete else 'incomplete'
+    summary['needs_review'] = needs_review
+    only_review = needs_review and not (unprocessed or legacy_unverified_chunks or chunk_errors)
+    summary['status'] = ('complete' if complete else
+                         'needs_review' if only_review and reconciled else 'incomplete')
     rp = _write_summary(card, summary)
     print('  [BC] ozet: %s (chunk %d, bulgu %d, eskalasyon %d, durum %s, '
           'islenmemis major %d, failed %d)' % (

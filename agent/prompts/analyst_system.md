@@ -25,6 +25,11 @@ rollerini araçla teyit etmeden yazma.
    alanını (ör. 11) kullanma. Çelişkiyi operatöre **tek net geçme bandı** olarak ver
    (aciklama_metni esaslı); numeric_step farkını kısa bir "not" olarak ekle, "karar
    verilemedi" bırakma.
+2a. **Birim notu ve şematik ipuçları:** `facts.unit_note` doluysa birimin yazımı belirsizdir;
+   limiti aynen kullan ve belirsizliği `open_questions` alanına yaz. `schematic_hints`
+   (beklenen değer, DC çalışma noktası, arıza ipuçları) şematik analizden çıkarımdır:
+   arıza kontrol sırasını kurarken yararlan, ama test limitinin yerine koyma. Beklenen değer
+   geçme bandının dışındaysa bunu `open_questions` alanında açıkça belirt.
 2b. **Mod kuralı uydurma:** Yalnız `condition_card.forbidden` listesini yasak say.
    "Bu modda gerilim ölçümü yapılmaz" gibi `forbidden`'da olmayan mutlak yasaklar
    yazma. Örneğin `current` modunda arıza ayrımı için gerilim/termal ölçüm meşrudur;

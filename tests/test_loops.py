@@ -1,0 +1,219 @@
+# -*- coding: utf-8 -*-
+"""Katmanlar ve geri gonderme donguleri (sahte modelle; metin kalitesini olcmez)."""
+import copy
+import json
+import threading
+import time
+
+import pytest
+
+import agent_decide
+import agentic
+import block_controller
+import evidence
+import run_agentic
+import runner
+from conftest import DEMO, reply
+
+FINDING = [{'test': '2003', 'severity': 'major', 'issue': 'kardeş testle çelişiyor',
+            'correction': 'düzelt'}]
+
+
+def run(test='2003', card=DEMO, cfg=None, **kw):
+    return agentic.run_test(card, test, test, cfg or {}, result_key=test, **kw)
+
+
+def test_clean_test_needs_one_round_without_thinking(model):
+    r = run()
+    assert model.order() == ['analist', 'verifier'] and r['repair_rounds'] == 0
+    assert [c['thinking'] for c in model.calls] == [False, False]
+
+
+def test_verifier_issue_returns_to_analyst_with_thinking(model):
+    model.verifier_fails = 1
+    r = run()
+    assert model.order() == ['analist', 'verifier'] * 2
+    assert [c['thinking'] for c in model.calls] == [False, False, True, True]
+    assert all(c['thinking'] == c['same_key'] for c in model.calls)
+    assert 'DUZELTME TALIMATI' in model.calls[2]['user'] and r['verifier']['pass']
+
+
+@pytest.mark.parametrize('damage', [
+    lambda a: a['facts'].update(value_text='9 V'), lambda a: a.update(q4=[]),
+    lambda a: a.update(q5=[]), lambda a: a.update(q4=[{'ref': 'R999', 'reason': 'x'}])])
+def test_rule_finding_alone_returns_to_analyst(model, damage):
+    model.break_analysis = damage
+    r = run()
+    assert model.order() == ['analist', 'verifier'] * 2
+    assert r['deterministic_issues'] == [] and r['verifier']['pass']
+
+
+def test_repairs_stop_after_two_rounds(model):
+    model.verifier_fails = 99
+    r = run()
+    assert model.count('analist') == 3 and not r['verifier']['pass']
+
+
+def test_verifier_cannot_dismiss_wrong_limit(data):
+    det = [{'severity': 'critical', 'area': 'limit', 'message': 'limit degeri uyusmuyor'}]
+    ver = {'det_reviews': [{'area': 'limit', 'message': 'limit degeri uyusmuyor',
+                            'verdict': 'false_positive'}]}
+    assert agentic._confirm_det(det, ver) == (det, [])
+
+
+@pytest.mark.parametrize('text,unit', [('2.49–2.51 V', 'V'), ('2,49 - 2,51 V', 'volt')])
+def test_equivalent_limit_spelling_is_not_an_error(data, text, unit):
+    cc = evidence.condition_card(DEMO, '2003')
+    a = {'facts': {'value_text': text, 'unit': unit}}
+    assert not [i for i in agentic.deterministic_issues(cc, a) if i['area'] in ('limit', 'unit')]
+
+
+@pytest.mark.parametrize('spent', [0, 2])
+def test_block_finding_returns_to_analyst_even_if_repairs_spent(model, spent):
+    model.verifier_fails, model.findings = spent, FINDING
+    run()
+    before = model.count('analist')
+    s = block_controller.audit_card(DEMO, {})
+    assert model.count('analist') == before + 1 and s['status'] == 'complete'
+    assert model.calls[-2]['thinking'] is True
+
+
+def test_block_escalation_limit_is_reported(model):
+    model.findings = FINDING
+    run()
+    for _ in range(3):
+        s = block_controller.audit_card(DEMO, {}, force=True)
+        model.findings = [dict(FINDING[0], issue=FINDING[0]['issue'] + ' yine')]
+        p = agentic.RESULTS + '/%s/2003.json' % DEMO
+        r = json.load(open(p, encoding='utf-8'))
+        r['triggers'] = [dict(t, eid='x', finding_ids=[], feedback='') for t in r['triggers']]
+        json.dump(r, open(p, 'w', encoding='utf-8'))
+    assert s['needs_review'] == 1 and not s['complete']
+
+
+def change_limit(data):
+    seq = copy.deepcopy(evidence.card_obj(DEMO).full)
+    s = next(x for x in seq['steps'] if x['step_id'] == '2003')
+    s['aciklama_metni'] = s['aciklama_metni'].replace('2.49', '2.45')
+    s['limit'].update(alt_sinir=2.45, kosullar=[])
+    data(DEMO, seq=seq)
+
+
+def test_cache_reused_until_input_changes(model, data):
+    run(), run()
+    assert model.count('analist') == 1
+    change_limit(data)
+    assert run()['condition_card']['facts']['limit_text'] == '2.45 - 2.51 V'
+    assert model.count('analist') == 2
+
+
+def test_old_record_without_fingerprint(model, data):
+    r = run()
+    r.pop('input_fingerprint')
+    agentic._save_result(DEMO, '2003', r)
+    run()
+    assert model.count('analist') == 1
+    change_limit(data)
+    run()
+    assert model.count('analist') == 2
+
+
+def test_block_audit_renewed_when_input_changes(model, data):
+    run()
+    block_controller.audit_card(DEMO, {}), block_controller.audit_card(DEMO, {})
+    assert model.count('blok') == 1
+    change_limit(data)
+    run()
+    block_controller.audit_card(DEMO, {})
+    assert model.count('blok') == 2
+
+
+def test_card_context_short_constant_and_optional(model):
+    agentic.synthesize(DEMO, {})
+    run('2001'), run('2003')
+    a = [c['system'] for c in model.calls if c['kind'] == 'analist']
+    assert 'KART OZETI' in a[0] and a[0] == a[1]
+    base = len(agentic.system_prompt('analyst_system.md'))
+    assert len(a[0]) - base < agentic.CARD_CONTEXT_CHARS + 400
+    run('2002', cfg={'card_context': False})
+    assert 'KART OZETI' not in [c['system'] for c in model.calls if c['kind'] == 'analist'][-1]
+    assert not any('KART OZETI' in c['system'] for c in model.calls if c['kind'] == 'verifier')
+
+
+def test_tests_run_in_parallel_and_block_audit_follows(model, monkeypatch):
+    lock, live, peak = threading.Lock(), [0], [0]
+
+    def slow(cfg, messages, **kw):
+        if messages[0]['content'].startswith('# Blok'):
+            return model(cfg, messages, **kw)
+        with lock:
+            live[0] += 1
+            peak[0] = max(peak[0], live[0])
+        time.sleep(.05)
+        try:
+            return model(cfg, messages, **kw)
+        finally:
+            with lock:
+                live[0] -= 1
+    monkeypatch.setattr(runner, 'chat', slow)
+    monkeypatch.setattr(runner, 'load_cfg', lambda: {'test_workers': 3})
+    monkeypatch.setattr('sys.argv', ['x', '--cards', DEMO, '--all-numbered'])
+    assert run_agentic.main() == 0
+    assert peak[0] == 3
+    # her analist cagrisi tek teste aittir
+    heads = [c['user'].split('\n')[0] for c in model.calls if c['kind'] == 'analist']
+    assert len(heads) == len(set(heads)) == 10
+    order = model.order()
+    assert order[0] == 'kart' and order.index('blok') > max(
+        i for i, k in enumerate(order) if k == 'verifier')
+    assert order[-1] == 'son'
+
+
+def test_render_only_needs_no_api(model, monkeypatch):
+    run()
+    monkeypatch.setattr(runner, 'load_cfg', lambda: pytest.fail('API ayari okunmamali'))
+    monkeypatch.setattr('sys.argv', ['x', '--cards', DEMO, '--render-only'])
+    n = len(model.calls)
+    assert run_agentic.main() == 0 and len(model.calls) == n
+
+
+def test_unknown_test_gives_clear_error(model):
+    with pytest.raises(ValueError, match='9999'):
+        run('9999')
+
+
+def tool_call(args):
+    return {'choices': [{'message': {'content': '', 'reasoning': 'düşünce', 'tool_calls': [
+        {'id': '1', 'function': {'name': 'submit_analysis', 'arguments': args}}]}}]}
+
+
+def test_submit_ends_loop_and_broken_arguments_are_retried(monkeypatch):
+    seen, answers = [], [tool_call('{"analysis": {"q1": '), tool_call('{"analysis": {"q1": "x"}}')]
+
+    def chat(cfg, messages, **kw):
+        seen.append(copy.deepcopy(messages))
+        return answers.pop(0)
+    monkeypatch.setattr(runner, 'chat', chat)
+    out = runner.run_tool_loop({}, 's', 'u', [{}], {'submit_analysis': lambda analysis: {}},
+                               thinking=True)
+    assert json.loads(out) == {'q1': 'x'} and len(seen) == 2
+    assert seen[1][2]['reasoning'] == 'düşünce' and 'hatali' not in seen[1][3]['content']
+    assert 'gecerli JSON degil' in seen[1][3]['content']
+
+
+def test_probe_detects_ignored_thinking_setting(monkeypatch):
+    monkeypatch.setattr(agent_decide, 'chat', lambda *a, **k: reply({'x': 1}))
+    r = agent_decide.probe({'model': 'm', 'base_url': 'u'})
+    assert r['thinking_ok'] is False and any('dusunme ayari' in n for n in r['notes'])
+
+
+def test_bad_request_is_not_retried(monkeypatch):
+    class R:
+        status_code, text = 400, 'context length exceeded'
+    n = []
+    monkeypatch.setattr(agent_decide.requests, 'post', lambda *a, **k: n.append(1) or R())
+    cfg = {'model': 'm', 'base_url': 'u', 'api_key': 'k', 'max_tokens': 1, 'timeout': 1,
+           'max_retries': 3}
+    with pytest.raises(ValueError, match='context length'):
+        agent_decide.chat(cfg, [])
+    assert len(n) == 1

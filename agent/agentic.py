@@ -15,6 +15,7 @@ import time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'agent'))
 import evidence  # noqa: E402
+import limits  # noqa: E402
 import runner  # noqa: E402
 
 WORK = os.path.join(ROOT, 'output', 'agent', 'work')
@@ -43,7 +44,7 @@ def _nums(s):
 
 
 def _floats(s):
-    return [float(x) for x in re.findall(r'-?\d+(?:\.\d+)?', _norm(s))]
+    return limits.numbers(s)
 
 
 def _refs(s):
@@ -338,21 +339,46 @@ def normalize_analysis(a):
     return a
 
 
+CARD_CONTEXT_CHARS = 3000
+
+
+def _clip(text, n):
+    t = re.sub(r'\n{2,}', '\n', str(text or '')).strip()
+    return t if len(t) <= n else t[:n].rsplit(' ', 1)[0] + ' …'
+
+
+def card_context(card, cfg):
+    """On analizcinin kisa kart ozeti. Tum testlerde ayni metin: sistem promptunun
+    sonunda durur ki sunucunun onek onbellegi calissin. ANALYST_CARD_CONTEXT=0 kapatir."""
+    if not (cfg or {}).get('card_context', True):
+        return ''
+    syn = load_synthesis(card) or {}
+    parts = [('Çalışma mantığı', 'working_logic_md'), ('Güç', 'power_md'),
+             ('Test akışı', 'test_flow_md')]
+    body = '\n'.join('%s: %s' % (t, _clip(syn.get(k), CARD_CONTEXT_CHARS // 3 - 30))
+                     for t, k in parts if syn.get(k))
+    if not body:
+        return ''
+    return ('\n\n## Kart özeti (yalnız bağlam)\n\nBu özet kanıt değildir; condition_card veya '
+            'araç sonucuyla çelişirse onları esas al ve özetten limit/ref/net aktarma.\n' + body)
+
+
 def analyst(card, test, occurrence, cfg, feedback=None, previous=None, thinking=False):
     cc = evidence.condition_card(card, test, occurrence)
     if cc.get('error'):
-        return {'error': cc['error']}, cc
+        return {'error': cc['error']}, cc, []
     defs, impls, ledger = _tools(card)
     logp = os.path.join(WORK, str(card), '%s.jsonl' % test)
+    system = system_prompt('analyst_system.md') + card_context(card, cfg)
     content = runner.run_tool_loop(
-        cfg, system_prompt('analyst_system.md'), _user_analyst(cc, feedback, previous),
+        cfg, system, _user_analyst(cc, feedback, previous),
         defs, impls, max_rounds=8, log_path=logp, max_tokens=100000,
         thinking=thinking)
     analysis = runner.extract_json(content)
     if analysis is None:
         # tek retry: yalniz JSON
         content2 = runner.run_tool_loop(
-            cfg, system_prompt('analyst_system.md'),
+            cfg, system,
             _user_analyst(cc, feedback, previous) + '\nYALNIZ JSON dondur; aciklama yazma.',
             defs, impls, max_rounds=3, log_path=logp, max_tokens=100000,
             thinking=thinking)
@@ -386,15 +412,15 @@ def deterministic_issues(cc, analysis):
                            'correction': 'facts.value_text ve unit alanlarini kanittan doldur.'})
         else:
             en, an = _floats(exp), _floats(val)
-            if en and not all(any(abs(e - a) <= 1e-6 for a in an) for e in en):
+            if en and not all(any(limits.same_number(e, a) for a in an) for e in en):
                 issues.append({'severity': 'critical', 'area': 'limit',
                                'message': 'limit degeri uyusmuyor: beklenen %s, yazilan %s' % (exp, val),
                                'correction': 'Limit degerini condition_card.facts.limit_text ile aynen kullan.'})
-        if facts.get('unit') and unit and _norm(unit) != _norm(facts.get('unit')):
+        if facts.get('unit') and unit and limits.normalize_unit(unit) != facts.get('unit'):
             issues.append({'severity': 'critical', 'area': 'unit',
                            'message': 'birim uyusmuyor: beklenen %s, yazilan %s' % (facts.get('unit'), unit),
                            'correction': 'Birimi condition_card.facts.unit ile aynen kullan.'})
-        if facts.get('unit') and not unit and facts.get('unit') not in _norm(val):
+        if facts.get('unit') and not unit and _norm(facts.get('unit')) not in _norm(val):
             issues.append({'severity': 'major', 'area': 'unit',
                            'message': 'birim yazilmamis; beklenen %s' % facts.get('unit'),
                            'correction': 'Birimi belirt.'})
@@ -404,6 +430,25 @@ def deterministic_issues(cc, analysis):
             issues.append({'severity': 'major', 'area': 'mode',
                            'message': 'mod uyusmuyor: beklenen %s, yazilan %s' % (cc.get('mode'), af.get('mode')),
                            'correction': 'facts.mode alanini condition_card.mode ile aynen kullan.'})
+    # butunluk: olculebilir bir testte zorunlu bolumler bos olamaz.
+    container = bool((cc.get('occurrence') or {}).get('is_container'))
+    need = [('q1', 'testte fiziksel olarak ne yapildigi'), ('q3', 'testin amaci ve ozeti')]
+    if not container and (cc.get('nets') or exp):
+        need += [('q2', 'olculen blok veya ag'), ('q5', 'ariza kontrol sirasi')]
+        if cc.get('nets'):
+            need.append(('q4', 'kontrol edilecek malzemeler listesi'))
+    for k, name in need:
+        if not analysis.get(k):
+            issues.append({'severity': 'major', 'area': k, 'locked': True,
+                           'message': 'zorunlu bolum bos: %s' % name,
+                           'correction': '%s bolumunu kanita dayanarak yaz.' % name})
+    known = set(cc.get('card_known_refs') or [])
+    for r in (analysis.get('q4') or []):
+        ref = str(r.get('ref') or '') if isinstance(r, dict) else ''
+        if known and ref and not ref.startswith('/') and ref not in known:
+            issues.append({'severity': 'critical', 'area': 'q4', 'locked': True,
+                           'message': 'malzeme kartta yok: %s' % ref,
+                           'correction': '%s satirini kaldir; yalniz karttaki malzemeleri yaz.' % ref})
     # yasaklar: oneriler Q5'te yasar; negasyon-farkinda, yalniz Q5 taranir.
     blob = ' '.join([str(analysis.get(k) or '') for k in ('q1', 'q2', 'q3', 'q6')] +
                     [str(x) for x in (analysis.get('q5') or [])])
@@ -597,6 +642,10 @@ def _confirm_det(det, ver):
     reviews = (ver or {}).get('det_reviews') or []
     confirmed, fps = [], []
     for i in det or []:
+        # Sayisal/yapisal olgular model karariyla elenemez.
+        if i.get('locked') or i.get('area') in ('limit', 'unit', 'analysis'):
+            confirmed.append(i)
+            continue
         msg = _n(i.get('message'))
         area = str(i.get('area') or '').lower()
         fp = None
@@ -670,6 +719,11 @@ def ai_verify(card, test, cc, analysis, cfg, ledger=None, thinking=False, det=No
     return ver
 
 
+def needs_repair(det, ver):
+    """Yalniz kritik/major bulgu onarim turu baslatir; minor not olarak kalir."""
+    return not _severity_pass(det) or not (ver or {}).get('pass')
+
+
 def _repair_feedback(det, ver):
     lines = []
     for i in det or []:
@@ -706,6 +760,7 @@ def _result_obj(card, test, cc, analysis, det, ver, rounds, ledger,
          'verifier': ver, 'repair_rounds': rounds, 'tool_evidence': ledger,
          'incomplete': bool(incomplete),
          'occurrence_key': str(key or test),
+         'input_fingerprint': evidence.input_fingerprint(cc),
          'at': time.strftime('%Y-%m-%d %H:%M:%S')}
     if triggers is not None:
         r['triggers'] = triggers
@@ -718,7 +773,7 @@ def _repair_loop(card, test, occurrence, cfg, analysis, cc, ledger,
     """Onarim/eskalasyon turu: analist + verifier thinking ACIK."""
     fb = first_feedback
     while rounds < max_repairs:
-        if not fb:
+        if not fb and needs_repair(det, ver):
             fb = _repair_feedback(det, ver)
         if not fb:
             break
@@ -738,21 +793,46 @@ def _repair_loop(card, test, occurrence, cfg, analysis, cc, ledger,
         det, det_fp = _confirm_det(det_raw, ver)
         if on_round is not None:
             on_round(analysis, cc, ledger, det, ver, rounds, det_fp)
-        if det or not ver.get('pass'):
+        if needs_repair(det, ver):
             fb = _repair_feedback(det, ver)
     return analysis, cc, ledger, det, ver, rounds, det_fp
+
+
+def _legacy_same(old, new):
+    """Parmak izi olmayan eski kayit: anlami belirleyen alanlar ayni mi?"""
+    def key(c):
+        f = c.get('facts') or {}
+        return json.dumps([f.get('limit_text'), f.get('unit'), f.get('conflict'), c.get('mode'),
+                           c.get('intent'), sorted(c.get('nets') or []),
+                           (c.get('execution_step') or {}).get('description'),
+                           [(str(p.get('test')), p.get('limit_text'))
+                            for p in c.get('prior_tests') or []]], ensure_ascii=False)
+    return key(old or {}) == key(new or {})
+
+
+def load_cached(card, key, cc):
+    """Guncel girdiyle uretilmis kaydi dondurur; girdi degistiyse None (yeniden analiz)."""
+    path = os.path.join(CACHE, str(card), '%s.json' % key)
+    try:
+        with open(path, encoding='utf-8') as f:
+            res = json.load(f)
+    except (OSError, ValueError):
+        return None
+    fp = res.get('input_fingerprint')
+    if fp:
+        return res if fp == evidence.input_fingerprint(cc) else None
+    return res if _legacy_same(res.get('condition_card'), cc) else None
 
 
 def run_test(card, test, occurrence, cfg, force=False, max_repairs=2,
              result_key=None):
     key = str(result_key or test)
-    cachep = os.path.join(CACHE, str(card), '%s.json' % key)
-    cached = None
-    if os.path.exists(cachep) and not force:
-        with open(cachep, encoding='utf-8') as f:
-            cached = json.load(f)
-        if not cached.get('incomplete'):
-            return cached
+    fresh = evidence.condition_card(card, test, occurrence)
+    if fresh.get('error'):
+        raise ValueError('%s: %s' % (fresh['error'], test))
+    cached = None if force else load_cached(card, key, fresh)
+    if cached is not None and not cached.get('incomplete'):
+        return cached
     triggers = None
     det_fp = []
     if cached is not None:
@@ -773,28 +853,31 @@ def run_test(card, test, occurrence, cfg, force=False, max_repairs=2,
                         thinking=False, det=det_raw)
         det, det_fp = _confirm_det(det_raw, ver)
         rounds = 0
-        need = bool(det or not ver.get('pass'))
+        need = needs_repair(det, ver)
         _save_result(card, test, _result_obj(card, test, cc, analysis, det, ver,
                                              rounds, ledger, incomplete=need,
                                              det_fp=det_fp, key=key), key=key)
 
     def _on_round(a_, cc_, led_, det_, ver_, r_, fp_):
-        need_more = bool(det_ or not ver_.get('pass')) and r_ < max_repairs
+        need_more = needs_repair(det_, ver_) and r_ < max_repairs
         _save_result(card, test, _result_obj(
             card, test, cc_, a_, det_, ver_, r_, led_,
             incomplete=need_more, triggers=triggers, det_fp=fp_, key=key), key=key)
 
     # Major/det varsa tur 2 ve gerekirse tur 3 thinking ACIK.
-    if det or not ver.get('pass'):
+    if needs_repair(det, ver):
         analysis, cc, ledger, det, ver, rounds, det_fp = _repair_loop(
             card, test, occurrence, cfg, analysis, cc, ledger, det, ver,
             rounds, max_repairs, on_round=_on_round, det_fp=det_fp)
-    final_incomplete = bool(det or not ver.get('pass')) and rounds < max_repairs
+    final_incomplete = needs_repair(det, ver) and rounds < max_repairs
     result = _result_obj(card, test, cc, analysis, det, ver, rounds, ledger,
                          incomplete=final_incomplete, triggers=triggers,
                          det_fp=det_fp, key=key)
     _save_result(card, test, result, key=key)
     return result
+
+
+MAX_ESCALATIONS = 2
 
 
 def escalate_test(card, test, cfg, feedback='', source='block_controller',
@@ -804,7 +887,8 @@ def escalate_test(card, test, cfg, feedback='', source='block_controller',
 
     Tur 1 sonrasi cagrilirsa: tur 2 (thinking acik) -> verifier hata bulursa
     tur 3 (thinking acik) -> sonra mevcut davranisla durur (max 2 onarim).
-    rounds >= max_repairs ise trigger EKLENMEZ; deferred_escalations'a yazilir.
+    Blok Denetleyici'nin kendi hakki vardir: onarim turlari harcanmis olsa bile bir tur
+    acilir. Ayni test en cok MAX_ESCALATIONS kez geri gonderilir; sonrasi ertelenir.
     """
     rk = str(key or test)
     rp = os.path.join(RESULTS, str(card), '%s.json' % rk)
@@ -823,6 +907,9 @@ def escalate_test(card, test, cfg, feedback='', source='block_controller',
     fb = _repair_feedback(det, ver)
     if feedback:
         fb = (fb + '\n' if fb else '') + feedback
+    used = len([t for t in trig if isinstance(t, dict) and t.get('source') == source])
+    if used < MAX_ESCALATIONS:
+        max_repairs = max(max_repairs, rounds + 1)
     if rounds >= max_repairs or not fb:
         deferred = list(res.get('deferred_escalations') or [])
         deferred.append({'source': source, 'at': time.strftime('%Y-%m-%d %H:%M:%S'),
@@ -844,7 +931,7 @@ def escalate_test(card, test, cfg, feedback='', source='block_controller',
         trig.append(trec)
 
     def _on_round(a_, cc_, led_, det_, ver_, r_, fp_):
-        need_more = bool(det_ or not ver_.get('pass')) and r_ < max_repairs
+        need_more = needs_repair(det_, ver_) and r_ < max_repairs
         _save_result(card, test, _result_obj(
             card, test, cc_, a_, det_, ver_, r_, led_,
             incomplete=need_more, triggers=trig, det_fp=fp_, key=rk), key=rk)
@@ -853,7 +940,7 @@ def escalate_test(card, test, cfg, feedback='', source='block_controller',
         card, test, occurrence, cfg, analysis, cc, ledger, det, ver,
         rounds, max_repairs, first_feedback=fb, on_round=_on_round,
         det_fp=det_fp)
-    final_incomplete = bool(det or not ver.get('pass')) and rounds < max_repairs
+    final_incomplete = needs_repair(det, ver) and rounds < max_repairs
     out = _result_obj(card, test, cc, analysis, det, ver, rounds, ledger,
                       incomplete=final_incomplete, triggers=trig, det_fp=det_fp,
                       key=rk)
@@ -861,11 +948,28 @@ def escalate_test(card, test, cfg, feedback='', source='block_controller',
     return out
 
 
+def _synth_path(card):
+    return os.path.join(CACHE, str(card), '_card_synthesis.json')
+
+
+def load_synthesis(card):
+    """Kayitli kart ozeti; kart veya test akisi degistiyse None."""
+    try:
+        with open(_synth_path(card), encoding='utf-8') as f:
+            syn = json.load(f)
+    except (OSError, ValueError):
+        return None
+    fp = (syn.get('_meta') or {}).get('input_fingerprint')
+    if fp and fp != evidence.input_fingerprint(evidence.card_summary(card)):
+        return None
+    return syn
+
+
 def synthesize(card, cfg, force=False):
-    cachep = os.path.join(CACHE, str(card), '_card_synthesis.json')
-    if os.path.exists(cachep) and not force:
-        with open(cachep, encoding='utf-8') as f:
-            return json.load(f)
+    cachep = _synth_path(card)
+    syn = None if force else load_synthesis(card)
+    if syn is not None:
+        return syn
     cs = evidence.card_summary(card)
     user = ('Asagidaki kart kanit ozetinden 03 on bloklarini uret. Yalniz JSON dondur.\n'
             'CARD_SUMMARY:\n' + json.dumps(cs, ensure_ascii=False))
@@ -877,8 +981,12 @@ def synthesize(card, cfg, force=False):
     content = runner.run_tool_loop(cfg, system_prompt('card_synthesis_system.md'),
                                    user, [], {}, max_rounds=1, log_path=logp,
                                    max_tokens=16000)
-    syn = runner.extract_json(content) or {}
-    syn['_meta'] = {'card': str(card), 'at': time.strftime('%Y-%m-%d %H:%M:%S')}
+    syn = runner.extract_json(content)
+    if not isinstance(syn, dict) or not syn.get('working_logic_md'):
+        print('  UYARI: kart ozeti uretilemedi; kaydedilmedi, sonraki kosuda denenecek')
+        return {}
+    syn['_meta'] = {'card': str(card), 'input_fingerprint': evidence.input_fingerprint(cs),
+                    'at': time.strftime('%Y-%m-%d %H:%M:%S')}
     os.makedirs(os.path.dirname(cachep), exist_ok=True)
     with open(cachep, 'w', encoding='utf-8') as f:
         json.dump(syn, f, ensure_ascii=False, indent=1)
@@ -1033,6 +1141,8 @@ def render(card, syn, results, validation=None):
         if id_counts.get(str(res.get('test')), 0) > 1 or res.get('occurrence_key') not in (None, str(res.get('test'))):
             if occ.get('sequence'):
                 lines.append('_Sekans: %s (sıra %s)_' % (_op_text(occ.get('sequence')), occ.get('order')))
+        for why in res.get('review_reasons') or []:
+            lines.append('**İnceleme gerekli:** %s' % _op_text(why))
         lines.append('')
         if a.get('error'):
             lines.append('_Analiz alınamadı: %s_' % a['error'])

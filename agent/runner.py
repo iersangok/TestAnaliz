@@ -43,6 +43,10 @@ def _assistant_msg(msg):
     out = {'role': 'assistant', 'content': msg.get('content') or ''}
     if msg.get('tool_calls'):
         out['tool_calls'] = msg['tool_calls']
+    # Dusunme modunda arac turlari arasinda muhakeme metni geri verilmelidir.
+    for k in ('reasoning', 'reasoning_content'):
+        if msg.get(k):
+            out[k] = msg[k]
     return out
 
 
@@ -71,12 +75,10 @@ def run_tool_loop(cfg, system, user, tools, impls, max_rounds=6, log_path=None,
     results = []
     pending = False
     for rnd in range(max_rounds):
-        extra = {}
+        extra = ad.thinking_params(cfg, thinking)
         if tools:
             extra['tools'] = tools
             extra['tool_choice'] = 'auto'
-        if not thinking:
-            extra['chat_template_kwargs'] = {'enable_thinking': False}
         data = chat(cfg, messages, extra=(extra or None), max_tokens=max_tokens,
                     temperature=temperature)
         ch = (data.get('choices') or [{}])[0]
@@ -93,18 +95,25 @@ def run_tool_loop(cfg, system, user, tools, impls, max_rounds=6, log_path=None,
         for call in calls:
             fn = (call.get('function') or {})
             name = fn.get('name')
+            bad_args = False
             try:
                 args = json.loads(fn.get('arguments') or '{}')
             except Exception:
                 args = {}
+            if not isinstance(args, dict) or (not args and (fn.get('arguments') or '{}').strip()
+                                              not in ('{}', '')):
+                args, bad_args = {}, True
             if name == 'submit_analysis':
                 submitted = args.get('analysis') or args
                 if isinstance(submitted, str):
                     parsed = extract_json(submitted)
-                    if parsed is not None:
-                        submitted = parsed
+                    submitted = parsed
+                if not isinstance(submitted, dict) or not submitted:
+                    submitted, bad_args = None, True
             impl = impls.get(name)
-            if impl is None:
+            if bad_args:
+                result = {'error': 'arguman gecerli JSON degil; cagriyi duzeltip tekrarla'}
+            elif impl is None:
                 result = {'error': 'bilinmeyen arac: %s' % name}
             else:
                 try:
@@ -115,15 +124,15 @@ def run_tool_loop(cfg, system, user, tools, impls, max_rounds=6, log_path=None,
                              'name': name,
                              'content': json.dumps(result, ensure_ascii=False)[:120000]})
             results.append((name, args, result))
+        if submitted is not None:   # teslim edildi; fazladan model cagrisi yapma
+            break
     # tur butcesi dolduysa: toolsuz son tur ile toplanan kaniti JSON'a cevir.
     if pending and submitted is None and results:
         digest = _digest(results)
         fin_user = (user + '\n\nTOPLANAN ARAC KANITI (ozet):\n' + digest +
                     '\n\nArac kullanma. Yukaridaki kanita dayanarak YALNIZ istenen '
                     'JSON semasini dondur; aciklama veya giris cumlesi yazma.')
-        extra = {}
-        if not thinking:
-            extra['chat_template_kwargs'] = {'enable_thinking': False}
+        extra = ad.thinking_params(cfg, thinking)
         try:
             data = chat(cfg, [{'role': 'system', 'content': system},
                               {'role': 'user', 'content': fin_user}],

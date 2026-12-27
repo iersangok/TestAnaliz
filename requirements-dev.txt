@@ -1,0 +1,3 @@
+
+# yalniz testler icin
+pytest>=8

@@ -12,7 +12,7 @@ import re
 
 SEED = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(SEED))
-TP_RE = re.compile(r'^T\d{3,5}$')
+TP_RE = re.compile(r'^(?:TP\d{1,5}|T\d{3,5})$')
 IC_TYPES = ('Logic', 'IC', 'Regulator', 'Analog', 'Microcontroller', 'Processor',
             'FPGA', 'DSP', 'Memory', 'Sensor', 'ADC', 'DAC', 'Oscillator')
 PARALLEL_TYPES = ('Capacitor', 'Diode', 'TVS', 'Zener')
@@ -20,6 +20,37 @@ PARALLEL_TYPES = ('Capacitor', 'Diode', 'TVS', 'Zener')
 
 def _clean(s):
     return s or ''
+
+
+_TYPE_WORDS = (('regülat', 'Regulator'), ('konnekt', 'Connector'), ('diyot', 'Diode'),
+               ('direnç', 'Resistor'), ('kondansat', 'Capacitor'), ('bobin', 'Inductor'),
+               ('transist', 'Transistor'), ('mosfet', 'Transistor'), ('ferrit', 'Ferrite'),
+               ('karşılaştır', 'Comparator'), ('test nokta', 'TestPoint'))
+
+
+def _type(c):
+    """Turkce tur adina kodun tanidigi Ingilizce karsiligi ekler."""
+    t = str(c.get('type') or '')
+    if not t and c.get('category') in ('connector', 'test_point'):
+        return {'connector': 'Connector', 'test_point': 'TestPoint'}[c['category']]
+    for word, eng in _TYPE_WORDS:
+        if word in t.lower() and eng.lower() not in t.lower():
+            return '%s (%s)' % (t, eng)
+    return t
+
+
+def schematic_path(card):
+    """<kart>_analyzedschems.json; yoksa sematik analiz uygulamasinin cikti adlari."""
+    d = os.path.join(ROOT, 'data', 'analyzedschems')
+    for name in ('%s_analyzedschems.json' % card, '%s_merged_analiz.json' % card):
+        if os.path.exists(os.path.join(d, name)):
+            return os.path.join(d, name)
+    found = sorted(f for f in (os.listdir(d) if os.path.isdir(d) else [])
+                   if f.startswith('%s_' % card) and f.endswith('_analiz.json'))
+    if len(found) == 1:
+        return os.path.join(d, found[0])
+    raise FileNotFoundError('%s icin %s' % (card, 'birden fazla sematik analiz var: %s' % found
+                                            if found else 'sematik analiz dosyasi yok: %s' % d))
 
 
 def _fmt(v):
@@ -39,8 +70,7 @@ class AnCard:
     def __init__(self, card):
         self.card = card
         self.an = json.load(io.open(
-            os.path.join(ROOT, 'data', 'analyzedschems',
-                         '%s_analyzedschems.json' % card), encoding='utf-8'))
+            schematic_path(card), encoding='utf-8'))
         self.full = json.load(io.open(
             os.path.join(ROOT, 'data', 'testseqs',
                          '%s_full.json' % card), encoding='utf-8'))
@@ -58,7 +88,7 @@ class AnCard:
                 if net:
                     self.nets.setdefault(net, []).append((ref, pin))
             self.comp[ref] = {
-                'ref': ref, 'type': str(c.get('type') or ''),
+                'ref': ref, 'type': _type(c),
                 'value': c.get('value') or '', 'role': _clean(c.get('role')),
                 'block': c.get('block_id'),
                 'pop': c.get('populated') is not False,

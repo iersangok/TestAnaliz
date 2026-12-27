@@ -15,6 +15,7 @@ import os
 import re
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'agent'))
@@ -35,7 +36,7 @@ def numbered_tests(card, include_headers=True, include_info=True):
     specs = evidence.occurrence_specs(card, include_headers=include_headers,
                                       include_info=include_info)
     by_key = {sp['key']: sp for sp in specs}
-    order = _nested_order_keys(card)
+    order = evidence.execution_order_keys(card)
     out = [k for k in order if k in by_key]
     for sp in specs:
         if sp['key'] not in out:
@@ -48,69 +49,6 @@ def _order_of(res):
     step = cc.get('execution_step') or {}
     o = step.get('order')
     return o if isinstance(o, int) else 0
-
-
-def _call_target(step):
-    """Bir adim alt-sekans cagiriyorsa hedef seq adi; yoksa None."""
-    m = step.get('module') or {}
-    if m.get('sekans'):
-        return m['sekans']
-    a = step.get('aciklama_metni') or ''
-    mm = re.search(r'\bCall\s+(.+?)\s+in\b', a)
-    return mm.group(1).strip() if mm else None
-
-
-def _nested_order_keys(card):
-    """Teststand ic-ice sekans yapisini DFS ile gezip occurrence anahtarlarini dondurur."""
-    steps = evidence.full_steps(card)
-    by_seq = {}
-    seqset = set()
-    for s in steps:
-        sq = s.get('sekans_adi')
-        if not sq:
-            continue
-        seqset.add(sq)
-        by_seq.setdefault(sq, []).append(s)
-    edges = {}
-    called = set()
-    for s in steps:
-        ch = _call_target(s)
-        if ch and ch in seqset:
-            edges.setdefault(s.get('sekans_adi'), []).append((s.get('order') or 0, ch))
-            called.add(ch)
-    roots = [q for q in seqset if q not in called]
-    out = []
-    seen_seq = set()
-    seen_key = set()
-
-    def dfs(q):
-        if q in seen_seq:
-            return
-        seen_seq.add(q)
-        items = [('step', s.get('order') or 0, s) for s in by_seq.get(q, [])]
-        # Ayni hedef sekans birden fazla cagrilmissa her cagri noktasini koru.
-        items += [('call', o, ch) for (o, ch) in edges.get(q, [])]
-        items.sort(key=lambda x: x[1])
-        for kind, _o, val in items:
-            if kind == 'call':
-                dfs(val)
-            else:
-                s = val
-                if s.get('is_numbered') and s.get('step_id'):
-                    key = evidence.occurrence_key(card, s)
-                    if key and key not in seen_key:
-                        seen_key.add(key)
-                        out.append(key)
-
-    def _minorder(q):
-        return min([(x.get('order') or 0) for x in by_seq.get(q, [])] or [0])
-
-    for r in sorted(roots, key=_minorder):
-        dfs(r)
-    for q in seqset:
-        if q not in seen_seq:
-            dfs(q)
-    return out
 
 
 def _canonical_order(card):
@@ -163,7 +101,6 @@ def load_results(card, order_index=None):
 
 def integrity_report(card, results):
     """Q5/Q6'da gecen test id'leri defterde var mi? (yalniz kartin gercek id sozlugu)."""
-    import re
     all_ids = set(sp['test'] for sp in evidence.occurrence_specs(
         card, include_headers=True, include_info=True))
     have = set(str(r.get('test')) for r in results)
@@ -194,15 +131,26 @@ def main():
     ap.add_argument('--render-only', action='store_true', help='cache/resultstan yeniden render et')
     ap.add_argument('--no-render', action='store_true', help='kosum sonunda md render etme (paralel kosum)')
     ap.add_argument('--force', action='store_true')
+    ap.add_argument('--workers', type=int, default=0,
+                    help='ayni anda islenen test sayisi (varsayilan: TEST_WORKERS veya 4)')
+    ap.add_argument('--no-card-context', action='store_true',
+                    help='kart ozetini analiste verme (karsilastirma icin)')
+    ap.add_argument('--no-block-controller', action='store_true',
+                    help='Blok Denetleyici denetimini atla')
+    ap.add_argument('--no-final-control', action='store_true',
+                    help='son genel kontrolun AI adimini atla')
     ap.add_argument('--no-synth', action='store_true')
     ap.add_argument('--no-validate', action='store_true')
     ap.add_argument('--block-controller', '--layer-e', dest='block_controller',
                     action='store_true',
-                    help='testler bitince Blok Denetleyici (eski ad: Katman E) denetimini calistir')
+                    help='geriye uyumluluk; Blok Denetleyici artik varsayilan aciktir')
     args = ap.parse_args()
 
     cards = [c.strip() for c in args.cards.split(',') if c.strip()]
-    cfg = runner.load_cfg()
+    cfg = {} if args.render_only else runner.load_cfg()   # rapor yenilemek API istemez
+    workers = max(1, args.workers or int(cfg.get('test_workers', 4)))
+    if args.no_card_context:
+        cfg['card_context'] = False
     all_val = []
     failures = 0
     for card in cards:
@@ -223,44 +171,52 @@ def main():
             syn_force = args.force
             if not args.no_synth:
                 agentic.synthesize(card, cfg, force=syn_force)
-            ran = 0
+            todo = []
             for t in tests:
-                cachep = os.path.join(agentic.CACHE, str(card), '%s.json' % t)
-                cached = False
-                if os.path.exists(cachep) and not args.force:
-                    try:
-                        with open(cachep, encoding='utf-8') as f:
-                            cached = not json.load(f).get('incomplete')
-                    except Exception:
-                        cached = False
-                t0 = time.time()
-                try:
-                    step_id = t.split('__')[0]
-                    res = agentic.run_test(card, step_id, t, cfg, force=args.force,
-                                           result_key=t)
-                except Exception as e:
+                cc = evidence.condition_card(card, t.split('__')[0], t)
+                if cc.get('error'):
                     failures += 1
-                    print('  %-7s HATA %s' % (t, str(e)[:180]))
+                    print('  %-7s HATA %s' % (t, cc['error']))
                     continue
-                if not cached:
-                    ran += 1
+                old = None if args.force else agentic.load_cached(card, t, cc)
+                if old is None or old.get('incomplete'):
+                    todo.append(t)
+            print('  %d test kayitli, %d test islenecek (paralel %d)' % (
+                len(tests) - len(todo), len(todo), workers))
+            if args.max_tests and len(todo) > args.max_tests:
+                print('  (max-tests: ilk %d test islenecek)' % args.max_tests)
+                todo = todo[:args.max_tests]
+
+            def _one(t):
+                t0 = time.time()
+                res = agentic.run_test(card, t.split('__')[0], t, cfg, force=args.force,
+                                       result_key=t)
+                return res, time.time() - t0
+
+            with ThreadPoolExecutor(max_workers=workers) as ex:
+                futs = {ex.submit(_one, t): t for t in todo}
+                for fut in as_completed(futs):
+                    t = futs[fut]
+                    try:
+                        res, sec = fut.result()
+                    except Exception as e:
+                        failures += 1
+                        print('  %-7s HATA %s' % (t, str(e)[:180]), flush=True)
+                        continue
                     a = res.get('analysis') or {}
                     print('  %-7s %5.1fs det=%d ver=%s %s' % (
-                        t, time.time() - t0, len(res.get('deterministic_issues') or []),
+                        t, sec, len(res.get('deterministic_issues') or []),
                         'PASS' if (res.get('verifier') or {}).get('pass') else 'FAIL',
-                        (a.get('facts') or {}).get('value_text') or ''))
-                if args.max_tests and ran >= args.max_tests:
-                    print('  (max-tests %d ulasildi; durduruldu)' % args.max_tests)
-                    break
+                        (a.get('facts') or {}).get('value_text') or ''), flush=True)
             # eksik kalan
             done = set(os.path.splitext(os.path.basename(p))[0]
                        for p in glob.glob(os.path.join(agentic.RESULTS, str(card), '*.json')))
             missing = [t for t in tests if t not in done]
             print('  ilerleme: %d/%d tamam' % (len(tests) - len(missing), len(tests)))
-            if args.block_controller:
+            if not args.no_block_controller:
                 try:
                     import block_controller as _bc
-                    _bc.audit_card(card, cfg)
+                    _bc.audit_card(card, cfg, only_keys=tests)
                 except Exception as e:
                     print('  BLOK-DENETLEYICI HATA %s' % str(e)[:200])
 
@@ -289,9 +245,18 @@ def main():
         else:
             print('  BUTUNLUK: Q5/Q6 sarkan test-id yok')
         if not args.no_render:
-            syn = agentic.synthesize(card, cfg, force=False) if not args.no_synth else {}
-            path = agentic.render(card, syn, results, val)
-            print('  yazildi:', path)
+            import final_control
+            doc = final_control.finalize(
+                card, cfg, lambda: load_results(card), agentic.load_synthesis(card), val,
+                workers=workers, ai=not (args.render_only or args.no_final_control))
+            fc = doc['final_control']
+            print('  SON KONTROL: %s; %d test, %d incelenecek, %d eksik; %d duzeltme, %d ret%s' % (
+                doc['status'], doc['counts']['tests'], doc['counts']['needs_review'],
+                doc['counts']['missing'], len(fc['applied_edits']), len(fc['rejected_edits']),
+                '' if fc['reviewed'] else ' (AI son kontrolu yapilmadi)'))
+            for e in fc['errors']:
+                print('    HATA %s' % e)
+            print('  yazildi:', ', '.join(doc['paths']))
     if all_val:
         os.makedirs(os.path.join(ROOT, 'docs', 'reviews'), exist_ok=True)
         rp = os.path.join(ROOT, 'docs', 'reviews',

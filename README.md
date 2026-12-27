@@ -165,8 +165,8 @@ yönlendirmedir.
 6. **Eskalasyon:** major bulgular occurrence anahtarına göre gruplanır; ilgili teste
    `agentic.escalate_test(...)` ile thinking açık onarım turu başlatılır; feedback
    bulgudan üretilir, sonuca `triggers` (source=`block_controller`, `eid`, `finding_ids`)
-   işlenir. `repair_rounds >= 2` ise eskalasyon `deferred_escalations`'a yazılır ve
-   bulgu `deferred_max_rounds` olur. Aggregate/container testlerine ait major bulgular
+   işlenir. Aynı test 2 kez geri gönderildiyse eskalasyon `deferred_escalations`'a yazılır,
+   bulgu `deferred_max_rounds`, kart durumu `needs_review` olur. Aggregate/container testlerine ait major bulgular
    tek ölçüm gibi ele alınmaz, `skipped_aggregate` olarak not edilir.
 7. **Kalıcılık:** mevcut chunk dosyaları tekrar koşuda cache'ten okunur; `force=True`
    yeniden denetler. Legacy (eski `layer_e`) dosyalar migration ile taşınır
@@ -178,6 +178,17 @@ yönlendirmedir.
    (`trigger_reconciliation`) içerir. İşlenmemiş major, `failed`, `major_open`,
    doğrulanmamış legacy chunk veya trigger uzlaşmazlığı varsa kart durumu
    `incomplete`, aksi halde `complete` olur.
+
+### Katman F — Son Kontrol (`agent/final_control.py`)
+
+Tüm testler ve Blok Denetleyici bittikten sonra çalışır:
+
+- Eksik, girdisi değişmiş veya denetimden geçmemiş testleri `incele` olarak işaretler.
+- AI, testleri yürütme sırasıyla 20'lik parçalarda birlikte okur. Çelişki bulduğu testi analiste
+  bir kez geri gönderir, dil hatalarını düzeltir. Sayı, birim, malzeme, ağ veya olumsuzluk
+  değiştiren düzeltme uygulanmaz, `rejected_edits` altında raporlanır.
+- `docs/analysis/<kart>/agentic_<kart>.json` (arayüzün okuyacağı tek dosya) ve `.md` yazar.
+- `--no-final-control` yalnız AI adımını atlar.
 
 ### Context Gates (`agent/context_gates.py`)
 
@@ -218,11 +229,19 @@ Katman E: Blok Denetleyici (aile denetimi → gerekirse escalate_test)
 Birleştirme / Render: kart sentezi + test sonuçları + bulgular + doğrulama
         │
         ▼
-docs/analysis/<kart>/agentic_<kart>.md  +  docs/reviews/agentic_validation_<tarih>.md
+docs/analysis/<kart>/agentic_<kart>.json + .md  +  docs/reviews/agentic_validation_<tarih>.md
 ```
 
 ### Turlar ve onarım mantığı
 
+- **Paralellik:** her testi kendi analist ve verifier ajanı işler; aynı anda `TEST_WORKERS`
+  (varsayılan 4) test koşar. Aynı testte verifier analisti bekler.
+- **Thinking ayarı** her çağrıda açıkça gönderilir (`thinking` ve `enable_thinking`);
+  `agent_decide.py --probe` çıktısındaki `thinking_ok` ayarın işlediğini gösterir.
+- **Kart özeti:** Katman A2'nin en çok 3.000 karakterlik özeti analistin sistem promptunun
+  sonuna eklenir, kanıt sayılmaz. `ANALYST_CARD_CONTEXT=0` veya `--no-card-context` kapatır.
+- **Eski sonuç:** kayıt, girdi parmak iziyle saklanır. Limit, şema veya önceki test değişirse test
+  yeniden analiz edilir. Prompt/model değişikliği kaydı geçersiz kılmaz; `--force` kullanın.
 - **Tur 1:** analist ve verifier `thinking=False` (hızlı). Sonuç hemen cache ve
   `results` altına yazılır; major/det bulgu varsa `incomplete=True` işaretlenir.
 - **Tur 2 / Tur 3:** `thinking=True`. Deterministik bulgular + verifier issue'ları
@@ -231,7 +250,8 @@ docs/analysis/<kart>/agentic_<kart>.md  +  docs/reviews/agentic_validation_<tari
 - **Yarıda kesilme:** `incomplete` kayıtlardan kaldığı tur/round devam eder; tur 1
   tekrar edilmez. `--force` cache'i yoksayar.
 - **Eskalasyon:** Blok Denetleyici veya dış tetikleyici, sonucu `escalate_test` ile
-  mevcut round'dan devam ettirir; max tur dolmuşsa yeni trigger eklenmez, ertelenir.
+  mevcut round'dan devam ettirir. Onarım turları harcanmış olsa bile Blok Denetleyici için bir
+  tur açılır; aynı test en çok 2 kez geri gönderilir, sonrası `needs_review` olarak raporlanır.
 
 ### Birleştirme (merge) işleri
 
@@ -316,6 +336,7 @@ Not: Test 2004'ün `nets` alanında komşu testler nedeniyle ek netler görüneb
 │   ├── runner.py            # tool-calling döngüsü, JSON çıkarımı, loglama
 │   ├── agentic.py           # analist + verifier + onarım + synthesize + render
 │   ├── evidence.py          # deterministik kanıt çıkarıcı (condition_card)
+│   ├── limits.py            # birim ve limit okuma (karttan bağımsız)
 │   ├── block_controller.py  # Blok Denetleyici (eski Katman E)
 │   ├── layer_e.py           # eski isim uyumluluk köprüsü
 │   ├── context_gates.py     # occurrence / bağlam kapıları
@@ -375,8 +396,14 @@ python -X utf8 agent\run_agentic.py --cards 90000001 --render-only
 
 `run_agentic.py` seçenekleri: `--cards`, `--tests`, `--all`, `--all-numbered`,
 `--exact-keys`, `--no-headers`, `--no-info`, `--max-tests`, `--force`, `--no-synth`,
-`--no-validate`, `--render-only`, `--no-render`, `--block-controller` (`--layer-e`
-takma adı).
+`--no-validate`, `--render-only`, `--no-render`, `--workers`, `--no-card-context`,
+`--no-block-controller` (Blok Denetleyici varsayılan açıktır).
+
+### Testler
+
+`pip install pytest` ve `python -m pytest tests`. API gerektirmez; farklı yapıda üç sentetik kart ve
+sahte model kullanır. Kodun davranışını sınar, modelin yazdığı metnin kalitesini ölçmez.
+Metin kalitesi için `agent/golden/90000001.json` gerçek modelle koşuda otomatik puanlanır.
 
 `output/` altına analiz sonuçları koşum sırasında otomatik yazılır; bu klasörde örnek
 çıktı dosyası bilerek bırakılmamıştır.

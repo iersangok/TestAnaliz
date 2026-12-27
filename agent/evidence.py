@@ -12,20 +12,12 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'docs', 'analysis'))
+sys.path.insert(0, os.path.join(ROOT, 'agent'))
 import _analiz_core as core  # noqa: E402
+import limits  # noqa: E402
+from limits import fmt_num, limit_text, normalize_unit  # noqa: E402,F401
 
 _CARDS = {}
-_UNIT_MAP = {
-    'milliampere': 'mA', 'milliamp': 'mA', 'ma': 'mA',
-    'ampere': 'A', 'amp': 'A', 'a': 'A',
-    'volt': 'V', 'v': 'V', 'millivolt': 'mV', 'mv': 'mV', 'kilovolt': 'kV',
-    'ohm': 'ohm', 'ohms': 'ohm', 'kohm': 'kohm', 'mohm': 'Mohm',
-    'megohm': 'Mohm',
-    'hz': 'Hz', 'khz': 'kHz', 'mhz': 'MHz', 'ghz': 'GHz',
-    'second': 's', 'seconds': 's', 's': 's', 'ms': 'ms', 'us': 'us', 'ns': 'ns',
-    'percent': '%', 'code': 'code', 'bit': 'bit', 'db': 'dB',
-    'c': 'C', '°c': 'C', 'degc': 'C', 'celsius': 'C',
-}
 
 
 def card_obj(card):
@@ -56,11 +48,6 @@ def _ascii_up(s):
 
 def _seq(s):
     return (s or {}).get('sekans_adi') or ''
-
-
-def normalize_unit(tok):
-    t = (tok or '').strip().lower().rstrip('.,;')
-    return _UNIT_MAP.get(t, tok.strip() if tok else '')
 
 
 def occurrences(card, test_id):
@@ -274,165 +261,69 @@ def _num(s):
         return None
 
 
-def _parse_aciklama(text):
-    """'Numeric Limit Test, 4.500 <= x <= 4.785, volt, Call ...' -> facts.
-
-    Sembolik limitler (or. PS_Ref[0]*0.98, Locals.*, Parameters.*) sayisal degil;
-    expr olarak korunur, uydurma sayi turetilmez.
-    """
-    if not text or 'Numeric Limit Test' not in text:
-        return None
-    body = text.split('Numeric Limit Test', 1)[1]
-    parts = [p.strip() for p in body.split(',')]
-    expr = parts[1] if len(parts) > 1 else ''
-    unit_word = ''
-    for p in parts[1:]:
-        cand = p.strip().lower()
-        if cand in _UNIT_MAP:
-            unit_word = p.strip()
-            break
-    symbolic = bool(
-        re.search(r'\b(?:Locals|Parameters|StationGlobals)\s*[\.\[]', expr) or
-        re.search(r'\b[A-Za-z_]\w*\s*\[', expr))
-    nums = [float(x) for x in re.findall(r'-?\d+(?:\.\d+)?', expr)]
-    if symbolic:
-        unit = normalize_unit(unit_word)
-        return {'mode': 'band', 'lo': None, 'hi': None, 'unit': unit,
-                'expr': expr, 'source': 'aciklama_metni', 'symbolic': True}
-    if not nums:
-        return None
-    mode = 'band' if len(nums) >= 2 else (
-        'max' if '<=' in expr else ('min' if '>=' in expr else 'eq'))
-    return {
-        'mode': mode,
-        'lo': nums[0] if len(nums) >= 2 else (nums[0] if mode in ('min', 'eq') else None),
-        'hi': nums[1] if len(nums) >= 2 else (nums[0] if mode in ('max', 'eq') else None),
-        'unit': normalize_unit(unit_word),
-        'expr': expr,
-        'source': 'aciklama_metni',
-        'symbolic': False,
-    }
-
-
 def _facts_from_olcumler(lim):
     """Multiple Numeric Limit Test 'olcumler' -> facts (authoritative)."""
-    olc = [o for o in (lim.get('olcumler') or []) if isinstance(o, dict)]
-    if not olc:
+    rows = []
+    for o in (lim.get('olcumler') or []):
+        if isinstance(o, dict):
+            f = limits.from_fields(dict(o, birim=o.get('birim') or lim.get('birim')))
+            if f:
+                rows.append((o.get('ad') or 'Olcum %d' % (len(rows) + 1), f))
+    if not rows:
         return None
-    if len(olc) == 1:
-        o = olc[0]
-        lo, hi = o.get('alt_sinir'), o.get('ust_sinir')
-        comp = (o.get('karsilastirma') or 'EQ').upper()
-        kos = o.get('kosullar') or []
-        unit = normalize_unit(o.get('birim') or lim.get('birim') or '')
-        if comp == 'EQ' or any(k.get('operator') == '==' for k in kos):
-            v = lo if lo is not None else (kos[0].get('value') if kos else None)
-            return {'mode': 'eq', 'lo': v, 'hi': v, 'unit': unit,
-                    'expr': '== %s' % v, 'source': 'olcumler', 'symbolic': False}
-        if lo is not None and hi is not None:
-            return {'mode': 'band', 'lo': lo, 'hi': hi, 'unit': unit,
-                    'expr': '%s <= x <= %s' % (lo, hi), 'source': 'olcumler', 'symbolic': False}
-        if hi is not None:
-            return {'mode': 'max', 'lo': None, 'hi': hi, 'unit': unit,
-                    'expr': '<= %s' % hi, 'source': 'olcumler', 'symbolic': False}
-        if lo is not None:
-            return {'mode': 'min', 'lo': lo, 'hi': None, 'unit': unit,
-                    'expr': '>= %s' % lo, 'source': 'olcumler', 'symbolic': False}
-        return None
-    parts = []
-    for o in olc:
-        comp = (o.get('karsilastirma') or 'EQ').upper()
-        lo = o.get('alt_sinir')
-        kos = o.get('kosullar') or []
-        v = lo if lo is not None else (kos[0].get('value') if kos else None)
-        parts.append('%s %s %s' % (o.get('ad') or 'M', '==' if comp == 'EQ' else comp, v))
-    unit = normalize_unit(lim.get('birim') or '')
-    return {'mode': 'multi', 'lo': None, 'hi': None, 'unit': unit,
-            'expr': '; '.join(parts), 'source': 'olcumler', 'symbolic': False}
+    if len(rows) == 1:
+        f = rows[0][1]
+        f.update(expr=limit_text(f), source='olcumler')
+        return f
+    units = {f['unit'] for _n, f in rows}
+    return {'mode': 'multi', 'lo': None, 'hi': None,
+            'unit': units.pop() if len(units) == 1 else '',
+            'unit_note': next((f['unit_note'] for _n, f in rows if f['unit_note']), ''),
+            'expr': '; '.join('%s: %s' % (n, limit_text(f)) for n, f in rows),
+            'source': 'olcumler', 'symbolic': False}
+
+
+def _unit_from_call(step):
+    seq = str(((step or {}).get('module') or {}).get('sekans') or '').lower()
+    for key, unit in (('resistance', 'ohm'), ('voltage', 'V'), ('current', 'A'),
+                      ('frequency', 'Hz')):
+        if key in seq:
+            return unit
+    return ''
 
 
 def parse_limit(step, numeric=None):
     """Oncelik: olcumler (Multiple) > numerik adim aciklamasi > limit alanlari."""
     num = numeric or step or {}
     lim = num.get('limit') or {}
-    olcf = _facts_from_olcumler(lim)
-    if olcf:
-        olcf['limit_field'] = {'lo': lim.get('alt_sinir'), 'hi': lim.get('ust_sinir'),
-                               'unit': lim.get('birim')}
-        olcf['conflict'] = False
-        return olcf
-    facts = _parse_aciklama(num.get('aciklama_metni'))
-    lim_lo, lim_hi = lim.get('alt_sinir'), lim.get('ust_sinir')
-    conflict = False
+    raw = {'lo': lim.get('alt_sinir'), 'hi': lim.get('ust_sinir'), 'unit': lim.get('birim')}
+    facts = _facts_from_olcumler(lim)
     if facts:
-        if facts.get('symbolic'):
-            if lim_lo is not None or lim_hi is not None:
-                conflict = True
-            facts['limit_field'] = {'lo': lim_lo, 'hi': lim_hi, 'unit': lim.get('birim')}
-            facts['conflict'] = conflict
-            return facts
-        if lim_lo is not None and facts.get('lo') is not None and abs(float(lim_lo) - facts['lo']) > 1e-9:
-            conflict = True
-        if lim_hi is not None and facts.get('hi') is not None and abs(float(lim_hi) - facts['hi']) > 1e-9:
-            conflict = True
-        facts['limit_field'] = {'lo': lim_lo, 'hi': lim_hi, 'unit': lim.get('birim')}
-        facts['conflict'] = conflict
-        if not facts.get('unit'):
-            seqs = ((num.get('module') or {}).get('sekans') or '').lower()
-            if 'resistance' in seqs:
-                facts['unit'] = 'ohm'
-            elif 'voltage' in seqs:
-                facts['unit'] = 'V'
-            elif 'current' in seqs:
-                facts['unit'] = 'A'
-            elif 'frequency' in seqs:
-                facts['unit'] = 'Hz'
+        facts.update(limit_field=raw, conflict=False)
         return facts
-    if lim_lo is None and lim_hi is None:
+    field = limits.from_fields(lim)
+    facts = limits.parse_text(num.get('aciklama_metni'), field)
+    conflict = False
+    if facts and field:
+        if facts.get('symbolic'):
+            conflict = True
+        else:
+            if not facts.get('unit'):
+                facts.update(unit=field['unit'], unit_note=field['unit_note'])
+            fu = field['unit'] or facts['unit']
+            conflict = facts['mode'] != field['mode'] or fu != facts['unit'] or any(
+                facts[k] is not None and field[k] is not None and
+                not limits.same_number(float(facts[k]), float(field[k]))
+                for k in ('lo', 'hi'))
+    elif field:
+        facts = dict(field, expr='', source='limit')
+    elif not facts:
         return {'mode': 'none', 'lo': None, 'hi': None, 'unit': '', 'expr': '',
-                'source': 'yok', 'conflict': False}
-    mode = 'band' if (lim_lo is not None and lim_hi is not None) else (
-        'min' if lim_lo is not None else 'max')
-    unit = lim.get('birim') or ''
-    if not unit:
-        seq = ((num.get('module') or {}).get('sekans') or '').lower()
-        if 'voltage' in seq:
-            unit = 'V'
-        elif 'resistance' in seq:
-            unit = 'ohm'
-        elif 'current' in seq:
-            unit = 'A'
-    return {'mode': mode, 'lo': lim_lo, 'hi': lim_hi, 'unit': unit,
-            'expr': '', 'source': 'limit', 'conflict': False}
-
-
-def fmt_num(v):
-    if v is None:
-        return ''
-    try:
-        f = float(v)
-        if s_is_int := (abs(f - round(f)) < 1e-9):
-            return str(int(round(f)))
-        return ('%.6f' % f).rstrip('0').rstrip('.')
-    except Exception:
-        return str(v)
-
-
-def limit_text(facts):
-    mode, lo, hi, u = facts.get('mode'), facts.get('lo'), facts.get('hi'), facts.get('unit') or ''
-    if facts.get('symbolic') and facts.get('expr'):
-        return '%s %s' % (facts.get('expr'), u)
-    if mode == 'multi':
-        return facts.get('expr') or ''
-    if mode == 'band':
-        return '%s - %s %s' % (fmt_num(lo), fmt_num(hi), u)
-    if mode == 'max':
-        return '<= %s %s' % (fmt_num(hi), u)
-    if mode == 'min':
-        return '>= %s %s' % (fmt_num(lo), u)
-    if mode == 'eq':
-        return '= %s %s' % (fmt_num(lo), u)
-    return ''
+                'unit_note': '', 'source': 'yok', 'conflict': False}
+    if not facts.get('unit'):
+        facts['unit'] = _unit_from_call(num)
+    facts.update(limit_field=raw, conflict=conflict)
+    return facts
 
 
 def numeric_sibling(card, step):
@@ -510,14 +401,6 @@ def mode_of(test, step, seq):
     return 'other'
 
 
-# Test adindaki sinyal adini sema net adina baglayan genel ipuclari.
-_NET_HINTS = [
-    ('PWR_3V3', '/3V3'), ('PWR_5V', '/5V'), ('PWR_12V', '/12V'),
-    ('PWR_MON', '/PWR_MON'), ('VREF_IN', '/VREF_IN'),
-    ('VREF_2V5', '/VREF_2V5'), ('PWR_GOOD', '/PWR_GOOD'),
-]
-
-
 _NET_RE_CACHE = {}
 _NET_ALIAS_CACHE = {}
 _INFER_CACHE = {}
@@ -526,7 +409,8 @@ _INFER_CACHE = {}
 def _net_re(bare):
     r = _NET_RE_CACHE.get(bare)
     if r is None:
-        r = re.compile(r'(?<![A-Z0-9_])' + re.escape(bare) + r'(?![A-Z0-9_])')
+        # '-5V' metni '+5V' netine baglanmaz; 'VIN-GND' ayiricisi serbesttir
+        r = re.compile(r'(?<![A-Z0-9_])(?<!(?<![A-Z0-9])-)' + re.escape(bare) + r'(?![A-Z0-9_])')
         _NET_RE_CACHE[bare] = r
     return r
 
@@ -549,6 +433,8 @@ def _net_aliases(bare):
         m = re.fullmatch(r'([0-9]+)[.]([0-9]+)V', c)
         if m:
             cur.append('%sV%s' % (m.group(1), m.group(2)))
+    if re.match(r'^\+?P?[0-9]', bare):
+        cur += [p + c.lstrip('+') for c in list(cur) for p in ('PWR_', 'P')]
     for c in cur:
         if c and c not in out:
             out.append(c)
@@ -563,9 +449,6 @@ def infer_nets(card, step, seq):
     c = card_obj(card)
     text = ('%s %s' % (_desc(step), seq)).upper()
     nets = []
-    for key, net in _NET_HINTS:
-        if key in text and net in c.nets and net not in nets:
-            nets.append(net)
     for net in c.nets:
         bare = net.strip('/').upper()
         if not bare or net in nets:
@@ -577,7 +460,7 @@ def infer_nets(card, step, seq):
     return out
 
 
-_TP_DESC_RE = re.compile(r'(?<![A-Za-z0-9_.])(T\d{2,5})(?![A-Za-z0-9])')
+_TP_DESC_RE = re.compile(r'(?<![A-Za-z0-9_.])(TP?\d{1,5})(?![A-Za-z0-9])')
 
 
 def _is_test_point(c, ref):
@@ -779,7 +662,7 @@ def resolve_net_name(card, label):
 
 
 def intent_of(step, facts, seq):
-    """Testin olcum niyeti: tanimli kisa devre mi, kisa devre yok mu, acik devre mi."""
+    """Testin olcum niyeti; direnc limiti her zaman ohm'a cevrilerek yorumlanir."""
     d = _ascii_up(_desc(step))
     s = _ascii_up(seq or '')
     if 'ACIK DEVRE' in d:
@@ -787,10 +670,12 @@ def intent_of(step, facts, seq):
     if 'SUREKLILIK' in d or 'SUREKLILIK' in s:
         return 'verify_continuity'
     if 'KISA DEVRE' in d or ('KISA DEVRE' in s and ('HAT' in d or ' -- ' in d)):
-        unit = _ascii_up(facts.get('unit') or '').lower()
-        lo = facts.get('lo')
-        if unit in ('ohm', 'kohm', 'mohm') and lo is not None and lo >= 100:
-            return 'verify_no_short'
+        info = limits.unit_info(facts.get('unit'))
+        if (info and info['base'] == 'ohm') or not facts.get('unit'):
+            lo = limits.to_base(facts.get('lo'), facts.get('unit'))
+            hi = limits.to_base(facts.get('hi'), facts.get('unit'))
+            if lo is not None and (lo >= 100 or (lo > 0 and (hi is None or hi >= 1000))):
+                return 'verify_no_short'
         if 'ROLE' in d or 'RELE' in d or 'RELAY' in d:
             return 'verify_short_path'
         return 'verify_continuity'
@@ -966,7 +851,6 @@ def measurement_nets(card, step, seq, nets):
     return extra
 
 
-
 def power_context(card, nets):
     c = card_obj(card)
     out = []
@@ -1005,34 +889,39 @@ def _uid_map(card):
     return m
 
 
-_TOP_ORDER = ['1000', '2000', '3000', '4000', '5000', '6000', '7000', '8000',
-              '9000', '10000', '110000', '120000', '130000']
+def ancestor_steps(card, step):
+    """Adimin sekansini cagiran adimlar: dogrudan cagirandan en ust gruba."""
+    callers = _exec_index(card)['caller']
+    out, seq, seen = [], _seq(step), set()
+    while seq in callers and seq not in seen:
+        seen.add(seq)
+        out.append(callers[seq])
+        seq = _seq(callers[seq])
+    return out
 
 
 def top_group_of(card, step):
-    seq = _seq(step)
-    m = re.match(r'^(\d+)\.', seq)
-    if m:
-        n = m.group(1)
-        if n in ('1100', '1200'):
-            return '1000'
-        if n in ('4100', '4200', '4300', '4400', '4500', '4600', '4700', '4800'):
-            return '4000'
-        return n
-    for s in full_steps(card):
-        cs = s.get('calls_subsequence') or {}
-        if cs.get('sekans') == seq and s.get('step_id'):
-            return str(s.get('step_id'))
-    return ''
+    """Cagri zincirindeki en ust numarali grup; numaralandirma bicimine bagli degildir."""
+    for s in reversed(ancestor_steps(card, step)):
+        if s.get('step_id'):
+            return str(s['step_id'])
+    m = re.match(r'^\[?(\d+)\]?[.\s]', _seq(step))
+    return m.group(1) if m else str(step.get('step_id') or '')
 
 
 def run_rank(card, step):
-    tg = top_group_of(card, step)
-    try:
-        base = int(tg)
-    except Exception:
-        base = 999999
-    return (base, step.get('order') or 0)
+    return _exec_rank_map(card).get(id(step), 10 ** 9)
+
+
+def _group_step(card, step):
+    """Onkosulu tasiyan en yakin cagiran adim; yoksa en ust grup adimi."""
+    anc = ancestor_steps(card, step)
+    return next((s for s in anc if _precond_expr(s)), anc[-1] if anc else None)
+
+
+def _precond_expr(step):
+    return str((step.get('ozellikler') or {}).get('PreCond') or
+               (step.get('ayarlar') or {}).get('on_kosul') or '')
 
 
 _POWER_MODES = {'unpowered_resistance', 'current', 'voltage', 'monitor',
@@ -1040,7 +929,7 @@ _POWER_MODES = {'unpowered_resistance', 'current', 'voltage', 'monitor',
 
 
 def _resolve_precond(card, step):
-    pc = ((step.get('ozellikler') or {}).get('PreCond') or '')
+    pc = _precond_expr(step)
     uids = re.findall(r'ID#:[A-Za-z0-9+/=]+', pc)
     m = _uid_map(card)
     refs = []
@@ -1062,10 +951,7 @@ def flow_summary(card):
         seqs.setdefault(_seq(s), []).append(s)
     top = []
     for s in steps:
-        if s.get('step_id') in ('1000', '1100', '1200', '2000', '3000', '4000',
-                                '5000', '6000', '10000', '20000', '30000', '40000',
-                                '50000', '70000', '80000', '90000', '100000',
-                                '110000', '120000', '130000'):
+        if s.get('step_id') and (is_container_step(card, s) or not ancestor_steps(card, s)):
             pc = _resolve_precond(card, s)
             top.append({'order': s.get('order'), 'test': s.get('step_id'),
                         'description': _desc(s), 'sequence': _seq(s),
@@ -1081,7 +967,7 @@ def flow_summary(card):
                                           key=lambda z: str(z))}
                       for k, v in sorted(seqs.items(), key=lambda kv: min(
                           (x.get('order') or 0) for x in kv[1]))],
-        'top_groups': top,
+        'top_groups': top[:60],
         'loops': loops,
     }
 
@@ -1094,15 +980,11 @@ def test_flow_context(card, step):
     cur = run_rank(card, step)
     before = [s for s in same if run_rank(card, s) < cur]
     after = [s for s in same if run_rank(card, s) > cur]
-    top_step = None
-    for s in steps:
-        if str(s.get('step_id')) == str(tg):
-            if top_step is None or 'A-)' in _seq(s):
-                top_step = s
+    top_step = _group_step(card, step)
     pre = _resolve_precond(card, top_step) if top_step else {'expr': '', 'refs': []}
     pre_seq = []
     for s in same:
-        if (s.get('ozellikler') or {}).get('PreCond'):
+        if _precond_expr(s):
             pre_seq.append({'order': s.get('order'), 'description': _desc(s),
                             'precond': _resolve_precond(card, s)})
     loops = [{'order': s.get('order'), 'expr': s.get('aciklama_metni') or _desc(s)}
@@ -1138,6 +1020,7 @@ def prior_tests(card, test, step, nets, mode, limit=40):
     rel = related_nets(card, nets)
     cur_uid = step_uid(step)
     tiers = {1: [], 2: [], 3: [], 4: []}
+    ancestors = {id(x) for x in ancestor_steps(card, step)}
     for s in steps:
         sid = s.get('step_id')
         if not sid:
@@ -1146,7 +1029,7 @@ def prior_tests(card, test, step, nets, mode, limit=40):
             continue
         if not cur_uid and _seq(s) == seq and s.get('order') == step.get('order'):
             continue
-        if run_rank(card, s) >= cur:
+        if run_rank(card, s) >= cur or id(s) in ancestors:
             continue
         n2 = infer_nets(card, s, _seq(s))
         m2 = mode_of(sid, s, _seq(s))
@@ -1170,7 +1053,8 @@ def prior_tests(card, test, step, nets, mode, limit=40):
                'is_container': bool(is_container_step(card, s)),
                'mode': m2, 'nets': n2, 'same_net': same_net,
                'same_sequence': same_seq, 'related_net': same_related,
-               'precondition': False, 'limit_text': _lt}
+               'precondition': False, 'limit_text': _lt,
+               '_rank': run_rank(card, s)}
         if same_net:
             tiers[1].append(row)
         elif same_related:
@@ -1181,11 +1065,7 @@ def prior_tests(card, test, step, nets, mode, limit=40):
             tiers[4].append(row)
     # ust grup onkosullari her zaman en basta
     pre_rows = []
-    top_step = None
-    for s in steps:
-        if str(s.get('step_id')) == str(tg):
-            if top_step is None or 'A-)' in _seq(s):
-                top_step = s
+    top_step = _group_step(card, step)
     if top_step:
         pre = _resolve_precond(card, top_step)
         for ref in pre.get('refs') or []:
@@ -1201,17 +1081,19 @@ def prior_tests(card, test, step, nets, mode, limit=40):
                 if pkey not in seen:
                     seen.add(pkey)
                     pre_rows.append(pref)
-    tier1 = sorted(tiers[1], key=lambda x: (-(x.get('order') or 0), str(x.get('test'))))
+    tier1 = sorted(tiers[1], key=lambda x: -x['_rank'])
     rest = []
     for tier in (2, 3, 4):
-        rest.extend(sorted(tiers[tier], key=lambda x: (
-            -(x.get('order') or 0), str(x.get('test')))))
+        rest.extend(sorted(tiers[tier], key=lambda x: -x['_rank']))
     out = list(pre_rows) + tier1
     for row in rest:
         if limit and len(out) >= limit:
             break
         out.append(row)
-    return out if not limit else out[:max(int(limit), len(pre_rows) + len(tier1))]
+    out = out if not limit else out[:max(int(limit), len(pre_rows) + len(tier1))]
+    for row in out:
+        row.pop('_rank', None)
+    return out
 
 
 def instrument_of(card, step, numeric):
@@ -1224,16 +1106,20 @@ def instrument_of(card, step, numeric):
         if p.get('ad') in ('channel', 'channelNumber', 'channelName'):
             ch = p.get('deger')
     text = ('%s %s %s' % (seq, f, _desc(step))).lower()
-    if 'ps2' in text or 'read output' in text:
-        dev = 'PS2 güç kaynağı'
-    elif 'osc' in text or 'osil' in text:
-        dev = 'osiloskop'
-    elif 'dmm' in text or 'measure' in text or 'ölç' in text:
-        dev = 'sayısal multimetre (DMM_MUX)'
-    elif 'dio' in text:
-        dev = 'DIO'
-    else:
-        dev = 'istasyon ölçüm zinciri'
+    name = re.sub(r'\.\w+$', '', re.split(r'[\\/]', f)[-1]).strip()
+    if '<' in name:
+        name = ''
+    key = name.lower()
+    kinds = (('güç kaynağı', r'^ps\d*$|power.?supply|psu|guc.?kaynag'),
+             ('sayısal multimetre', r'dmm|multimet'), ('osiloskop', r'osc|osil|scope'),
+             ('elektronik yük', r'e?load|yuk'), ('sinyal üreteci', r'fgen|funcgen|awg'),
+             ('sayısal giriş/çıkış', r'dio'))
+    kind = next((k for k, rx in kinds if re.search(rx, key)), '')
+    if not kind:
+        kind = next((k for k, rx in (('sayısal multimetre', r'dmm|measure ?(dc|ac|res)'),
+                                     ('osiloskop', r'osc|osil'), ('güç kaynağı', r'read output'))
+                     if re.search(rx, text)), 'istasyon ölçüm zinciri')
+    dev = '%s (%s)' % (kind, name) if name else kind
     return {'device': dev, 'sequence': seq, 'file': f, 'channel': ch}
 
 
@@ -1288,7 +1174,7 @@ def _state_action_kind(step):
         return 'configure'
     if 'led' in text and any(k in text for k in ('kontrol', 'söndür', 'sondur', 'yak', 'yan')):
         return 'led_control'
-    if re.search(r'\b(ps2|rly|röle|role)\b', text):
+    if re.search(r'\b(ps\d*|rly\d*|röle|role|relay)\b', text):
         return 'power_relay'
     return ''
 
@@ -1310,6 +1196,21 @@ def _step_call_target(step, seqset):
 
 
 def _exec_rank_map(card):
+    return _exec_index(card)['rank']
+
+
+def execution_order_keys(card):
+    """Numarali occurrence anahtarlari, gercek yurutme sirasiyla."""
+    out = []
+    for s in sorted(full_steps(card), key=lambda x: run_rank(card, x)):
+        if s.get('is_numbered') and s.get('step_id'):
+            k = occurrence_key(card, s)
+            if k not in out:
+                out.append(k)
+    return out
+
+
+def _exec_index(card):
     """Ic-ice sekans cagri grafigine gore ilk-yurutme sirasi (step id -> rank)."""
     card = str(card)
     if card in _EXEC_RANK:
@@ -1321,12 +1222,12 @@ def _exec_rank_map(card):
         if sq:
             seqset.add(sq)
             by_seq.setdefault(sq, []).append(s)
-    called = set()
+    caller = {}
     for s in steps:
         tgt = _step_call_target(s, seqset)
-        if tgt:
-            called.add(tgt)
-    roots = [q for q in by_seq if q not in called]
+        if tgt and tgt != _seq(s):
+            caller.setdefault(tgt, s)
+    roots = [q for q in by_seq if q not in caller]
 
     def _minorder(q):
         return min([(x.get('order') or 0) for x in by_seq.get(q, [])] or [0])
@@ -1351,8 +1252,8 @@ def _exec_rank_map(card):
         visit(r)
     for q in by_seq:
         visit(q)
-    _EXEC_RANK[card] = ranks
-    return ranks
+    _EXEC_RANK[card] = {'rank': ranks, 'caller': caller}
+    return _EXEC_RANK[card]
 
 
 def is_state_sensitive(step, mode=None):
@@ -1495,6 +1396,32 @@ def forbidden_for(mode):
     if m == 'led':
         return base + ['ripple', 'regülatör enable']
     return base
+
+
+def schematic_hints(card, nets, limit=6):
+    """Sematik analizin bu netler icin yazdigi beklenen deger ve ariza ipuclari."""
+    c = card_obj(card)
+    blocks = {(c.comp.get(r) or {}).get('block') for n in nets if not _is_ground_net(n)
+              for r, _p in (c.nets.get(n) or [])}
+    names = [n for n in nets if not _is_ground_net(n)]
+    hints = [h for h in c.hints if any(n in json.dumps(h, ensure_ascii=False) for n in names)]
+    hints += [h for h in c.hints if h not in hints and h.get('block_id') in blocks]
+    return {
+        'expected_measurements': [e for n in names for e in c.em_by_net.get(n, [])][:limit],
+        'dc_operating_points': [
+            {k: d.get(k) for k in ('net', 'voltage', 'conditions', 'confidence')}
+            for n in names for d in c.dcop_by_net.get(n, [])][:limit],
+        'fault_hints': [{k: h.get(k) for k in ('symptom', 'possible_causes', 'check_order')}
+                        for h in hints[:3]],
+        'note': 'sematik analizden cikarimdir; test limitinin yerine gecmez',
+    }
+
+
+def input_fingerprint(cc):
+    """Analizi etkileyen girdilerin ozeti; degisirse kayitli analiz gecersizdir."""
+    body = {k: v for k, v in (cc or {}).items() if k != 'card_known_refs'}
+    return hashlib.sha256(json.dumps(body, ensure_ascii=False, sort_keys=True,
+                                     default=str).encode('utf-8')).hexdigest()[:16]
 
 
 def condition_card(card, test, occurrence=None):
@@ -1676,6 +1603,7 @@ def condition_card(card, test, occurrence=None):
             'limit_field': facts.get('limit_field'),
             'expr': facts.get('expr'),
             'symbolic': facts.get('symbolic'),
+            'unit_note': facts.get('unit_note') or '',
         },
         'execution_step': {'order': step.get('order'), 'tip': step.get('tip'),
                            'description': _desc(step), 'aciklama': step.get('aciklama_metni')},
@@ -1696,6 +1624,7 @@ def condition_card(card, test, occurrence=None):
         'state_actions': state_acts,
         'setup_cleanup': setup,
         'context_pack': context_pack,
+        'schematic_hints': schematic_hints(card, nets),
         'forbidden': forbidden_for(mode),
         'facts_key_refs': list(dict.fromkeys(key_refs))[:40],
         'facts_probe_points': probe,

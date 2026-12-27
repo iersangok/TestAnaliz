@@ -36,7 +36,26 @@ def load_env(path=None):
         "max_tokens": int(cfg.get("WORKER_MAX_TOKENS", 8192)),
         "timeout": float(cfg.get("WORKER_TIMEOUT", 900)),
         "max_retries": int(cfg.get("WORKER_MAX_RETRIES", 3)),
+        # template: vLLM/SGLang chat_template_kwargs; api: DeepSeek bulut API'si
+        "thinking_style": cfg.get("WORKER_THINKING_STYLE", "template"),
+        "test_workers": int(cfg.get("TEST_WORKERS", 4)),
+        "card_context": cfg.get("ANALYST_CARD_CONTEXT", "1") not in ("0", "false", "hayir"),
     }
+
+
+def thinking_params(cfg, on):
+    """Dusunme modunu her cagride acikca gonderir; sunucu varsayilanina guvenilmez.
+
+    Sablonlar farkli ad kullanir (DeepSeek-V3.1: thinking, Qwen3/DeepSeek-V4:
+    enable_thinking); bilinmeyen sablon degiskeni etkisizdir.
+    """
+    if (cfg or {}).get("thinking_style") == "api":
+        return {"thinking": {"type": "enabled" if on else "disabled"}}
+    return {"chat_template_kwargs": {"thinking": bool(on), "enable_thinking": bool(on)}}
+
+
+def reasoning_of(msg):
+    return (msg or {}).get("reasoning") or (msg or {}).get("reasoning_content") or ""
 
 
 def chat(cfg, messages, max_tokens=None, temperature=0.0, extra=None, timeout=None):
@@ -58,7 +77,9 @@ def chat(cfg, messages, max_tokens=None, temperature=0.0, extra=None, timeout=No
                                  timeout=timeout or cfg["timeout"])
             if resp.status_code in (408, 429) or resp.status_code >= 500:
                 raise RuntimeError("HTTP %s: %s" % (resp.status_code, resp.text[:300]))
-            resp.raise_for_status()
+            if resp.status_code >= 400:   # hatali istek yeniden denemekle duzelmez
+                raise ValueError("API istegi reddetti, HTTP %s: %s" % (
+                    resp.status_code, resp.text[:300]))
             return resp.json()
         except (requests.RequestException, RuntimeError) as e:
             last = e
@@ -112,6 +133,23 @@ def probe(cfg):
         except Exception as e:
             result[mode] = {"ok": False, "error": str(e)[:300]}
 
+    result["thinking"] = {}
+    for on in (True, False):
+        try:
+            data = chat(cfg, [{"role": "user", "content": "17*23 kac eder? Yalniz sayiyi yaz."}],
+                        max_tokens=2048, extra=thinking_params(cfg, on), timeout=180)
+            msg = (data.get("choices") or [{}])[0].get("message") or {}
+            result["thinking"]["acik" if on else "kapali"] = bool(
+                reasoning_of(msg) or "<think>" in (msg.get("content") or ""))
+        except Exception as e:
+            result["thinking"]["hata"] = str(e)[:300]
+    th = result["thinking"]
+    result["thinking_ok"] = th.get("acik") is True and th.get("kapali") is False
+    if not result["thinking_ok"]:
+        result["notes"].append("dusunme ayari beklendigi gibi islemiyor (acik->%s, kapali->%s); "
+                               "WORKER_THINKING_STYLE veya sunucunun reasoning parser ayarini "
+                               "kontrol edin" % (th.get("acik"), th.get("kapali")))
+
     auto_ok = bool(result["auto"] and result["auto"].get("has_tool_calls"))
     forced_ok = bool(result["forced"] and result["forced"].get("has_tool_calls"))
     if forced_ok and auto_ok:
@@ -139,7 +177,8 @@ def main():
         path = os.path.join(out_dir, "probe_result.json")
         with open(path, "w", encoding="utf-8") as f:
             json.dump(res, f, ensure_ascii=False, indent=1)
-        print(json.dumps({"conclusion": res["conclusion"],
+        print(json.dumps({"conclusion": res["conclusion"], "thinking_ok": res["thinking_ok"],
+                          "notes": res["notes"],
                           "auto": bool(res["auto"] and res["auto"].get("ok")),
                           "forced": bool(res["forced"] and res["forced"].get("ok")),
                           "saved": path}, ensure_ascii=False))

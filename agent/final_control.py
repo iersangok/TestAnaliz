@@ -1,0 +1,221 @@
+# -*- coding: utf-8 -*-
+"""Son Kontrol (Katman F): tum testler bittikten sonra raporun butununu denetler.
+
+1. Kural tabanli: eksik, guncel olmayan, denetimden gecmeyen testleri isaretler.
+2. AI: yurutme sirasindaki testleri birlikte okur. Icerik celiskisi olan testi analiste geri
+   gonderir (test basina en cok bir kez); dil hatasini duzeltir. Sayi, malzeme, ag veya
+   olumsuzluk degistiren duzeltme uygulanmaz.
+3. Cikti: agentic_<kart>.json ve .md. Test basina kayitlara dokunulmaz.
+"""
+import copy
+import hashlib
+import json
+import os
+import re
+import time
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+
+import agentic
+import block_controller
+import evidence
+import limits
+import runner
+
+CHUNK = 20
+FIELDS = ('q1', 'q2', 'q3', 'q5', 'q6_prev', 'q6_next')
+SOURCE = 'final_control'
+_NEG = re.compile(r'\b(?:değil\w*|yok\w*|hiç\w*|asla|\w+m[ae]z(?:se|sa|lar|ler)?'
+                  r'|\w+m[ae]m\w+|\w+m[ae]y\w+|\w+m[ae]d[ıi]\w*|\w+m[ae](?:sı|si)?)\b', re.I)
+
+
+def _path(card):
+    return os.path.join(agentic.CACHE, str(card), '_final_control.json')
+
+
+def _sig(results):
+    body = [(r.get('occurrence_key'), r.get('analysis')) for r in results]
+    return hashlib.sha256(json.dumps(body, ensure_ascii=False, sort_keys=True)
+                          .encode('utf-8')).hexdigest()[:16]
+
+
+def _tokens(card, text):
+    t = str(text or '')
+    nets = {n for n in evidence.card_obj(card).nets if len(n.strip('/')) > 1}
+    return (Counter(limits.numbers(t)), Counter(re.findall(r'\b[A-Z]{1,4}\d+\w*\b', t)),
+            Counter({n: t.count(n) for n in nets if n in t}), len(_NEG.findall(t)),
+            Counter(w for w in re.findall(r'\w+', t) if limits.unit_info(w)))
+
+
+def edit_problem(card, analysis, e):
+    """Duzeltme guvenliyse '', degilse ret nedeni."""
+    if e.get('field') not in FIELDS:
+        return 'alan duzeltilemez'
+    old, new = str(e.get('old') or ''), str(e.get('new') or '')
+    value = analysis.get(e['field'])
+    if not old or not new:
+        return 'metin bos'
+    hits = sum(str(x).count(old) for x in (value if isinstance(value, list) else [value]))
+    if hits != 1:
+        return 'eski metin alanda tek gecmiyor'
+    if not 0.5 <= len(new) / len(old) <= 2:
+        return 'duzeltme kapsami fazla genis'
+    if _tokens(card, old) != _tokens(card, new):
+        return 'sayi, birim, malzeme, ag veya olumsuzluk degisiyor'
+    return ''
+
+
+def _apply(analysis, e):
+    v = analysis[e['field']]
+    analysis[e['field']] = ([str(x).replace(e['old'], e['new']) for x in v] if isinstance(v, list)
+                            else v.replace(e['old'], e['new']))
+
+
+def _review_chunk(card, cfg, idx, results):
+    rows = []
+    for r in results:
+        a, cc = r.get('analysis') or {}, r.get('condition_card') or {}
+        rows.append({'key': r.get('occurrence_key'), 'test': r.get('test'),
+                     'aciklama': (cc.get('execution_step') or {}).get('description'),
+                     'limit': (cc.get('facts') or {}).get('limit_text'), 'mode': cc.get('mode'),
+                     'intent': cc.get('intent'), 'nets': cc.get('nets'),
+                     'q4': [x.get('ref') for x in a.get('q4') or [] if isinstance(x, dict)],
+                     **{k: a.get(k) for k in FIELDS}})
+    content = runner.run_tool_loop(
+        cfg, agentic.system_prompt('final_control_system.md'),
+        'TESTLER:\n' + json.dumps(rows, ensure_ascii=False), [], {}, max_rounds=1,
+        log_path=os.path.join(agentic.WORK, str(card), '_final_control_%02d.jsonl' % idx),
+        max_tokens=32000, thinking=True)
+    out = runner.extract_json(content)
+    if not isinstance(out, dict):
+        raise ValueError('son kontrol gecerli JSON dondurmedi')
+    return out
+
+
+def review(card, results, cfg, workers=4):
+    """AI denetimi; geri gonderilen testleri ve onerilen dil duzeltmelerini dondurur."""
+    good = [r for r in results if not (r.get('analysis') or {}).get('error')]
+    chunks = [good[i:i + CHUNK] for i in range(0, len(good), CHUNK)]
+    rec = {'issues': [], 'edits': [], 'errors': []}
+
+    def one(i):
+        try:
+            return _review_chunk(card, cfg, i, chunks[i])
+        except Exception as e:
+            return {'error': str(e)[:200]}
+    with ThreadPoolExecutor(max_workers=max(1, workers)) as ex:
+        for out in ex.map(one, range(len(chunks))):
+            if out.get('error'):
+                rec['errors'].append(out['error'])
+            for k in ('issues', 'edits'):
+                rec[k] += [x for x in (out.get(k) or []) if isinstance(x, dict)]
+    by_key = {str(r.get('occurrence_key')): r for r in good}
+    grouped = {}
+    for x in rec['issues']:
+        if str(x.get('key')) in by_key and x.get('issue'):
+            grouped.setdefault(str(x['key']), []).append(x)
+    rec['issues'] = [x for xs in grouped.values() for x in xs]
+
+    def send(item):
+        key, xs = item
+        r = by_key[key]
+        used = any(t.get('source') == SOURCE for t in r.get('triggers') or [])
+        ok, note = False, 'daha once geri gonderildi'
+        if not used:
+            try:
+                res = agentic.escalate_test(
+                    card, str(r['test']), cfg, source=SOURCE, occurrence=key, key=key,
+                    feedback='\n'.join('[son_kontrol] %s (duzeltme: %s)' % (
+                        x['issue'], x.get('correction') or '') for x in xs))
+                ok = bool(res) and not agentic.needs_repair(res.get('deterministic_issues'),
+                                                            res.get('verifier'))
+                note = '' if ok else 'onarimdan sonra denetimden gecmedi'
+            except Exception as e:
+                note = str(e)[:200]
+        for x in xs:
+            x.update(status='resolved' if ok else 'needs_review', note=note)
+    with ThreadPoolExecutor(max_workers=max(1, workers)) as ex:
+        list(ex.map(send, grouped.items()))
+    # yeniden yazilan testin eski metnine ait duzeltmeler gecersizdir
+    rec['edits'] = [e for e in rec['edits'] if str(e.get('key')) not in grouped]
+    return rec
+
+
+def _block_reviews(card):
+    s = block_controller._load_json(os.path.join(
+        block_controller.OUT, 'block_controller_summary_%s.json' % card)) or {}
+    out = {}
+    for fd in s.get('findings') or []:
+        if fd.get('status') in ('deferred_max_rounds', 'failed', 'major_open'):
+            out.setdefault(str(fd.get('occurrence_key')), []).append(fd.get('issue'))
+    return out
+
+
+def finalize(card, cfg, load, syn=None, validation=None, expected=None, workers=4, ai=True):
+    """load(): guncel sonuc listesi. Donen: agentic JSON nesnesi (dosyalar da yazilir)."""
+    program = evidence.execution_order_keys(card)
+    current = lambda: [r for r in load() if str(r.get('occurrence_key')) in program]  # noqa: E731
+    results = current()
+    rec = block_controller._load_json(_path(card)) or {}
+    if rec.get('sig') != _sig(results):
+        rec = {}
+        if ai and results:
+            rec = review(card, results, cfg, workers)
+            results = current()
+            rec['sig'] = _sig(results)
+            if not rec['errors']:
+                block_controller._save_json(_path(card), rec)
+    results = copy.deepcopy(results)
+    by_key = {str(r['occurrence_key']): r for r in results}
+    applied, rejected = [], []
+    for e in rec.get('edits') or []:
+        r = by_key.get(str(e.get('key')))
+        why = edit_problem(card, r['analysis'], e) if r else 'test bulunamadi'
+        if why:
+            rejected.append(dict(e, why=why))
+        else:
+            _apply(r['analysis'], e)
+            applied.append(e)
+    blocks, tests = _block_reviews(card), []
+    for r in results:
+        key, reasons = str(r['occurrence_key']), []
+        cc = evidence.condition_card(card, str(r['test']), key)
+        if agentic.load_cached(card, key, cc) is None:
+            reasons.append('Girdi değişmiş; analiz güncel değil.')
+        if agentic.needs_repair(r.get('deterministic_issues'), r.get('verifier')):
+            reasons.append('Denetim bulguları giderilemedi.')
+        reasons += ['Blok Denetleyici: %s' % x for x in blocks.get(key, [])]
+        reasons += ['Son kontrol: %s' % x['issue'] for x in rec.get('issues') or []
+                    if str(x.get('key')) == key and x.get('status') != 'resolved']
+        r['review_reasons'] = reasons
+        f = cc.get('facts') or {}
+        tests.append({
+            'key': key, 'test': r['test'], 'order': program.index(key),
+            'description': (cc.get('execution_step') or {}).get('description'),
+            'sequence': (cc.get('occurrence') or {}).get('sequence'),
+            'is_group': (cc.get('occurrence') or {}).get('is_container'),
+            'status': 'incele' if reasons else 'onayli', 'review_reasons': reasons,
+            'mode': cc.get('mode'), 'intent': cc.get('intent'), 'nets': cc.get('nets'),
+            'instrument': (cc.get('instrument') or {}).get('device'),
+            'limit': {k: f.get(k) for k in ('limit_text', 'lo', 'hi', 'unit', 'unit_note',
+                                            'conflict', 'symbolic')},
+            'analysis': {k: v for k, v in r['analysis'].items() if k != '_meta'},
+            'repair_rounds': r.get('repair_rounds'), 'analyzed_at': r.get('at')})
+    tests.sort(key=lambda t: t['order'])
+    missing = [k for k in (expected or program) if k not in by_key]
+    doc = {
+        'schema_version': '1.0', 'card': str(card), 'generated_at': time.strftime('%Y-%m-%d %H:%M:%S'),
+        'status': 'tamam' if not missing and all(t['status'] == 'onayli' for t in tests)
+                  and rec.get('sig') else 'incele',
+        'counts': {'tests': len(tests), 'needs_review': sum(t['status'] == 'incele' for t in tests),
+                   'missing': len(missing)},
+        'card_overview': {k: v for k, v in (syn or {}).items() if k != '_meta'},
+        'tests': tests, 'missing_tests': missing,
+        'final_control': {'reviewed': bool(rec.get('sig')) and not rec.get('errors'),
+                          'errors': rec.get('errors') or [], 'issues': rec.get('issues') or [],
+                          'applied_edits': applied, 'rejected_edits': rejected}}
+    md = agentic.render(card, syn or {}, results, validation)
+    path = os.path.join(os.path.dirname(md), 'agentic_%s.json' % card)
+    block_controller._save_json(path, doc)
+    doc['paths'] = [path, md]
+    return doc

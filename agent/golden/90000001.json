@@ -1,0 +1,164 @@
+{
+ "1001": {
+  "value": [
+   100000,
+   1000000
+  ],
+  "unit": "ohm",
+  "mode": "unpowered_resistance",
+  "q4_refs": [
+   "D1",
+   "U1"
+  ],
+  "q5_terms": [
+   "/VREF_IN",
+   "D1",
+   "U1",
+   "FB1"
+  ],
+  "forbidden": [
+   "ripple",
+   "enerjili ölçüm"
+  ]
+ },
+ "1002": {
+  "value": [
+   1000,
+   100000
+  ],
+  "unit": "ohm",
+  "mode": "unpowered_resistance",
+  "q4_refs": [
+   "U1",
+   "C1",
+   "U2"
+  ],
+  "q5_terms": [
+   "C1",
+   "U1",
+   "U2"
+  ],
+  "forbidden": [
+   "ripple",
+   "enerjili ölçüm"
+  ]
+ },
+ "2001": {
+  "value": [
+   4.75,
+   5.25
+  ],
+  "unit": "V",
+  "mode": "voltage",
+  "source_must": [
+   "/VREF_IN"
+  ],
+  "q4_refs": [
+   "FB1",
+   "D1",
+   "U1"
+  ],
+  "q5_terms": [
+   "/VIN",
+   "D1",
+   "FB1"
+  ],
+  "prior": [
+   "1001"
+  ]
+ },
+ "2002": {
+  "value": [
+   0,
+   30
+  ],
+  "unit": "mA",
+  "mode": "current",
+  "source_must": [
+   "/VIN"
+  ],
+  "q4_refs": [
+   "FB1",
+   "D1",
+   "U1"
+  ],
+  "q5_terms": [
+   "/VIN",
+   "D1",
+   "U1"
+  ]
+ },
+ "2003": {
+  "value": [
+   2.49,
+   2.51
+  ],
+  "unit": "V",
+  "mode": "voltage",
+  "source_must": [
+   "U1"
+  ],
+  "q4_refs": [
+   "U1",
+   "C1",
+   "U2"
+  ],
+  "q5_terms": [
+   "/VREF_IN",
+   "U1",
+   "C1"
+  ],
+  "prior": [
+   "1002",
+   "2001"
+  ]
+ },
+ "2004": {
+  "value": [
+   2.4,
+   2.6
+  ],
+  "unit": "V",
+  "mode": "monitor",
+  "source_must": [
+   "U1"
+  ],
+  "q4_refs": [
+   "U1"
+  ],
+  "q5_terms": [
+   "/VREF_2V5",
+   "U1"
+  ],
+  "forbidden": [
+   "ripple"
+  ],
+  "prior": [
+   "2003"
+  ]
+ },
+ "3001": {
+  "value": [
+   15,
+   45
+  ],
+  "unit": "C",
+  "mode": "temp",
+  "source_must": [
+   "U2"
+  ],
+  "q4_refs": [
+   "U2",
+   "U1"
+  ],
+  "q5_terms": [
+   "/I2C_SDA",
+   "/I2C_SCL",
+   "/VREF_2V5"
+  ],
+  "prior": [
+   "2003",
+   "2004"
+  ]
+ }
+}

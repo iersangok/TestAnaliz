@@ -28,6 +28,8 @@ yalnız denetim. Karar vermeden önce **ayrıntılı düşün**; kanıtı acele 
    - `facts.conflict=true` ve analist aciklama bandını net verip çelişkiyi kısa not
      olarak belirtiyorsa **major sayma** (uyarı/minor). Yalnız bandı belirsiz/
      "karar verilemedi" bırakırsa major yaz.
+   - `schematic_hints` şematik analizden çıkarımdır, limit değildir. Analist bunu geçme bandı
+     gibi yazdıysa major; banda aykırı beklenen değeri `open_questions`'a not ettiyse doğrudur.
 2. **Kaynak yönü:** Üretilen rayın kaynağı konnektör olamaz; rayı üreten regülatör,
    referans veya anahtarı `power`/`verified_rails` kanıtından doğrula. Konnektör veya
    test noktası yalnız tapa olabilir, kaynak olarak yazılamaz.

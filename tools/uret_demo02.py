@@ -374,6 +374,9 @@ def g5000():
     action('Röle Ayarla', 'RLY1.seq', 'SetRelay', ('Relay', 'K4'), ('State', 'OPEN'),
            roleler={'K4': 'ayrık'})
     where = outer
+    # Akis sonuna kadar 24 V kalir; kartin nominali 28 V'tur.
+    action('PS1 24 V Ayarla', 'PS1.seq', 'SetVoltage', ('Voltage', '24'), ('CurrentLimit', '2'),
+           ('Output', 'ON'), guc={'PS1': '24 V, 2 A sınır, açık'})
 
 
 def g6000():
@@ -384,6 +387,13 @@ def g6000():
            sinyal={'SG1': '1 kHz 2 Vpp sinüs, açık'})
     measure('6001', 'AIN_BUF Tepe Gerilimi Testi', 0.95, 1.05, 'V', 'MeasurePeakToPeak',
             ['U6', 'R8', 'R9'], ['/AIN_DIV'], 'voltage', 'OSC1.seq')
+    action('K3 Analog Giriş Rölesini Ayır', 'RLY1.seq', 'OpenRelay', ('Relay', 'K3'),
+           roleler={'K3': 'ayrık'})
+    # Uretec calisir ama role ayriktir: sinyal karta ulasmaz.
+    measure('6003', 'AIN_BUF Girişsiz Tepe Gerilimi Testi', 0, 0.05, 'V', 'MeasurePeakToPeak',
+            ['U6', 'R9'], ['/AIN_DIV'], 'voltage', 'OSC1.seq')
+    action('K3 Analog Giriş Rölesini Bağla', 'RLY1.seq', 'CloseRelay', ('Relay', 'K3'),
+           roleler={'K3': 'bağlı'})
     action('SG1 Çıkışını Kapat', 'SG1.seq', 'SetOutput', ('Output', 'OFF'),
            sinyal={'SG1': 'kapalı'})
     action('PS2 4 V Ayarla ve Çıkışı Aç', 'PS2.seq', 'SetVoltage', ('Voltage', '4'),
@@ -415,6 +425,8 @@ def g7000():
     volt('7001', 'DIN1 Düşük Seviye Testi', 0, 0.5, ['R11', 'R12'], ['R11'])
     dio('HIGH')
     volt('7002', 'DIN1 Yüksek Seviye Testi', 3.0, 3.4, ['R11', 'R12'], ['R12'])
+    action('Röleyi Bağla', 'RLY1.seq', 'CloseRelay', ('Relay', 'Locals.SecilenRole'))
+    unsure('"Röleyi Bağla" adımı: röle numarası Locals.SecilenRole ile çalışırken belirlenir')
     manual('SW1 anahtarını ON konumuna alın', SW1='ON')
     volt('7003', 'CFG_MODE Düşük Seviye Testi', 0, 0.4, ['SW1', 'R13'], ['SW1'])
     manual('SW1 anahtarını OFF konumuna alın', SW1='OFF')
@@ -440,6 +452,7 @@ def g8000():
     action('FPGA Komutu: OUT_EN Düşük', 'UART1.seq', 'WriteRegister', ('Register', 'OUT_EN'),
            ('Value', '0'), dio={'OUT_EN': 'LOW'})
     volt('8003', 'OUT_5V Kapalı Gerilim Testi', 0, 0.3, ['U8', 'R10'], ['/OUT_EN'])
+    volt('8004', '28V Gerilim Testi', 22, 25, ['F1', 'D1'], ['F1', 'D1'])
 
 
 def g9000():
@@ -457,6 +470,32 @@ def g9000():
             ['C1', 'C2'], ['K1'], 'voltage')
 
 
+# Analizde gecmesi gereken durum bilgisi: her satirdan en az bir karsilik. Kosudan once yazildi.
+SART = {
+    '2001': [['28 v'], ['k1']],
+    '3001': [['yazılım yok', 'yazılım yüklenme', 'yazılımsız', 'yüklü değil', 'henüz yazılım']],
+    '4001': [['test_fw', 'test yazılımı']],
+    '4004': [['güç kes', 'besleme kes', 'kesilip', 'yeniden aç', 'kapatılıp'],
+             ['uçucu', 'kaybol', 'silin', 'yüklü değil', 'yazılım yok', 'yazılımsız']],
+    '5002': [['k2'], ['test_fw', 'test yazılımı']],
+    '5004': [['k4'], ['test_fw', 'test yazılımı']],
+    '6001': [['sg1'], ['k3'], ['1 khz', '1000 hz']],
+    '6002': [['ps2'], ['4 v'], ['k3']],
+    '6003': [['sg1'], ['k3'], ['ayrı', 'ayır', 'kesil', 'bağlı değil', 'ulaşma']],
+    '7001': [['dio1'], ['low', 'düşük']],
+    '7002': [['dio1'], ['high', 'yüksek']],
+    '7003': [['sw1'], ['on konum', '(on)', ' on ']],
+    '7004': [['sw1'], ['off']],
+    '8001': [['out_en'], ['yüksek', 'high']],
+    '8002': [['el1', 'elektronik yük'], ['0.5 a']],
+    '8003': [['out_en'], ['düşük', 'low']],
+    '8004': [['ps1'], ['24 v']],
+    '9001': [['sil']],
+    '9002': [['sil', 'yazılımsız'], ['24 v']],
+    '9003': [['urun_fw', 'ürün yazılımı']],
+    '9004': [['ps1'], ['k1'], ['kapa', 'kesil', 'ayrı']]}
+
+
 def main():
     sch = build_schematic()
     add(None, 'Geçme/Kalma Kriterini İlklendir', 'Statement', 'StationGlobals.SeqPass = False\n',
@@ -468,6 +507,8 @@ def main():
             ('7000', 'Dijital Giriş Testleri', g7000), ('8000', 'Anahtarlı Çıkış Testleri', g8000),
             ('9000', 'Ürün Yazılımı ve Kapanış Testleri', g9000)):
         group(sid, name, body)
+    for sid, rows in SART.items():
+        golden[sid]['durum'] = rows
     seqs = list(dict.fromkeys(s['sekans_adi'] for s in steps))
     flow = {'source_file': SEQ, 'format': 'TestStand API (COM)', 'kaynak': 'YAPAY',
             'aciklama': 'DEMO-02 yapay test akisi', 'step_count': len(steps),

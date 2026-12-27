@@ -9,6 +9,7 @@ import agentic
 import evidence
 import final_control
 import runner
+import validate
 from conftest import DEMO, reply
 
 
@@ -94,3 +95,9 @@ def test_long_demo_card_is_consistent():
     for g in golden.values():
         assert set(g['q4_refs']) <= set(refs)
         assert {t for t in g['q5_terms'] if t.startswith('/')} <= set(nets)
+
+
+def test_state_score_needs_every_expected_fact():
+    g = {'durum': [['24 v'], ['k3'], ['ayrı', 'kesil']]}
+    assert validate.state_missing({'analysis': {'q1': 'PS1 24V verir, K3 ayrıktır.'}}, g) == []
+    assert validate.state_missing({'analysis': {'q1': 'PS1 28 V verir, K3 ayrıktır.'}}, g) == [['24 v']]

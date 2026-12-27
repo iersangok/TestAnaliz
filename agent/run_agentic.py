@@ -276,6 +276,12 @@ def _main():
                 all_val.append(val)
                 print('  DOGRULUK %.1f%% (%d/%d golden test >=95%%)' % (
                     val['accuracy'] * 100, val['passed'], val['count']))
+                if val['state_count']:
+                    print('  DURUM %d/%d testte beklenen kart durumu analizde geciyor' % (
+                        val['state_passed'], val['state_count']))
+                    for d in val['details']:
+                        if d['state']:
+                            print('    DURUM EKSIK %s: %s' % (d['test'], d['state']))
                 for d in val['details']:
                     if d['score'] < 0.95:
                         print('    FAIL %s %.0f%% %s' % (d['test'], d['score'] * 100,

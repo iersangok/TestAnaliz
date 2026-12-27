@@ -498,7 +498,7 @@
  "6000": {
   "fpga_yazilimi": "TEST_FW",
   "guc": {
-   "PS1": "28 V, 2 A sınır, açık"
+   "PS1": "24 V, 2 A sınır, açık"
   },
   "roleler": {
    "K1": "bağlı",
@@ -521,7 +521,7 @@
  "6001": {
   "fpga_yazilimi": "TEST_FW",
   "guc": {
-   "PS1": "28 V, 2 A sınır, açık"
+   "PS1": "24 V, 2 A sınır, açık"
   },
   "roleler": {
    "K1": "bağlı",
@@ -543,10 +543,35 @@
    "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)"
   ]
  },
+ "6003": {
+  "fpga_yazilimi": "TEST_FW",
+  "guc": {
+   "PS1": "24 V, 2 A sınır, açık"
+  },
+  "roleler": {
+   "K1": "bağlı",
+   "K7": "belirsiz",
+   "K2": "ayrık",
+   "K4": "ayrık",
+   "K3": "ayrık"
+  },
+  "sinyal": {
+   "AWG1": "100 Hz 1 Vpp kare, açık",
+   "SG1": "1 kHz 2 Vpp sinüs, açık"
+  },
+  "dio": {},
+  "yuk": {},
+  "anahtar": {
+   "SW1": "bilinmiyor"
+  },
+  "belirsiz": [
+   "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)"
+  ]
+ },
  "6002": {
   "fpga_yazilimi": "TEST_FW",
   "guc": {
-   "PS1": "28 V, 2 A sınır, açık",
+   "PS1": "24 V, 2 A sınır, açık",
    "PS2": "4 V, 0.1 A sınır, açık"
   },
   "roleler": {
@@ -572,7 +597,7 @@
  "7000": {
   "fpga_yazilimi": "TEST_FW",
   "guc": {
-   "PS1": "28 V, 2 A sınır, açık",
+   "PS1": "24 V, 2 A sınır, açık",
    "PS2": "kapalı"
   },
   "roleler": {
@@ -598,7 +623,7 @@
  "7001": {
   "fpga_yazilimi": "TEST_FW",
   "guc": {
-   "PS1": "28 V, 2 A sınır, açık",
+   "PS1": "24 V, 2 A sınır, açık",
    "PS2": "kapalı"
   },
   "roleler": {
@@ -628,7 +653,7 @@
  "7002": {
   "fpga_yazilimi": "TEST_FW",
   "guc": {
-   "PS1": "28 V, 2 A sınır, açık",
+   "PS1": "24 V, 2 A sınır, açık",
    "PS2": "kapalı"
   },
   "roleler": {
@@ -658,7 +683,7 @@
  "7003": {
   "fpga_yazilimi": "TEST_FW",
   "guc": {
-   "PS1": "28 V, 2 A sınır, açık",
+   "PS1": "24 V, 2 A sınır, açık",
    "PS2": "kapalı"
   },
   "roleler": {
@@ -682,13 +707,14 @@
   "belirsiz": [
    "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)",
    "DIN tarama rölesi: numara Locals.Role[Locals.i] ile çalışırken seçilir; döngü sonunda ayrıktır",
-   "Hazırlık 17 (HELPER.seq, DoStep17): hangi cihazı değiştirdiği akıştan anlaşılmaz"
+   "Hazırlık 17 (HELPER.seq, DoStep17): hangi cihazı değiştirdiği akıştan anlaşılmaz",
+   "\"Röleyi Bağla\" adımı: röle numarası Locals.SecilenRole ile çalışırken belirlenir"
   ]
  },
  "7004": {
   "fpga_yazilimi": "TEST_FW",
   "guc": {
-   "PS1": "28 V, 2 A sınır, açık",
+   "PS1": "24 V, 2 A sınır, açık",
    "PS2": "kapalı"
   },
   "roleler": {
@@ -712,13 +738,14 @@
   "belirsiz": [
    "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)",
    "DIN tarama rölesi: numara Locals.Role[Locals.i] ile çalışırken seçilir; döngü sonunda ayrıktır",
-   "Hazırlık 17 (HELPER.seq, DoStep17): hangi cihazı değiştirdiği akıştan anlaşılmaz"
+   "Hazırlık 17 (HELPER.seq, DoStep17): hangi cihazı değiştirdiği akıştan anlaşılmaz",
+   "\"Röleyi Bağla\" adımı: röle numarası Locals.SecilenRole ile çalışırken belirlenir"
   ]
  },
  "8000": {
   "fpga_yazilimi": "TEST_FW",
   "guc": {
-   "PS1": "28 V, 2 A sınır, açık",
+   "PS1": "24 V, 2 A sınır, açık",
    "PS2": "kapalı"
   },
   "roleler": {
@@ -742,13 +769,14 @@
   "belirsiz": [
    "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)",
    "DIN tarama rölesi: numara Locals.Role[Locals.i] ile çalışırken seçilir; döngü sonunda ayrıktır",
-   "Hazırlık 17 (HELPER.seq, DoStep17): hangi cihazı değiştirdiği akıştan anlaşılmaz"
+   "Hazırlık 17 (HELPER.seq, DoStep17): hangi cihazı değiştirdiği akıştan anlaşılmaz",
+   "\"Röleyi Bağla\" adımı: röle numarası Locals.SecilenRole ile çalışırken belirlenir"
   ]
  },
  "8001": {
   "fpga_yazilimi": "TEST_FW",
   "guc": {
-   "PS1": "28 V, 2 A sınır, açık",
+   "PS1": "24 V, 2 A sınır, açık",
    "PS2": "kapalı",
    "PS3": "koşullu: FileGlobals.FanVar ise 12 V açık, değilse hiç açılmadı"
   },
@@ -774,13 +802,14 @@
   "belirsiz": [
    "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)",
    "DIN tarama rölesi: numara Locals.Role[Locals.i] ile çalışırken seçilir; döngü sonunda ayrıktır",
-   "Hazırlık 17 (HELPER.seq, DoStep17): hangi cihazı değiştirdiği akıştan anlaşılmaz"
+   "Hazırlık 17 (HELPER.seq, DoStep17): hangi cihazı değiştirdiği akıştan anlaşılmaz",
+   "\"Röleyi Bağla\" adımı: röle numarası Locals.SecilenRole ile çalışırken belirlenir"
   ]
  },
  "8002": {
   "fpga_yazilimi": "TEST_FW",
   "guc": {
-   "PS1": "28 V, 2 A sınır, açık",
+   "PS1": "24 V, 2 A sınır, açık",
    "PS2": "kapalı",
    "PS3": "koşullu: FileGlobals.FanVar ise 12 V açık, değilse hiç açılmadı"
   },
@@ -808,13 +837,14 @@
   "belirsiz": [
    "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)",
    "DIN tarama rölesi: numara Locals.Role[Locals.i] ile çalışırken seçilir; döngü sonunda ayrıktır",
-   "Hazırlık 17 (HELPER.seq, DoStep17): hangi cihazı değiştirdiği akıştan anlaşılmaz"
+   "Hazırlık 17 (HELPER.seq, DoStep17): hangi cihazı değiştirdiği akıştan anlaşılmaz",
+   "\"Röleyi Bağla\" adımı: röle numarası Locals.SecilenRole ile çalışırken belirlenir"
   ]
  },
  "8003": {
   "fpga_yazilimi": "TEST_FW",
   "guc": {
-   "PS1": "28 V, 2 A sınır, açık",
+   "PS1": "24 V, 2 A sınır, açık",
    "PS2": "kapalı",
    "PS3": "koşullu: FileGlobals.FanVar ise 12 V açık, değilse hiç açılmadı"
   },
@@ -842,13 +872,49 @@
   "belirsiz": [
    "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)",
    "DIN tarama rölesi: numara Locals.Role[Locals.i] ile çalışırken seçilir; döngü sonunda ayrıktır",
-   "Hazırlık 17 (HELPER.seq, DoStep17): hangi cihazı değiştirdiği akıştan anlaşılmaz"
+   "Hazırlık 17 (HELPER.seq, DoStep17): hangi cihazı değiştirdiği akıştan anlaşılmaz",
+   "\"Röleyi Bağla\" adımı: röle numarası Locals.SecilenRole ile çalışırken belirlenir"
+  ]
+ },
+ "8004": {
+  "fpga_yazilimi": "TEST_FW",
+  "guc": {
+   "PS1": "24 V, 2 A sınır, açık",
+   "PS2": "kapalı",
+   "PS3": "koşullu: FileGlobals.FanVar ise 12 V açık, değilse hiç açılmadı"
+  },
+  "roleler": {
+   "K1": "bağlı",
+   "K7": "belirsiz",
+   "K2": "ayrık",
+   "K4": "ayrık",
+   "K3": "ayrık"
+  },
+  "sinyal": {
+   "AWG1": "100 Hz 1 Vpp kare, açık",
+   "SG1": "kapalı"
+  },
+  "dio": {
+   "DIO1.0 (/DIN1_EXT)": "HIGH",
+   "OUT_EN": "LOW"
+  },
+  "yuk": {
+   "EL1": "kapalı"
+  },
+  "anahtar": {
+   "SW1": "OFF"
+  },
+  "belirsiz": [
+   "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)",
+   "DIN tarama rölesi: numara Locals.Role[Locals.i] ile çalışırken seçilir; döngü sonunda ayrıktır",
+   "Hazırlık 17 (HELPER.seq, DoStep17): hangi cihazı değiştirdiği akıştan anlaşılmaz",
+   "\"Röleyi Bağla\" adımı: röle numarası Locals.SecilenRole ile çalışırken belirlenir"
   ]
  },
  "9000": {
   "fpga_yazilimi": "TEST_FW",
   "guc": {
-   "PS1": "28 V, 2 A sınır, açık",
+   "PS1": "24 V, 2 A sınır, açık",
    "PS2": "kapalı",
    "PS3": "koşullu: FileGlobals.FanVar ise 12 V açık, değilse hiç açılmadı"
   },
@@ -876,13 +942,14 @@
   "belirsiz": [
    "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)",
    "DIN tarama rölesi: numara Locals.Role[Locals.i] ile çalışırken seçilir; döngü sonunda ayrıktır",
-   "Hazırlık 17 (HELPER.seq, DoStep17): hangi cihazı değiştirdiği akıştan anlaşılmaz"
+   "Hazırlık 17 (HELPER.seq, DoStep17): hangi cihazı değiştirdiği akıştan anlaşılmaz",
+   "\"Röleyi Bağla\" adımı: röle numarası Locals.SecilenRole ile çalışırken belirlenir"
   ]
  },
  "9001": {
   "fpga_yazilimi": "yok",
   "guc": {
-   "PS1": "28 V, 2 A sınır, açık",
+   "PS1": "24 V, 2 A sınır, açık",
    "PS2": "kapalı",
    "PS3": "koşullu: FileGlobals.FanVar ise 12 V açık, değilse hiç açılmadı"
   },
@@ -909,13 +976,14 @@
   "belirsiz": [
    "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)",
    "DIN tarama rölesi: numara Locals.Role[Locals.i] ile çalışırken seçilir; döngü sonunda ayrıktır",
-   "Hazırlık 17 (HELPER.seq, DoStep17): hangi cihazı değiştirdiği akıştan anlaşılmaz"
+   "Hazırlık 17 (HELPER.seq, DoStep17): hangi cihazı değiştirdiği akıştan anlaşılmaz",
+   "\"Röleyi Bağla\" adımı: röle numarası Locals.SecilenRole ile çalışırken belirlenir"
   ]
  },
  "9002": {
   "fpga_yazilimi": "yok",
   "guc": {
-   "PS1": "28 V, 2 A sınır, açık",
+   "PS1": "24 V, 2 A sınır, açık",
    "PS2": "kapalı",
    "PS3": "koşullu: FileGlobals.FanVar ise 12 V açık, değilse hiç açılmadı"
   },
@@ -942,13 +1010,14 @@
   "belirsiz": [
    "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)",
    "DIN tarama rölesi: numara Locals.Role[Locals.i] ile çalışırken seçilir; döngü sonunda ayrıktır",
-   "Hazırlık 17 (HELPER.seq, DoStep17): hangi cihazı değiştirdiği akıştan anlaşılmaz"
+   "Hazırlık 17 (HELPER.seq, DoStep17): hangi cihazı değiştirdiği akıştan anlaşılmaz",
+   "\"Röleyi Bağla\" adımı: röle numarası Locals.SecilenRole ile çalışırken belirlenir"
   ]
  },
  "9003": {
   "fpga_yazilimi": "URUN_FW",
   "guc": {
-   "PS1": "28 V, 2 A sınır, açık",
+   "PS1": "24 V, 2 A sınır, açık",
    "PS2": "kapalı",
    "PS3": "koşullu: FileGlobals.FanVar ise 12 V açık, değilse hiç açılmadı"
   },
@@ -975,7 +1044,8 @@
   "belirsiz": [
    "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)",
    "DIN tarama rölesi: numara Locals.Role[Locals.i] ile çalışırken seçilir; döngü sonunda ayrıktır",
-   "Hazırlık 17 (HELPER.seq, DoStep17): hangi cihazı değiştirdiği akıştan anlaşılmaz"
+   "Hazırlık 17 (HELPER.seq, DoStep17): hangi cihazı değiştirdiği akıştan anlaşılmaz",
+   "\"Röleyi Bağla\" adımı: röle numarası Locals.SecilenRole ile çalışırken belirlenir"
   ]
  },
  "9004": {
@@ -1008,7 +1078,8 @@
   "belirsiz": [
    "K7 (AWG1): adım adı \"Kapat\" (sinyali kes), çağrı CloseRelay (bağla)",
    "DIN tarama rölesi: numara Locals.Role[Locals.i] ile çalışırken seçilir; döngü sonunda ayrıktır",
-   "Hazırlık 17 (HELPER.seq, DoStep17): hangi cihazı değiştirdiği akıştan anlaşılmaz"
+   "Hazırlık 17 (HELPER.seq, DoStep17): hangi cihazı değiştirdiği akıştan anlaşılmaz",
+   "\"Röleyi Bağla\" adımı: röle numarası Locals.SecilenRole ile çalışırken belirlenir"
   ]
  }
 }

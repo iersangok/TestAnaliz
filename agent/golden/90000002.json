@@ -94,7 +94,15 @@
    26,
    29
   ],
-  "unit": "V"
+  "unit": "V",
+  "durum": [
+   [
+    "28 v"
+   ],
+   [
+    "k1"
+   ]
+  ]
  },
  "2002": {
   "mode": "current",
@@ -198,7 +206,16 @@
   "q5_terms": [
    "/DONE"
   ],
-  "forbidden": []
+  "forbidden": [],
+  "durum": [
+   [
+    "yazılım yok",
+    "yazılım yüklenme",
+    "yazılımsız",
+    "yüklü değil",
+    "henüz yazılım"
+   ]
+  ]
  },
  "3002": {
   "mode": "voltage",
@@ -226,7 +243,13 @@
   "q5_terms": [
    "/DONE"
   ],
-  "forbidden": []
+  "forbidden": [],
+  "durum": [
+   [
+    "test_fw",
+    "test yazılımı"
+   ]
+  ]
  },
  "4002": {
   "mode": "freq",
@@ -271,7 +294,24 @@
   "q5_terms": [
    "/DONE"
   ],
-  "forbidden": []
+  "forbidden": [],
+  "durum": [
+   [
+    "güç kes",
+    "besleme kes",
+    "kesilip",
+    "yeniden aç",
+    "kapatılıp"
+   ],
+   [
+    "uçucu",
+    "kaybol",
+    "silin",
+    "yüklü değil",
+    "yazılım yok",
+    "yazılımsız"
+   ]
+  ]
  },
  "5001": {
   "mode": "voltage",
@@ -305,7 +345,16 @@
    0,
    0
   ],
-  "unit": ""
+  "unit": "",
+  "durum": [
+   [
+    "k2"
+   ],
+   [
+    "test_fw",
+    "test yazılımı"
+   ]
+  ]
  },
  "5003": {
   "mode": "temp",
@@ -336,7 +385,16 @@
    0.02,
    0.25
   ],
-  "unit": "A"
+  "unit": "A",
+  "durum": [
+   [
+    "k4"
+   ],
+   [
+    "test_fw",
+    "test yazılımı"
+   ]
+  ]
  },
  "6001": {
   "mode": "voltage",
@@ -353,7 +411,50 @@
    0.95,
    1.05
   ],
-  "unit": "V"
+  "unit": "V",
+  "durum": [
+   [
+    "sg1"
+   ],
+   [
+    "k3"
+   ],
+   [
+    "1 khz",
+    "1000 hz"
+   ]
+  ]
+ },
+ "6003": {
+  "mode": "voltage",
+  "q4_refs": [
+   "U6",
+   "R9"
+  ],
+  "q5_terms": [
+   "/AIN_DIV"
+  ],
+  "forbidden": [],
+  "value": [
+   0,
+   0.05
+  ],
+  "unit": "V",
+  "durum": [
+   [
+    "sg1"
+   ],
+   [
+    "k3"
+   ],
+   [
+    "ayrı",
+    "ayır",
+    "kesil",
+    "bağlı değil",
+    "ulaşma"
+   ]
+  ]
  },
  "6002": {
   "mode": "timing_adc",
@@ -371,7 +472,18 @@
    1.98,
    2.02
   ],
-  "unit": "V"
+  "unit": "V",
+  "durum": [
+   [
+    "ps2"
+   ],
+   [
+    "4 v"
+   ],
+   [
+    "k3"
+   ]
+  ]
  },
  "7001": {
   "mode": "voltage",
@@ -387,7 +499,16 @@
    0,
    0.5
   ],
-  "unit": "V"
+  "unit": "V",
+  "durum": [
+   [
+    "dio1"
+   ],
+   [
+    "low",
+    "düşük"
+   ]
+  ]
  },
  "7002": {
   "mode": "voltage",
@@ -403,7 +524,16 @@
    3.0,
    3.4
   ],
-  "unit": "V"
+  "unit": "V",
+  "durum": [
+   [
+    "dio1"
+   ],
+   [
+    "high",
+    "yüksek"
+   ]
+  ]
  },
  "7003": {
   "mode": "voltage",
@@ -419,7 +549,17 @@
    0,
    0.4
   ],
-  "unit": "V"
+  "unit": "V",
+  "durum": [
+   [
+    "sw1"
+   ],
+   [
+    "on konum",
+    "(on)",
+    " on "
+   ]
+  ]
  },
  "7004": {
   "mode": "voltage",
@@ -435,7 +575,15 @@
    3.0,
    3.4
   ],
-  "unit": "V"
+  "unit": "V",
+  "durum": [
+   [
+    "sw1"
+   ],
+   [
+    "off"
+   ]
+  ]
  },
  "8001": {
   "mode": "voltage",
@@ -451,7 +599,16 @@
    4.8,
    5.2
   ],
-  "unit": "V"
+  "unit": "V",
+  "durum": [
+   [
+    "out_en"
+   ],
+   [
+    "yüksek",
+    "high"
+   ]
+  ]
  },
  "8002": {
   "mode": "voltage",
@@ -467,7 +624,16 @@
    4.7,
    5.2
   ],
-  "unit": "V"
+  "unit": "V",
+  "durum": [
+   [
+    "el1",
+    "elektronik yük"
+   ],
+   [
+    "0.5 a"
+   ]
+  ]
  },
  "8003": {
   "mode": "voltage",
@@ -483,7 +649,41 @@
    0,
    0.3
   ],
-  "unit": "V"
+  "unit": "V",
+  "durum": [
+   [
+    "out_en"
+   ],
+   [
+    "düşük",
+    "low"
+   ]
+  ]
+ },
+ "8004": {
+  "mode": "voltage",
+  "q4_refs": [
+   "F1",
+   "D1"
+  ],
+  "q5_terms": [
+   "F1",
+   "D1"
+  ],
+  "forbidden": [],
+  "value": [
+   22,
+   25
+  ],
+  "unit": "V",
+  "durum": [
+   [
+    "ps1"
+   ],
+   [
+    "24 v"
+   ]
+  ]
  },
  "9001": {
   "mode": "led",
@@ -494,7 +694,12 @@
   "q5_terms": [
    "/DONE"
   ],
-  "forbidden": []
+  "forbidden": [],
+  "durum": [
+   [
+    "sil"
+   ]
+  ]
  },
  "9002": {
   "mode": "current",
@@ -510,7 +715,16 @@
    0.05,
    0.15
   ],
-  "unit": "A"
+  "unit": "A",
+  "durum": [
+   [
+    "sil",
+    "yazılımsız"
+   ],
+   [
+    "24 v"
+   ]
+  ]
  },
  "9003": {
   "mode": "led",
@@ -522,7 +736,13 @@
   "q5_terms": [
    "/DONE"
   ],
-  "forbidden": []
+  "forbidden": [],
+  "durum": [
+   [
+    "urun_fw",
+    "ürün yazılımı"
+   ]
+  ]
  },
  "9004": {
   "mode": "voltage",
@@ -538,6 +758,19 @@
    0,
    1
   ],
-  "unit": "V"
+  "unit": "V",
+  "durum": [
+   [
+    "ps1"
+   ],
+   [
+    "k1"
+   ],
+   [
+    "kapa",
+    "kesil",
+    "ayrı"
+   ]
+  ]
  }
 }

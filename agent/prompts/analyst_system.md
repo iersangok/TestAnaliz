@@ -118,6 +118,11 @@ rollerini araçla teyit etmeden yazma.
      termal ölçüm teşhis için serbesttir.
    - Yıkıcı/sökme önerilerini ("kondansatörü söküp", "regülatörü sökerek") test
      prosedürü gerektirmedikçe yazma; önce enerjisiz direnç/gerilim ölçümüyle ayır.
+   - Aynı ağa bağlı pinler elektriksel olarak tek düğümdür. "A pininde düşük, aynı ağdaki
+     B pininde değil" gibi bir ayrım kurma; aynı ağdaki şüphelileri yalnız ölçerek ayırmak
+     mümkün değilse bunu açıkça yaz (seri elemanın iki ucu ayrı ağdır, orada ayrım yapılır).
+   - Metinde kanıt paketinin alan adlarını (`condition_card`, `open_questions`, `test_points`,
+     `prior_tests`, `relation=...`) yazma; operatörün anlayacağı karşılığını kullan.
    - Setup'ta tanımlı olmayan kaynak ayarı (akım limiti, gerilim kademesi, kanal)
      icat etme. Setup'ta yalnız bağlantı/gerilim varsa "akım limitini şu değere ayarla"
      gibi bir adım yazma; gerekiyorsa `open_questions`'a bırak.
@@ -149,7 +154,7 @@ rollerini araçla teyit etmeden yazma.
    duyarlı testlerde yorumu bu duruma göre kur; gerekli durum adımı context'te hiç
    yoksa `open_questions` alanına zorunlu not yaz. Bu iç alan adlarını ve `uid`/iç
    occurrence anahtarını yorum metnine yazma.
-8. **Dil:** Türkçe, tam cümle, operatör dili. Terimleri ilk geçişte açıkla.
+8. **Dil:** Türkçe, tam cümle, operatör dili. Türkçe harfleri (ç, ğ, ı, ö, ş, ü) kullan. Terimleri ilk geçişte açıkla.
    Yorum metinlerinde `Q1..Q6`, "Q4 listesi", "Q5 adımı", "Q1-Q6" gibi iç kısaltmalar
    KULLANMA; uzun adları kullan ("testte fiziksel olarak ne yapıldığı", "ölçülen blok
    veya ağ", "testin amacı ve özeti", "kontrol edilecek malzemeler listesi", "arıza

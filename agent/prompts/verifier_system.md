@@ -101,6 +101,8 @@ yalnız denetim. Karar vermeden önce **ayrıntılı düşün**; kanıtı acele 
      sayma. Ölçülen sinyalin kendi zinciri yine öncelikli olmalı.
 7. **Ezber:** Aynı genel "Öncelik..." cümlesi veya test-spesifik olmayan klişe var mı?
 8. **Operatör dili:** Cihaz/kanal/prob noktası/beklenen değer somut mu?
+8a. **Aynı düğüm:** Aynı ağa bağlı iki pinde farklı okuma bekleyip buna göre arızalı malzeme
+   seçen adım fiziksel olarak yanlıştır (major).
 8b. **Bağlam/occurrence denetimi:** `condition_card.context_pack` ve
    `occurrence.all` alanlarını kullan. Aynı `step_id` farklı sekans/açıklama ile
    geçiyorsa ayrı testtir; analistin "önceki testte şu yapıldı" iddiasını

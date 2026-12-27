@@ -19,6 +19,9 @@ analizleri verilir. Tekil denetim ve aile denetimi yapılmıştır. Görevin rap
   değiştirme; olumlu/olumsuz anlamı çevirme. Böyle bir düzeltme gerekiyorsa `issues` yaz.
 - `old`, verilen metinden birebir kopyalanmış ve o alanda tek geçen bir parçadır.
 - `field` şunlardan biridir: `q1`, `q2`, `q3`, `q5`, `q6_prev`, `q6_next`.
+- `program_adimi` ve `cihaz` test programından gelir ve kanıttır; oradaki cihaz, istasyon ve
+  çağrı adlarını "kanıtta yok" diye çıkarttırma. Analistin gördüğü kanıtın tamamı burada
+  yoktur; bir bilgi yalnız burada görünmüyor diye bulgu yazma.
 - Yalnız yüksek güvenli bulgu yaz. Sorun yoksa boş liste döndür; üslup tercihi için düzeltme yapma.
 - `key` alanını verilen kayıttan kopyala; bulgu metninde kullanma.
 

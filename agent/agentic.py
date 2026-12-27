@@ -1063,6 +1063,13 @@ _OP_LONG = {
     '6': 'önceki ve sonraki testlerin etkisi',
 }
 _OP_TERMS = [
+    (', relation=after', ', bu testten sonra'), (', relation=before', ', bu testten önce'),
+    ('relation=after', 'bu testten sonra'), ('relation=before', 'bu testten önce'),
+    (' (test_points)', ''), (' (prior_tests)', ''), ('test_points', 'test noktası'),
+    ('open_questions alanında', 'açık sorular bölümünde'),
+    ("open_questions'a", 'açık sorular bölümüne'), ('open_questions', 'açık sorular'),
+    ("condition_card'da", 'kart kaydında'), ('condition_card', 'kart kaydı'),
+    ('TOOL_EVIDENCE', 'araç sonuçları'),
     ('Q1–Q6', 'test analizi'), ('Q1-Q6', 'test analizi'),
     ('Q1–Q5', 'test analizi'), ('Q1-Q5', 'test analizi'),
     ('Q4 listesindeki', 'kontrol edilecek malzemeler listesindeki'),

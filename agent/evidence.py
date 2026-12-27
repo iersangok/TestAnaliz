@@ -1451,6 +1451,7 @@ def condition_card(card, test, occurrence=None):
                 if n2:
                     nets = list(n2)
                     break
+    own_nets = list(nets)      # testin kendi adinda gecen aglar
     measured_extra = []
     tps = test_point_context(card, step)
     for t in tps:
@@ -1463,7 +1464,9 @@ def condition_card(card, test, occurrence=None):
         for n in measurement_nets(card, step, seq, nets):
             if n not in nets:
                 nets.append(n)
-                measured_extra.append(n)
+                # komsu test adindan gelen ag, test kendi agini soyluyorsa olculen ag degildir
+                if not own_nets:
+                    measured_extra.append(n)
     card_data = card_obj(card)
     key_refs = []
     probe = []
@@ -1595,7 +1598,8 @@ def condition_card(card, test, occurrence=None):
         'facts': {
             'limit_text': limit_text(facts),
             'unit': facts.get('unit'),
-            'mode': facts.get('mode'),
+            # sinirin turu (band, min, ...); testin modu ust duzeydeki `mode` alanidir
+            'limit_kind': facts.get('mode'),
             'lo': facts.get('lo'),
             'hi': facts.get('hi'),
             'source': facts.get('source'),

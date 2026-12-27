@@ -1434,6 +1434,10 @@ def input_fingerprint(cc):
     """Analizi etkileyen girdilerin ozeti; degisirse kayitli analiz gecersizdir."""
     body = {k: v for k, v in (cc or {}).items()
             if k != 'card_known_refs' and not (k == 'device_state' and not v)}
+    import card_info         # evidence'i kullanir; dongusel import olmasin
+    info = card_info.signature(cc['card']) if (cc or {}).get('card') else ''
+    if info:
+        body['card_info'] = info
     return hashlib.sha256(json.dumps(body, ensure_ascii=False, sort_keys=True,
                                      default=str).encode('utf-8')).hexdigest()[:16]
 

@@ -21,6 +21,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'agent'))
 import agent_decide  # noqa: E402
 import agentic  # noqa: E402
+import card_info  # noqa: E402
 import evidence  # noqa: E402
 import live  # noqa: E402
 import runner  # noqa: E402
@@ -133,6 +134,7 @@ def _announce(card, tests, cfg, workers):
     roles = {r: agent_decide.role_cfg(cfg, r) for r in ('main', 'block', 'final')}
     live.emit('run', card=str(card), tests=rows, workers=workers,
               block_workers=cfg.get('block_workers'),
+              card_info=bool(card_info.text(card)),
               models={r: c.get('model') for r, c in roles.items()},
               timeouts={r: c.get('timeout') for r, c in roles.items()})
 

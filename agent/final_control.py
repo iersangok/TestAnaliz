@@ -19,6 +19,7 @@ from concurrent.futures import ThreadPoolExecutor
 import agent_decide
 import agentic
 import block_controller
+import card_info
 import evidence
 import limits
 import live
@@ -35,8 +36,10 @@ def _path(card):
     return os.path.join(agentic.CACHE, str(card), '_final_control.json')
 
 
-def _sig(results):
+def _sig(card, results):
     body = [(r.get('occurrence_key'), r.get('analysis')) for r in results]
+    if card_info.text(card):
+        body.append(card_info.signature(card))
     return hashlib.sha256(json.dumps(body, ensure_ascii=False, sort_keys=True)
                           .encode('utf-8')).hexdigest()[:16]
 
@@ -86,7 +89,7 @@ def _review_chunk(card, cfg, idx, results):
     with live.task('son', tests=[r['key'] for r in rows], thinking=True) as tk:
         content = runner.run_tool_loop(
             agent_decide.role_cfg(cfg, 'final'), agentic.system_prompt('final_control_system.md'),
-            'TESTLER:\n' + json.dumps(rows, ensure_ascii=False), [], {}, max_rounds=1,
+            card_info.prompt(card) + 'TESTLER:\n' + json.dumps(rows, ensure_ascii=False), [], {}, max_rounds=1,
             log_path=os.path.join(agentic.WORK, str(card), '_final_control_%02d.jsonl' % idx),
             max_tokens=32000, thinking=True)
         out = runner.extract_json(content)
@@ -183,12 +186,12 @@ def finalize(card, cfg, load, syn=None, validation=None, expected=None, workers=
     current = lambda: [r for r in load() if str(r.get('occurrence_key')) in program]  # noqa: E731
     results = current()
     rec = block_controller._load_json(_path(card)) or {}
-    if rec.get('sig') != _sig(results):
+    if rec.get('sig') != _sig(card, results):
         rec = {}
         if ai and results:
             rec = review(card, results, cfg, workers)
             results = current()
-            rec['sig'] = _sig(results)
+            rec['sig'] = _sig(card, results)
             if not rec['errors']:
                 block_controller._save_json(_path(card), rec)
     results = copy.deepcopy(results)

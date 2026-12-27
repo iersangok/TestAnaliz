@@ -364,7 +364,7 @@ Not: Test 2004'ün `nets` alanında komşu testler nedeniyle ek netler görüneb
 │   ├── context_gates.py     # occurrence / bağlam kapıları
 │   ├── run_agentic.py       # CLI
 │   ├── validate.py          # golden karşılaştırma
-│   ├── card_notes.json      # kart başına opsiyonel saha notu
+│   ├── card_info.py         # Karta Özel Bilgiler: mühendisin karta dair yazdıkları
 │   ├── net_aliases.json     # test sinyal adı → şema neti eşlemesi
 │   ├── golden/              # beklenen cevap dosyaları (bu kopyada boş)
 │   ├── prompts/             # sistem promptları
@@ -401,7 +401,7 @@ internet gerekmez; uygulama yalnız bu bilgisayardan açılır.
 
 - **Modeller:** sunucu adresini ve anahtarı bir kez girin, model listesi sunucudan gelir. Ana model,
   blok kontrolcü ve son kontrolcü ayrı seçilebilir. "Dene" araç çağrısını ve düşünme ayarını sınar.
-- **Yeni analiz:** kart dosyalarını ekleyin, testleri seçin, başlatın. "Demoyu izle" sahte modelle çalışır,
+- **Yeni analiz:** kart dosyalarını ekleyin, varsa Karta Özel Bilgiler'i yazın, testleri seçin, başlatın. "Demoyu izle" sahte modelle çalışır,
   çıktısını `output/agent/demo/` altına yazar.
 - **Canlı:** aşamalar, paralel kanallar ve altta üç sekme: Testler, Modelin yazdığı, Olaylar. Bir kanala
   tıklayınca o ajanın yazdığı metin açılır; son biten işlerin metni de okunur. Kanal içindeki iz modelin yazma hızıdır; model susarsa düzleşir. Pencere kapansa da analiz sürer.
@@ -471,8 +471,13 @@ Metin kalitesi için `agent/golden/90000001.json` gerçek modelle koşuda otomat
 ## 8. Notlar
 
 - `numbered.json` kullanılmaz; yalnız `*_full.json` kullanılır.
-- `agent/card_notes.json` kart başına isteğe bağlı saha notu; `agent/net_aliases.json`
-  test sinyal adı → şema neti eşlemesi tutar.
+- **Karta Özel Bilgiler** (Yeni analiz ekranı, isteğe bağlı): şematikte görünmeyen gerçekler serbest metinle
+  yazılır (dizilmeyen malzeme, dışarıdan verilen sinyal, yerine lehim, FPGA test kodunun işlevi). Metin ön analiz
+  (kart özeti), analist, verifier, blok kontrolcü ve son kontrolcüye verilir; şematikle çelişirse metin geçerlidir.
+  Limit ve birim yine test programından okunur. Metin değişince kartın kayıtlı analizleri yeniden yapılır; süren
+  koşu başladığı metinle biter. `data/card_info/<kart>.json` içinde tutulur ve git'e eklenmez. Eski
+  `agent/card_notes.json` varsa, kart için yeni kayıt yapılana kadar okunur.
+- `agent/net_aliases.json` test sinyal adı → şema neti eşlemesi tutar.
 - `agent/golden/` doğrulama için isteğe bağlı beklenen cevap dosyaları içindir; bu
   kopyada gerçek kart golden'ları yoktur.
 - API kimliği yalnız `.env` dosyasından okunur (`agent_decide.py`); `.env.example`

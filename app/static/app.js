@@ -10,7 +10,7 @@ function el(tag, props = {}, ...kids) {
     else if (k in n && !k.startsWith('aria')) n[k] = v;
     else n.setAttribute(k, v);
   }
-  n.append(...kids.flat().filter(x => x != null && x !== ''));
+  n.append(...kids.flat(Infinity).filter(x => x != null && x !== ''));
   return n;
 }
 async function api(path, body) {

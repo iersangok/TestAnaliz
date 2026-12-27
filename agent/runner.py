@@ -11,6 +11,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'agent'))
 import agent_decide as ad  # noqa: E402
 import budget  # noqa: E402
+import live  # noqa: E402
 
 _USAGE, _USAGE_LOCK = {}, threading.Lock()
 
@@ -29,6 +30,7 @@ def _count(system, messages, data):
         r['max_input'] = max(r['max_input'], n or est)
         r['input'] += n or est
         r['output'] += u.get('completion_tokens') or 0
+    live.usage(n or est, u.get('completion_tokens'))
 
 
 def usage_report(reset=False):
@@ -108,6 +110,7 @@ def run_tool_loop(cfg, system, user, tools, impls, max_rounds=6, log_path=None,
         if tools:
             extra['tools'] = tools
             extra['tool_choice'] = 'auto'
+        live.step('call', n=rnd + 1, max=max_rounds, thinking=bool(thinking))
         data = chat(cfg, messages, extra=(extra or None), max_tokens=max_tokens,
                     temperature=temperature)
         _count(system, messages, data)
@@ -141,6 +144,8 @@ def run_tool_loop(cfg, system, user, tools, impls, max_rounds=6, log_path=None,
                 if not isinstance(submitted, dict) or not submitted:
                     submitted, bad_args = None, True
             impl = impls.get(name)
+            live.step('tool', name=name, args='' if name == 'submit_analysis' else ', '.join(
+                map(str, args.values()))[:80])
             if bad_args:
                 result = {'error': 'arguman gecerli JSON degil; cagriyi duzeltip tekrarla'}
             elif impl is None:
@@ -167,6 +172,7 @@ def run_tool_loop(cfg, system, user, tools, impls, max_rounds=6, log_path=None,
                     '\n\nArac kullanma. Yukaridaki kanita dayanarak YALNIZ istenen '
                     'JSON semasini dondur; aciklama veya giris cumlesi yazma.')
         extra = ad.thinking_params(cfg, thinking)
+        live.step('call', n=max_rounds + 1, max=max_rounds + 1, thinking=bool(thinking))
         try:
             data = chat(cfg, [{'role': 'system', 'content': system},
                               {'role': 'user', 'content': fin_user}],

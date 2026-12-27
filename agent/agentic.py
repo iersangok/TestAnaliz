@@ -17,12 +17,16 @@ sys.path.insert(0, os.path.join(ROOT, 'agent'))
 import budget  # noqa: E402
 import evidence  # noqa: E402
 import limits  # noqa: E402
+import live  # noqa: E402
 import runner  # noqa: E402
 
-WORK = os.path.join(ROOT, 'output', 'agent', 'work')
-CACHE = os.path.join(ROOT, 'output', 'agent', 'cache')
-RESULTS = os.path.join(ROOT, 'output', 'agent', 'results')
-DOCS = os.path.join(ROOT, 'docs', 'analysis')
+# TESTANALIZ_OUTPUT: demo kosusu gercek sonuclara karismasin diye ayri klasore yazar
+OUTPUT = os.environ.get('TESTANALIZ_OUTPUT') or os.path.join(ROOT, 'output', 'agent')
+WORK = os.path.join(OUTPUT, 'work')
+CACHE = os.path.join(OUTPUT, 'cache')
+RESULTS = os.path.join(OUTPUT, 'results')
+DOCS = (os.path.join(OUTPUT, 'docs') if os.environ.get('TESTANALIZ_OUTPUT')
+        else os.path.join(ROOT, 'docs', 'analysis'))
 
 
 def _read(path):
@@ -386,6 +390,11 @@ def card_context(card, cfg):
 
 
 def analyst(card, test, occurrence, cfg, feedback=None, previous=None, thinking=False):
+    with live.task('analist', thinking=thinking):
+        return _analyst(card, test, occurrence, cfg, feedback, previous, thinking)
+
+
+def _analyst(card, test, occurrence, cfg, feedback, previous, thinking):
     cc = evidence.condition_card(card, test, occurrence)
     if cc.get('error'):
         return {'error': cc['error']}, cc, []
@@ -702,6 +711,18 @@ def _confirm_det(det, ver):
 
 
 def ai_verify(card, test, cc, analysis, cfg, ledger=None, thinking=False, det=None):
+    live.note('rules', issues=len(det or []),
+              messages=[str(i.get('message'))[:160] for i in (det or [])[:3]])
+    with live.task('verifier', thinking=thinking) as tk:
+        ver = _ai_verify(card, test, cc, analysis, cfg, ledger, thinking, det)
+        bad = [i for i in ver.get('issues') or [] if isinstance(i, dict)
+               and str(i.get('severity') or '').lower() in ('critical', 'major')]
+        tk.result = {'ok': bool(ver.get('pass')), 'issues': len(bad),
+                     'messages': [str(i.get('message'))[:160] for i in bad[:3]]}
+        return ver
+
+
+def _ai_verify(card, test, cc, analysis, cfg, ledger, thinking, det):
     logp = os.path.join(WORK, str(card), '%s_verify.jsonl' % test)
     defs, impls, _vledger = _tools(card)
     defs = [d for d in defs if (d.get('function') or {}).get('name') != 'submit_analysis']
@@ -777,6 +798,9 @@ def _save_result(card, test, result, key=None):
         with open(tmp, 'w', encoding='utf-8') as f:
             json.dump(result, f, ensure_ascii=False, indent=1)
         os.replace(tmp, path)
+    live.emit('test', key=rk, rounds=result.get('repair_rounds') or 0,
+              incomplete=bool(result.get('incomplete')),
+              ok=not needs_repair(result.get('deterministic_issues'), result.get('verifier')))
 
 
 def _result_obj(card, test, cc, analysis, det, ver, rounds, ledger,
@@ -804,9 +828,10 @@ def _repair_loop(card, test, occurrence, cfg, analysis, cc, ledger,
             fb = _repair_feedback(det, ver)
         if not fb:
             break
-        analysis2, cc2, ledger2 = analyst(card, test, occurrence, cfg,
-                                          feedback=fb, previous=analysis,
-                                          thinking=True)
+        with live.context(round=rounds + 2):
+            analysis2, cc2, ledger2 = analyst(card, test, occurrence, cfg,
+                                              feedback=fb, previous=analysis,
+                                              thinking=True)
         fb = ''
         if analysis2.get('error'):
             break
@@ -815,8 +840,9 @@ def _repair_loop(card, test, occurrence, cfg, analysis, cc, ledger,
             ledger = (ledger or []) + ledger2
         rounds += 1
         det_raw = deterministic_issues(cc, analysis)
-        ver = ai_verify(card, test, cc, analysis, cfg, ledger=ledger,
-                        thinking=True, det=det_raw)
+        with live.context(round=rounds + 1):
+            ver = ai_verify(card, test, cc, analysis, cfg, ledger=ledger,
+                            thinking=True, det=det_raw)
         det, det_fp = _confirm_det(det_raw, ver)
         if on_round is not None:
             on_round(analysis, cc, ledger, det, ver, rounds, det_fp)
@@ -853,6 +879,11 @@ def load_cached(card, key, cc):
 
 def run_test(card, test, occurrence, cfg, force=False, max_repairs=2,
              result_key=None):
+    with live.context(key=str(result_key or test), round=1):
+        return _run_test(card, test, occurrence, cfg, force, max_repairs, result_key)
+
+
+def _run_test(card, test, occurrence, cfg, force, max_repairs, result_key):
     key = str(result_key or test)
     fresh = evidence.condition_card(card, test, occurrence)
     if fresh.get('error'):
@@ -963,10 +994,12 @@ def escalate_test(card, test, cfg, feedback='', source='block_controller',
             card, test, cc_, a_, det_, ver_, r_, led_,
             incomplete=need_more, triggers=trig, det_fp=fp_, key=rk), key=rk)
 
-    analysis, cc, ledger, det, ver, rounds, det_fp = _repair_loop(
-        card, test, occurrence, cfg, analysis, cc, ledger, det, ver,
-        rounds, max_repairs, first_feedback=fb, on_round=_on_round,
-        det_fp=det_fp)
+    with live.context(key=rk, source=source):
+        live.note('sent_back', feedback=(feedback or '')[:300])
+        analysis, cc, ledger, det, ver, rounds, det_fp = _repair_loop(
+            card, test, occurrence, cfg, analysis, cc, ledger, det, ver,
+            rounds, max_repairs, first_feedback=fb, on_round=_on_round,
+            det_fp=det_fp)
     final_incomplete = needs_repair(det, ver) and rounds < max_repairs
     out = _result_obj(card, test, cc, analysis, det, ver, rounds, ledger,
                       incomplete=final_incomplete, triggers=trig, det_fp=det_fp,
@@ -1005,9 +1038,10 @@ def synthesize(card, cfg, force=False):
         user = ('KART-SPESIFIK SAHA NOTU (operasyon gercegi; yorumda esas al):\n' + note +
                 '\n\n' + user)
     logp = os.path.join(WORK, str(card), '_card_synthesis.jsonl')
-    content = runner.run_tool_loop(cfg, system_prompt('card_synthesis_system.md'),
-                                   user, [], {}, max_rounds=1, log_path=logp,
-                                   max_tokens=int((cfg or {}).get('synthesis_tokens', 32000)))
+    with live.task('on_analiz'):
+        content = runner.run_tool_loop(
+            cfg, system_prompt('card_synthesis_system.md'), user, [], {}, max_rounds=1,
+            log_path=logp, max_tokens=int((cfg or {}).get('synthesis_tokens', 32000)))
     syn = runner.extract_json(content)
     if not isinstance(syn, dict) or not syn.get('working_logic_md'):
         print('  UYARI: kart ozeti uretilemedi; kaydedilmedi, sonraki kosuda denenecek')

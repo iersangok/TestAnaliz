@@ -16,20 +16,32 @@ import time
 
 import requests
 
+import live
+
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+ENV_KEYS = {p + k for p in ("WORKER_", "BLOCK_", "FINAL_") for k in (
+    "BASE_URL", "API_KEY", "MODEL", "TIMEOUT", "THINKING_STYLE", "SSL_VERIFY")} | {
+    "TIMEOUT_GROWTH", "WORKER_MAX_TOKENS", "WORKER_MAX_RETRIES", "WORKER_STREAM", "TEST_WORKERS", "BLOCK_WORKERS",
+    "ANALYST_CARD_CONTEXT_TOKENS", "AGENT_INPUT_TOKENS", "AGENT_OUTPUT_TOKENS",
+    "SYNTHESIS_OUTPUT_TOKENS"}
 
 
 def load_env(path=None):
     env_path = path or os.path.join(PROJECT_ROOT, ".env")
     cfg = {}
-    with open(env_path, encoding="utf-8") as f:
-        for line in f:
-            line = line.strip()
-            if not line or line.startswith("#") or "=" not in line:
-                continue
-            k, v = line.split("=", 1)
-            cfg[k.strip()] = v.strip()
-    return {
+    if os.path.exists(env_path) or not os.environ.get("WORKER_BASE_URL"):
+        with open(env_path, encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                cfg[k.strip()] = v.strip()
+    # Arayuz ayarlari ortam degiskeniyle verir (anahtar diske yazilmaz); dosyadan onceliklidir.
+    cfg.update({k: v for k, v in os.environ.items() if k in ENV_KEYS})
+    out = {
         "base_url": cfg["WORKER_BASE_URL"].rstrip("/"),
         "api_key": cfg["WORKER_API_KEY"],
         "model": cfg["WORKER_MODEL"],
@@ -46,7 +58,35 @@ def load_env(path=None):
         # cevap + dusunme ust siniri (token)
         "synthesis_tokens": int(cfg.get("SYNTHESIS_OUTPUT_TOKENS", 32000)),
         "output_tokens": int(cfg.get("AGENT_OUTPUT_TOKENS", 100000)),
+        # cevabi parca parca al: canli durum icin gerekir, uzun cevap ara sunucuda kesilmez
+        "stream": cfg.get("WORKER_STREAM", "1") != "0",
+        # 1: sertifika dogrula, 0: dogrulama, yol: sirket CA dosyasi
+        "ssl": cfg.get("WORKER_SSL_VERIFY") or "1",
+        "block_workers": int(cfg.get("BLOCK_WORKERS") or 6),
+        # zaman asiminda bir sonraki deneme bu kat uzun bekler: 15, 30, 60, 120 dk
+        "timeout_growth": float(cfg.get("TIMEOUT_GROWTH") or 2),
+        "roles": {},
     }
+    for role, prefix, timeout in (("block", "BLOCK_", 14400), ("final", "FINAL_", None)):
+        r = {name: cfg[prefix + key] for name, key in (
+            ("base_url", "BASE_URL"), ("model", "MODEL"), ("api_key", "API_KEY"),
+            ("thinking_style", "THINKING_STYLE"), ("ssl", "SSL_VERIFY")) if cfg.get(prefix + key)}
+        if "base_url" in r:
+            r["base_url"] = r["base_url"].rstrip("/")
+            if r["base_url"] != out["base_url"]:
+                r.setdefault("api_key", "")     # ana anahtar baska sunucuya gonderilmez
+        t = cfg.get(prefix + "TIMEOUT") or timeout
+        if t:
+            r["timeout"] = float(t)
+        if role == "block":
+            r["timeout_growth"] = 1     # sabit sure (4 saat)
+        out["roles"][role] = r
+    return out
+
+
+def role_cfg(cfg, role):
+    """Katmana ozel model/zaman asimi (block, final); verilmeyen alan ana modelden gelir."""
+    return dict(cfg or {}, **((cfg or {}).get("roles") or {}).get(role, {}))
 
 
 def thinking_params(cfg, on):
@@ -64,6 +104,142 @@ def reasoning_of(msg):
     return (msg or {}).get("reasoning") or (msg or {}).get("reasoning_content") or ""
 
 
+def api_url(cfg, path):
+    base = cfg["base_url"].rstrip("/")
+    return (base if base.endswith("/v1") else base + "/v1") + path
+
+
+def ssl_verify(cfg):
+    mode = str(cfg.get("ssl") or "1")
+    if mode == "0":
+        return False
+    if mode != "1":
+        return mode
+    try:      # varsa Windows sertifika deposu: sirket ici sertifikalar genelde oradadir
+        import truststore
+        truststore.inject_into_ssl()
+    except ImportError:
+        pass
+    return True
+
+
+def redact(cfg, text):
+    """Sunucu hata metninde anahtari geri yazabilir; loga ve ekrana gitmez."""
+    key = (cfg or {}).get("api_key")
+    return str(text).replace(key, "***") if key else str(text)
+
+
+_NO_STREAM = {}      # (adres, model) -> akisin bozuk ciktigi istek sayisi; 3 olunca akis kapanir
+
+
+def _is_timeout(e):
+    return isinstance(e, requests.Timeout) or "timed out" in str(e).lower()
+
+
+def _read_stream(resp, limit):
+    """SSE parcalarini tek bir chat.completion cevabinda birlestirir.
+
+    Sure siniri iki veri arasindaki sessizliktir: yazmaya devam eden cevap kesilmez."""
+    text, think, args, think_key, calls, finish, usage = "", "", "", "reasoning_content", {}, None, None
+    done, seen = False, time.monotonic()
+    for raw in resp.iter_lines():
+        if not raw.startswith(b"data:"):    # ara sunucunun "bagli kal" satiri veri sayilmaz
+            if time.monotonic() - seen > limit:
+                raise requests.Timeout("model sure sinirinda veri gondermedi")
+            continue
+        seen = time.monotonic()
+        raw = raw[5:].strip()
+        if raw == b"[DONE]":
+            done = True
+            break
+        part = json.loads(raw)
+        if part.get("error"):
+            raise RuntimeError("sunucu akista hata bildirdi: %s" % str(part["error"])[:300])
+        usage = part.get("usage") or usage
+        for ch in (part.get("choices") or [])[:1]:
+            d = ch.get("delta") or {}
+            finish = ch.get("finish_reason") or finish
+            for k in ("reasoning", "reasoning_content"):
+                if d.get(k):
+                    think, think_key = think + d[k], k
+                    break
+            text += d.get("content") or ""
+            for tc in d.get("tool_calls") or []:
+                fn = tc.get("function") or {}
+                c = calls.setdefault(tc.get("index", 0), {
+                    "id": None, "type": "function", "function": {"name": "", "arguments": ""}})
+                c["id"] = tc.get("id") or c["id"]
+                c["function"]["name"] = fn.get("name") or c["function"]["name"]
+                c["function"]["arguments"] += fn.get("arguments") or ""
+            args = "".join(c["function"]["arguments"] for c in calls.values())
+            live.progress(len(text) + len(args), len(think), args or text or think,
+                          not (text or args))
+    if text or args or think:
+        live.progress(len(text) + len(args), len(think), args or text or think,
+                      not (text or args), last=True)
+    if not done and not finish:
+        raise requests.ConnectionError("cevap yarida kesildi")
+    msg = {"role": "assistant", "content": text}
+    if think:
+        msg[think_key] = think
+    if calls:
+        msg["tool_calls"] = [calls[i] for i in sorted(calls)]
+    return {"choices": [{"message": msg, "finish_reason": finish}], "usage": usage}
+
+
+def _tools_broken(data):
+    """Bazi sunucular arac cagrisini akista bozar; o istek akissiz tekrarlanir."""
+    ch = data["choices"][0]
+    calls = ch["message"].get("tool_calls") or []
+    if not calls:
+        return ch.get("finish_reason") == "tool_calls" or "tool▁call" in ch["message"]["content"]
+    for c in calls:
+        try:
+            json.loads(c["function"]["arguments"] or "{}")
+        except ValueError:
+            return ch.get("finish_reason") != "length"
+        if not c["function"]["name"]:
+            return True
+    return False
+
+
+def _post(cfg, payload, limit, stream):
+    if stream:
+        payload = dict(payload, stream=True, stream_options={"include_usage": True})
+    resp = requests.post(api_url(cfg, "/chat/completions"), json=payload,
+                         headers={"Authorization": "Bearer " + cfg["api_key"]},
+                         timeout=limit, verify=ssl_verify(cfg), stream=stream)
+    try:
+        if resp.status_code in (408, 429) or resp.status_code >= 500:
+            raise RuntimeError("HTTP %s: %s" % (resp.status_code, resp.text[:300]))
+        if resp.status_code >= 400:   # hatali istek yeniden denemekle duzelmez
+            raise ValueError("API istegi reddetti, HTTP %s: %s" % (
+                resp.status_code, resp.text[:300]))
+        if stream and "event-stream" in resp.headers.get("Content-Type", ""):
+            return _read_stream(resp, limit)
+        return resp.json()
+    finally:
+        if stream:
+            resp.close()
+
+
+def _timed_post(cfg, payload, limit, stream, attempt):
+    """Istegi yapar ve suresini kaydeder (icerik yazilmaz); sinirlar bu veriyle ayarlanir."""
+    t0, status, usage = time.time(), "hata", {}
+    try:
+        data = _post(cfg, payload, limit, stream)
+        status, usage = "tamam", data.get("usage") or {}
+        return data
+    except Exception as e:
+        status = "zaman_asimi" if _is_timeout(e) else "hata"
+        raise
+    finally:
+        live.record_call(model=cfg["model"], attempt=attempt, limit_s=limit, status=status,
+                         seconds=round(time.time() - t0, 1), stream=stream,
+                         tokens_in=usage.get("prompt_tokens"),
+                         tokens_out=usage.get("completion_tokens"))
+
+
 def chat(cfg, messages, max_tokens=None, temperature=0.0, extra=None, timeout=None):
     payload = {
         "model": cfg["model"],
@@ -73,25 +249,57 @@ def chat(cfg, messages, max_tokens=None, temperature=0.0, extra=None, timeout=No
     }
     if extra:
         payload.update(extra)
-    base = cfg["base_url"]
-    url = (base + "/chat/completions") if base.endswith("/v1") else (base + "/v1/chat/completions")
-    headers = {"Authorization": "Bearer " + cfg["api_key"]}
-    last = None
+    limit, server = timeout or cfg["timeout"], (cfg["base_url"], cfg["model"])
+    stream = bool(cfg.get("stream")) and _NO_STREAM.get(server, 0) < 3
+    last, timeouts = None, 0
     for attempt in range(1, cfg["max_retries"] + 2):
         try:
-            resp = requests.post(url, json=payload, headers=headers,
-                                 timeout=timeout or cfg["timeout"])
-            if resp.status_code in (408, 429) or resp.status_code >= 500:
-                raise RuntimeError("HTTP %s: %s" % (resp.status_code, resp.text[:300]))
-            if resp.status_code >= 400:   # hatali istek yeniden denemekle duzelmez
-                raise ValueError("API istegi reddetti, HTTP %s: %s" % (
-                    resp.status_code, resp.text[:300]))
-            return resp.json()
+            if stream:
+                bad = 1
+                try:
+                    data = _timed_post(cfg, payload, limit, True, attempt)
+                    if not _tools_broken(data):
+                        return data
+                except ValueError as e:
+                    if isinstance(e, requests.RequestException):
+                        raise
+                    bad = 3      # akis reddedildi; akissiz da olmuyorsa asil hata yukselir
+                stream = False
+                live.step("no_stream")
+                data = _timed_post(cfg, payload, limit, False, attempt)
+                _NO_STREAM[server] = _NO_STREAM.get(server, 0) + bad
+                return data
+            return _timed_post(cfg, payload, limit, False, attempt)
+        except ValueError as e:
+            if not isinstance(e, requests.RequestException):
+                raise ValueError(redact(cfg, e)) from None
+            last = e
         except (requests.RequestException, RuntimeError) as e:
             last = e
-            if attempt <= cfg["max_retries"]:
-                time.sleep(min(30, 2 * attempt))
-    raise RuntimeError("API hatasi (tum denemeler): %s" % last)
+        late = _is_timeout(last)
+        if late:
+            timeouts += 1
+            growth = 1 if timeout else cfg.get("timeout_growth", 1)
+            if growth <= 1 and timeouts > 1:    # sabit sureli uzun istek en cok bir kez yinelenir
+                break
+            limit *= growth
+        if attempt <= cfg["max_retries"]:
+            live.step("retry", attempt=attempt + 1, late=late, limit=limit,
+                      error=redact(cfg, last)[:200])
+            time.sleep(min(30, 2 * attempt))
+    raise RuntimeError("API hatasi (tum denemeler): %s" % redact(cfg, last))
+
+
+def list_models(cfg, timeout=15):
+    """Sunucudaki model adlari (OpenAI uyumlu /v1/models)."""
+    try:
+        r = requests.get(api_url(cfg, "/models"), timeout=timeout, verify=ssl_verify(cfg),
+                         headers={"Authorization": "Bearer " + cfg["api_key"]})
+        if r.status_code >= 400:
+            raise RuntimeError("HTTP %s: %s" % (r.status_code, r.text[:200]))
+        return sorted(m["id"] for m in r.json().get("data") or [] if m.get("id"))
+    except (requests.RequestException, RuntimeError, ValueError) as e:
+        raise RuntimeError(redact(cfg, e)) from None
 
 
 CALC_TOOL = {

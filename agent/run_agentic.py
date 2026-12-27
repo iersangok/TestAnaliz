@@ -19,8 +19,10 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'agent'))
+import agent_decide  # noqa: E402
 import agentic  # noqa: E402
 import evidence  # noqa: E402
+import live  # noqa: E402
 import runner  # noqa: E402
 import validate  # noqa: E402
 
@@ -117,7 +119,38 @@ def integrity_report(card, results):
     return dangling
 
 
+def _announce(card, tests, cfg, workers):
+    """Arayuzun kosuyu cizebilmesi icin kart, test ve model bilgisi. Adres ve anahtar yazilmaz."""
+    specs = {sp['key']: sp for sp in evidence.occurrence_specs(card, include_headers=True)}
+    rows = []
+    for t in tests:
+        sp = specs.get(t) or {}
+        cc = evidence.condition_card(card, t.split('__')[0], t)
+        rows.append({'key': t, 'test': sp.get('test') or t, 'sequence': sp.get('sequence') or '',
+                     'desc': sp.get('description') or '', 'group': bool(sp.get('is_container')),
+                     'limit': (cc.get('facts') or {}).get('limit_text') or '',
+                     'mode': cc.get('mode') or ''})
+    roles = {r: agent_decide.role_cfg(cfg, r) for r in ('main', 'block', 'final')}
+    live.emit('run', card=str(card), tests=rows, workers=workers,
+              block_workers=cfg.get('block_workers'),
+              models={r: c.get('model') for r, c in roles.items()},
+              timeouts={r: c.get('timeout') for r, c in roles.items()})
+
+
 def main():
+    live.start()
+    try:
+        code = _main()
+        live.emit('run_end', code=code)
+        return code
+    except BaseException as e:
+        live.emit('run_end', code=1, error=str(e)[:500] or type(e).__name__)
+        raise
+    finally:
+        live.stop()
+
+
+def _main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--cards', default='90000001')
     ap.add_argument('--tests', default=None, help='virgulle test listesi')
@@ -168,19 +201,28 @@ def main():
         idx = {t: i for i, t in enumerate(tests)}
 
         if not args.render_only:
+            live.emit('stage', name='hazirlik')
+            _announce(card, tests, cfg, workers)
+            live.emit('stage', name='on_analiz')
             syn_force = args.force
             if not args.no_synth:
                 agentic.synthesize(card, cfg, force=syn_force)
+            live.emit('stage', name='test')
             todo = []
             for t in tests:
                 cc = evidence.condition_card(card, t.split('__')[0], t)
                 if cc.get('error'):
                     failures += 1
+                    live.emit('test_error', key=t, error=cc['error'])
                     print('  %-7s HATA %s' % (t, cc['error']))
                     continue
                 old = None if args.force else agentic.load_cached(card, t, cc)
                 if old is None or old.get('incomplete'):
                     todo.append(t)
+                else:
+                    live.emit('test', key=t, rounds=old.get('repair_rounds') or 0, cached=True,
+                              ok=not agentic.needs_repair(old.get('deterministic_issues'),
+                                                          old.get('verifier')))
             print('  %d test kayitli, %d test islenecek (paralel %d)' % (
                 len(tests) - len(todo), len(todo), workers))
             if args.max_tests and len(todo) > args.max_tests:
@@ -201,6 +243,7 @@ def main():
                         res, sec = fut.result()
                     except Exception as e:
                         failures += 1
+                        live.emit('test_error', key=t, error=str(e)[:300])
                         print('  %-7s HATA %s' % (t, str(e)[:180]), flush=True)
                         continue
                     a = res.get('analysis') or {}
@@ -214,12 +257,16 @@ def main():
             missing = [t for t in tests if t not in done]
             print('  ilerleme: %d/%d tamam' % (len(tests) - len(missing), len(tests)))
             if not args.no_block_controller:
+                live.emit('stage', name='blok')
                 try:
                     import block_controller as _bc
                     _bc.audit_card(card, cfg, only_keys=tests)
                 except Exception as e:
+                    live.emit('error', where='blok', error=str(e)[:300])
                     print('  BLOK-DENETLEYICI HATA %s' % str(e)[:200])
 
+        if not (args.render_only or args.no_render):
+            live.emit('stage', name='son')
         results = load_results(card, order_index=idx)
         val = None
         golden_p = os.path.join(ROOT, 'agent', 'golden', '%s.json' % card)
@@ -250,6 +297,12 @@ def main():
                 card, cfg, lambda: load_results(card), agentic.load_synthesis(card), val,
                 workers=workers, ai=not (args.render_only or args.no_final_control))
             fc = doc['final_control']
+            live.emit('report', status=doc['status'], counts=doc['counts'],
+                      edits=len(fc['applied_edits']), rejected=len(fc['rejected_edits']),
+                      errors=fc['errors'], reviewed=fc['reviewed'], handoff=doc['handoff'], paths=doc['paths'],
+                      review={t['key']: t['review_reasons'] for t in doc['tests']
+                              if t['review_reasons']},
+                      accuracy=round(val['accuracy'] * 100, 1) if val else None)
             print('  SON KONTROL: %s; %d test, %d incelenecek, %d eksik; %d duzeltme, %d ret%s' % (
                 doc['status'], doc['counts']['tests'], doc['counts']['needs_review'],
                 doc['counts']['missing'], len(fc['applied_edits']), len(fc['rejected_edits']),
@@ -261,9 +314,17 @@ def main():
             print('  TOKEN %-18s cagri=%d en buyuk girdi=%d toplam girdi=%d toplam cikti=%d%s' % (
                 name, u['calls'], u['max_input'], u['input'], u['output'],
                 ' (girdi tahmini; sunucu usage donmuyor)' if u['estimated'] else ''))
+    times = {} if args.render_only else live.call_times()
+    if times:
+        live.emit('timing', kinds=times)
+        for name, r in times.items():
+            print('  SURE  %-18s cagri=%d ortanca=%ss en uzun=%ss zaman asimi=%d' % (
+                name, r['calls'], r['median'], r['max'], r['timeouts']))
     if all_val:
-        os.makedirs(os.path.join(ROOT, 'docs', 'reviews'), exist_ok=True)
-        rp = os.path.join(ROOT, 'docs', 'reviews',
+        reviews = (os.path.join(agentic.OUTPUT, 'reviews') if os.environ.get('TESTANALIZ_OUTPUT')
+                   else os.path.join(ROOT, 'docs', 'reviews'))
+        os.makedirs(reviews, exist_ok=True)
+        rp = os.path.join(reviews,
                           'agentic_validation_%s.md' % time.strftime('%Y-%m-%d'))
         with open(rp, 'w', encoding='utf-8', newline='\n') as f:
             f.write(validate.report_md(all_val))

@@ -336,12 +336,15 @@ Not: Test 2004'ün `nets` alanında komşu testler nedeniyle ek netler görüneb
 ```
 ├── plan.md                  # kısa canlı plan / mimari özet
 ├── README.md                # bu dosya
+├── baslat.bat               # arayüzü açar (Windows)
+├── app/                     # arayüz: yerel sunucu, ekran, demo modeli
 ├── agent/                   # ajan sistemi
 │   ├── agent_decide.py      # .env okuyan tek giriş; API probe/chat
 │   ├── runner.py            # tool-calling döngüsü, JSON çıkarımı, loglama
 │   ├── agentic.py           # analist + verifier + onarım + synthesize + render
 │   ├── evidence.py          # deterministik kanıt çıkarıcı (condition_card)
 │   ├── limits.py            # birim ve limit okuma (karttan bağımsız)
+│   ├── live.py              # canlı durum olayları ve çağrı süreleri
 │   ├── block_controller.py  # Blok Denetleyici (eski Katman E)
 │   ├── layer_e.py           # eski isim uyumluluk köprüsü
 │   ├── context_gates.py     # occurrence / bağlam kapıları
@@ -376,6 +379,42 @@ Not: Test 2004'ün `nets` alanında komşu testler nedeniyle ek netler görüneb
 ---
 
 ## 7. Hızlı başlangıç
+
+### KartAI - Test Analiz Asistanı arayüzü
+
+Windows'ta `baslat.bat` dosyasına çift tıklayın (veya `python -X utf8 app/server.py`). Ek kütüphane ve
+internet gerekmez; uygulama yalnız bu bilgisayardan açılır.
+
+- **Modeller:** sunucu adresini ve anahtarı bir kez girin, model listesi sunucudan gelir. Ana model,
+  blok kontrolcü ve son kontrolcü ayrı seçilebilir. "Dene" araç çağrısını ve düşünme ayarını sınar.
+- **Yeni analiz:** kart dosyalarını ekleyin, testleri seçin, başlatın. "Demoyu izle" sahte modelle çalışır,
+  çıktısını `output/agent/demo/` altına yazar.
+- **Canlı:** aşamalar, paralel kanallar ve altta üç sekme: Testler, Modelin yazdığı, Olaylar. Bir kanala
+  tıklayınca o ajanın yazdığı metin açılır; son biten işlerin metni de okunur. Kanal içindeki iz modelin yazma hızıdır; model susarsa düzleşir. Pencere kapansa da analiz sürer.
+- **Sonuçlar:** rapor ve test ayrıntıları. "Kart Hata Bulma Asistanına aktar" yalnız bütün testler onaylı,
+  blok kontrolcü ve son kontrol tamamlanmışsa açılır (`handoff` alanı). O uygulama henüz bağlı değildir.
+- **Durdur:** biten turlar kayıtlı kalır, yeniden başlatınca kaldığı yerden devam eder.
+
+API anahtarı Windows'ta kullanıcı hesabına şifreli olarak `%APPDATA%\KartAI\TestAnaliz` altında saklanır; repoya,
+loga ve çıktı dosyalarına yazılmaz.
+
+Yapı: `app/server.py` yerel sunucu, `app/static/` ekran, `agent/live.py` motorun yazdığı canlı olaylar.
+Analiz ayrı süreçte koşar, olaylar `output/agent/runs/<koşu>/events.jsonl` dosyasından okunur.
+
+### Zaman aşımı
+
+Sınır, modelin hiç veri göndermediği süredir; yazmaya devam eden cevap kesilmez. Akış kapalıysa
+(`WORKER_STREAM=0`) cevabın tamamı için geçerlidir.
+
+| Katman | İlk deneme | Zaman aşımında |
+|---|---|---|
+| Ön analizci, analist, verifier, son kontrol | 15 dk (`WORKER_TIMEOUT`) | 30, 60, 120 dk (`TIMEOUT_GROWTH=2`) |
+| Blok Denetleyici | 4 saat (`BLOCK_TIMEOUT`) | aynı süreyle bir kez daha |
+
+Bağlantı hatası, 429 ve 5xx kısa beklemeyle denenir, süreyi uzatmaz. Her çağrının süresi
+`output/agent/call_times.jsonl` dosyasına (içeriksiz) yazılır; koşu sonunda ajan başına özet basılır.
+
+### Komut satırı
 
 ```powershell
 pip install -r requirements.txt

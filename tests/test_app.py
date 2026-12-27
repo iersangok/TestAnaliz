@@ -1,0 +1,260 @@
+# -*- coding: utf-8 -*-
+"""Canli olaylar, akisli cevap, zaman asimi ve yerel arayuz sunucusu."""
+import json
+import os
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import pytest
+import requests
+
+import agent_decide
+import live
+
+sys.path.insert(0, os.path.join(agent_decide.PROJECT_ROOT, 'app'))
+import keystore  # noqa: E402
+import server  # noqa: E402
+
+KEY = 'sk-cok-gizli'
+
+
+@pytest.fixture
+def api():
+    """Senaryolu OpenAI uyumlu sunucu: replies listesindeki her oge bir istege cevaptir."""
+    state = {'replies': [], 'seen': []}
+
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+            state['seen'].append(dict(body, auth=self.headers['Authorization']))
+            r = state['replies'].pop(0)
+            if isinstance(r, list):
+                self.send_response(200)
+                self.send_header('Content-Type', 'text/event-stream')
+                self.end_headers()
+                for part in r:
+                    if isinstance(part, (int, float)):
+                        time.sleep(part)
+                        continue
+                    text = part if isinstance(part, str) else 'data: ' + json.dumps(part)
+                    self.wfile.write((text + '\n\n').encode())
+                    self.wfile.flush()
+                return
+            code, obj = r
+            raw = json.dumps(obj).encode()
+            self.send_response(code)
+            self.send_header('Content-Type', 'application/json')
+            self.send_header('Content-Length', str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+    srv = ThreadingHTTPServer(('127.0.0.1', 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    state['cfg'] = {'base_url': 'http://127.0.0.1:%d/v1' % srv.server_address[1], 'api_key': KEY,
+                    'model': 'm', 'max_tokens': 9, 'timeout': 5, 'max_retries': 3, 'stream': True}
+    agent_decide._NO_STREAM.clear()
+    yield state
+    srv.shutdown()
+
+
+@pytest.fixture(autouse=True)
+def no_wait(monkeypatch):
+    real = time.sleep
+    monkeypatch.setattr(agent_decide.time, 'sleep', lambda s: real(0) if s >= 2 else real(s))
+
+
+def delta(**d):
+    return {'choices': [{'delta': d}]}
+
+
+def end(reason='stop'):
+    return {'choices': [{'delta': {}, 'finish_reason': reason}]}
+
+
+def call(args, **fn):
+    return delta(tool_calls=[dict({'index': 0, 'function': dict(fn, arguments=args)},
+                                  **({'id': 'c1'} if fn else {}))])
+
+
+PLAIN = (200, {'choices': [{'message': {'content': 'tam'}, 'finish_reason': 'stop'}]})
+
+
+def test_stream_is_joined_into_one_answer(api):
+    api['replies'] = [[delta(reasoning_content='düş'), delta(reasoning_content='ün'),
+                       call('{"net": ', name='get_net'), call('"/VIN"}'), end('tool_calls'),
+                       {'choices': [], 'usage': {'prompt_tokens': 7}}, 'data: [DONE]']]
+    d = agent_decide.chat(api['cfg'], [])
+    m = d['choices'][0]['message']
+    assert m['reasoning_content'] == 'düşün' and d['usage']['prompt_tokens'] == 7
+    assert m['tool_calls'][0]['function'] == {'name': 'get_net', 'arguments': '{"net": "/VIN"}'}
+
+
+@pytest.mark.parametrize('first', [
+    (400, {'error': 'stream desteklenmiyor'}),
+    [call('{"net": ', name='get_net'), end('tool_calls'), 'data: [DONE]'],
+    [end('tool_calls'), 'data: [DONE]']])
+def test_unusable_stream_is_repeated_without_streaming(api, first):
+    api['replies'] = [first, PLAIN]
+    assert agent_decide.chat(api['cfg'], [])['choices'][0]['message']['content'] == 'tam'
+    assert [bool(s.get('stream')) for s in api['seen']] == [True, False]
+
+
+def test_cut_stream_is_retried(api):
+    api['replies'] = [[delta(content='yar')], [delta(content='tam'), end(), 'data: [DONE]']]
+    assert agent_decide.chat(api['cfg'], [])['choices'][0]['message']['content'] == 'tam'
+
+
+def test_limit_is_silence_not_total_time(api):
+    api['replies'] = [[x for _ in range(6) for x in (delta(content='a'), .1)] + [end()]]
+    cfg = dict(api['cfg'], timeout=.4)
+    assert agent_decide.chat(cfg, [])['choices'][0]['message']['content'] == 'aaaaaa'
+    assert len(api['seen']) == 1
+
+
+@pytest.mark.parametrize('growth,limits', [(2, [900, 1800, 3600, 7200]), (1, [14400, 14400])])
+def test_timeout_grows_only_for_timeouts(monkeypatch, growth, limits):
+    seen = []
+
+    def post(*a, timeout=None, **k):
+        seen.append(timeout)
+        raise requests.ReadTimeout('timed out')
+    monkeypatch.setattr(agent_decide.requests, 'post', post)
+    cfg = {'base_url': 'http://x', 'api_key': KEY, 'model': 'm', 'max_tokens': 1, 'max_retries': 3,
+           'timeout': limits[0], 'timeout_growth': growth}
+    with pytest.raises(RuntimeError):
+        agent_decide.chat(cfg, [])
+    assert seen == limits
+
+
+def test_other_errors_keep_the_limit_and_hide_the_key(api, monkeypatch):
+    limits, real = [], requests.post
+    monkeypatch.setattr(agent_decide.requests, 'post',
+                        lambda *a, **k: limits.append(k['timeout']) or real(*a, **k))
+    api['replies'] = [(503, {'error': 'anahtar ' + KEY})] * 4
+    with pytest.raises(RuntimeError) as e:
+        agent_decide.chat(dict(api['cfg'], timeout_growth=2), [])
+    assert limits == [5] * 4 and KEY not in str(e.value) and '***' in str(e.value)
+
+
+def test_call_times_are_recorded_without_content(api, tmp_path, monkeypatch):
+    monkeypatch.setenv('TESTANALIZ_OUTPUT', str(tmp_path))
+    monkeypatch.setattr(live, '_calls', [])
+    api['replies'] = [PLAIN]
+    with live.context(key='2003', round=1), live.task('analist'):
+        agent_decide.chat(dict(api['cfg'], stream=False), [{'role': 'user', 'content': 'kart bilgisi'}])
+    text = (tmp_path / 'call_times.jsonl').read_text(encoding='utf-8')
+    row = json.loads(text)
+    assert (row['kind'], row['key'], row['status']) == ('analist', '2003', 'tamam')
+    assert 'kart bilgisi' not in text and KEY not in text
+    assert live.call_times()['analist']['calls'] == 1
+
+
+def test_block_controller_model_and_timeout(tmp_path):
+    env = tmp_path / '.env'
+    base = 'WORKER_BASE_URL=http://a/v1\nWORKER_API_KEY=%s\nWORKER_MODEL=ana\n' % KEY
+    env.write_text(base, encoding='utf-8')
+    b = agent_decide.role_cfg(agent_decide.load_env(str(env)), 'block')
+    assert (b['model'], b['timeout'], b['timeout_growth'], b['api_key']) == ('ana', 14400, 1, KEY)
+    env.write_text(base + 'BLOCK_BASE_URL=http://b/v1\nBLOCK_MODEL=guclu\n', encoding='utf-8')
+    cfg = agent_decide.load_env(str(env))
+    b = agent_decide.role_cfg(cfg, 'block')
+    assert b['model'] == 'guclu' and b['api_key'] == ''      # ana anahtar baska sunucuya gitmez
+    assert agent_decide.role_cfg(cfg, 'final')['timeout'] == cfg['timeout'] == 900
+
+
+# ---- arayuz sunucusu -----------------------------------------------------------------------
+
+@pytest.fixture
+def ui(tmp_path, monkeypatch):
+    monkeypatch.setenv('TESTANALIZ_CONFIG_DIR', str(tmp_path / 'cfg'))
+    monkeypatch.setenv('TESTANALIZ_DEMO_SPEED', '400')
+    monkeypatch.setattr(server.demo_model, 'SPEED', 400)
+    monkeypatch.setattr(server, 'OUTPUT', str(tmp_path / 'out'))
+    monkeypatch.setattr(server, 'DEMO_OUTPUT', str(tmp_path / 'out' / 'demo'))
+    monkeypatch.setattr(server, '_dotenv', lambda: None)
+    monkeypatch.setattr(keystore, '_session', {})
+    srv = server.serve(0)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = 'http://127.0.0.1:%d' % srv.server_address[1]
+
+    def req(path, body=None, **headers):
+        r = urllib.request.Request(base + path, None if body is None else json.dumps(body).encode(),
+                                   dict({'X-TestAnaliz': '1'}, **headers))
+        try:
+            with urllib.request.urlopen(r, timeout=30) as f:
+                return f.status, json.load(f)
+        except urllib.error.HTTPError as e:
+            return e.code, json.load(e)
+    yield req
+    srv.shutdown()
+
+
+def test_other_sites_cannot_use_the_server(ui):
+    assert ui('/api/state', Host='kotu.example')[0] == 403
+    assert ui('/api/stop', {}, **{'X-TestAnaliz': ''})[0] == 403
+    assert ui('/../server.py')[0] == 404
+    assert ui('/api/test?card=..&key=x')[0] == 400
+
+
+def test_key_never_returns_to_the_browser_or_settings_file(ui, tmp_path):
+    code, r = ui('/api/connection', {'url': 'http://a/v1', 'key': KEY})
+    assert code == 200
+    _c, state = ui('/api/state')
+    assert KEY not in json.dumps(state)
+    assert state['settings']['connections'][0]['key_source'] in ('session', 'file')
+    assert all(KEY not in p.read_text(encoding='utf-8') for p in (tmp_path / 'cfg').iterdir())
+    # adres degisince eski anahtar yeni sunucuya gonderilmez
+    c = {'id': r['id'], 'url': 'http://b/v1'}
+    assert server._conn_cfg(c)[1]['api_key'] == '' and ui('/api/connection', c)[0] == 400
+
+
+def test_start_needs_a_model(ui):
+    code, r = ui('/api/start', {'card': '90000001'})
+    assert code == 400 and r['need'] == 'models'
+
+
+def test_demo_run_reports_every_stage_and_test(ui, tmp_path):
+    code, r = ui('/api/start', {'demo': True})
+    assert code == 200, r
+    assert ui('/api/start', {'demo': True})[0] == 409
+    rows, since, t0 = [], 0, time.time()
+    while time.time() - t0 < 60:
+        _c, d = ui('/api/events?run=%s&since=%d' % (r['id'], since))
+        rows, since = rows + d['events'], d['next']
+        if not d['alive'] and not d['events']:
+            break
+        time.sleep(.2)
+    kinds = {e['type'] for e in rows}
+    assert rows[-1]['type'] == 'run_end' and rows[-1]['code'] == 0, d.get('console')
+    assert {'run', 'task', 'task_end', 'test', 'block', 'report', 'timing', 'sent_back'} <= kinds
+    assert [e['name'] for e in rows if e['type'] == 'stage'] == ['hazirlik', 'on_analiz', 'test',
+                                                                 'blok', 'son']
+    done = {e['key'] for e in rows if e['type'] == 'test' and not e['incomplete']}
+    assert done == {t['key'] for t in next(e for e in rows if e['type'] == 'run')['tests']}
+    tasks = [e for e in rows if e['type'] == 'task']
+    assert {e['id'] for e in tasks} == {e['id'] for e in rows if e['type'] == 'task_end'}
+    assert len({e['lane'] for e in tasks if e['kind'] == 'analist'}) > 1      # paralel kanallar
+    assert ui('/api/test?card=90000001&key=2003&demo=1')[1]['rounds'] == 2
+    assert ui('/api/report?card=90000001&demo=1')[1]['counts']['missing'] == 0
+    assert ui('/api/report?card=90000001&demo=1')[1]['handoff'] == {'ready': True, 'reasons': []}
+    # demo gercek sonuclara karismaz
+    assert ui('/api/tests?card=90000001')[1]['tests'][0]['done'] is False
+
+
+def test_stop_ends_the_run(ui, monkeypatch):
+    monkeypatch.setattr(server.demo_model, 'SPEED', .2)
+    rid = ui('/api/start', {'demo': True})[1]['id']
+    t0 = time.time()
+    while not ui('/api/events?run=%s&since=0' % rid)[1]['events'] and time.time() - t0 < 20:
+        time.sleep(.2)
+    ui('/api/stop', {'id': rid})
+    while ui('/api/events?run=%s&since=0' % rid)[1]['alive'] and time.time() - t0 < 30:
+        time.sleep(.2)
+    d = ui('/api/events?run=%s&since=0' % rid)[1]
+    assert not d['alive'] and d['events'][-1]['type'] == 'stopped'

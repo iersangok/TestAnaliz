@@ -4,6 +4,7 @@ import json
 import pytest
 
 import agentic
+import block_controller
 import evidence
 import final_control as fc
 import run_agentic
@@ -69,3 +70,20 @@ def test_failed_review_is_reported_and_retried(model, monkeypatch):
     run()
     monkeypatch.setattr(fc.runner, 'extract_json', lambda t: None)
     assert finish()['final_control']['reviewed'] is False
+
+
+@pytest.mark.parametrize('counts,summary,reviewed,reason', [
+    ({}, {}, True, None),
+    ({'missing': 2}, {}, True, 'analiz edilmedi'),
+    ({'needs_review': 1}, {}, True, 'incelenmeli'),
+    ({}, {'chunk_errors': 1, 'status': 'incomplete'}, True, 'denetleyemedi'),
+    ({}, {'status': 'needs_review'}, True, 'açık bulgusu'),
+    ({}, {'chunks': []}, True, 'bütün testleri'),
+    ({}, {}, False, 'Son kontrol')])
+def test_handoff_only_when_everything_is_clean(data, counts, summary, reviewed, reason):
+    s = dict({'status': 'complete', 'chunks': [{'occurrence_keys': ['1', '2']}]}, **summary)
+    block_controller._save_json(block_controller.OUT + '/block_controller_summary_X.json', s)
+    doc = {'counts': dict({'missing': 0, 'needs_review': 0}, **counts), 'missing_tests': [],
+           'final_control': {'reviewed': reviewed}}
+    h = fc.handoff('X', ['1', '2'], doc)
+    assert h['ready'] is (reason is None) and all(reason in r for r in h['reasons'])

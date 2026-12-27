@@ -181,4 +181,4 @@ def test_synthesis_output_limit(monkeypatch, data):
     monkeypatch.setattr(runner, 'chat', lambda cfg, m, **kw: seen.append(kw['max_tokens']) or reply({}))
     agentic.synthesize(DEMO, {}, force=True)
     agentic.synthesize(DEMO, {'synthesis_tokens': 48000}, force=True)
-    assert seen == [32000, 48000]
+    assert seen == [64000, 48000]

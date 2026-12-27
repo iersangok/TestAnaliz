@@ -73,6 +73,14 @@ Girdi dosyalarını okur ve her test için `condition_card` üretir:
 - **Bağlam paketi (`context_pack`):** `sequence_prior`, `setup_cleanup`,
   `preconditions`, `state_actions` (firmware/configure/LED/güç-role, relation=before/after),
   `prior_tests` (aynı net > ilişkili net > aynı sekans > aynı üst grup).
+- **Cihaz durumu (`device_state`, `agent/device_state.py`):** akış, ajanlardan önce bir kez yürünür; her
+  test için güç kaynağı, sinyal üreteci, yük, röle, DIO ve yazılımın ölçümden hemen önceki son bilinen
+  durumu, kaynak adımıyla yazılır. Ayar değişene kadar geçerlidir. Röle, bağladığı cihazla birlikte
+  değerlendirilir. Koşula, döngüye veya çelişen adıma bağlı durum "belirsiz" yazılır. Kuralların
+  okuyamadığı adımları (elle açılan anahtar, tanınmayan cihaz) ön analizci kart başına bir kez, 40'lık
+  parçalarla yorumlar (`output/agent/cache/<kart>/_state_steps.json`); bu satırlar işaretlidir ve
+  adımın metninde dayanağı yoksa kabul edilmez. Modelsiz görmek için:
+  `python -X utf8 agent/device_state.py --card 90000001`
 - Ayrıca ajan araçlarının kullandığı yardımcı sorgular: `get_component`,
   `get_net`, `resolve_ref`, `get_block`, `get_power`, `get_prior`, `card_summary`.
 
@@ -151,7 +159,7 @@ yönlendirmedir.
    otomatik normalize edilir (`state_version=2`).
 3. **Dossier (kanıt özeti):** her test için sıra, sekans, mod, intent, ölçülen netler,
    Q4 özeti, Q5 ilk adımları, Q6 önceki/sonraki, prior testler, numbered_before,
-   setup/cleanup, state_actions, verifier minor notları ve aggregate/container bilgisi
+   setup/cleanup, state_actions, cihaz durumu (ortak satırlar bir kez), komşu testlerin adı, verifier minor notları ve aggregate/container bilgisi
    sıkıştırılarak denetçiye verilir.
 4. **AI aile denetimi:** `prompts/block_controller_system.md` ile düşünme (thinking) açık
    tool-calling turu (`max_rounds=4`) çalışır; gerekirse `get_component`/`get_net` ile
@@ -244,7 +252,7 @@ docs/analysis/<kart>/agentic_<kart>.json + .md  +  docs/reviews/agentic_validati
   gönderilen bölümler ve boş alanlar atılır, aynı satırlar "C1-C40" gibi birleştirilir. Bilgi
   çıkaran kısaltma varsayılan olarak kapalıdır, yalnız `AGENT_INPUT_TOKENS` verilirse çalışır.
   Cevap ve düşünme sınırı `AGENT_OUTPUT_TOKENS`, ön analizci için `SYNTHESIS_OUTPUT_TOKENS`
-  (32.000). Koşu sonunda ajan başına gerçek kullanım yazılır.
+  (64.000). Koşu sonunda ajan başına gerçek kullanım yazılır.
 - **Eski sonuç:** kayıt, girdi parmak iziyle saklanır. Limit, şema veya önceki test değişirse test
   yeniden analiz edilir. Prompt/model değişikliği kaydı geçersiz kılmaz; `--force` kullanın.
 - **Tur 1:** analist ve verifier `thinking=False` (hızlı). Sonuç hemen cache ve

@@ -75,17 +75,21 @@ class Model:
 
     def __init__(self):
         self.calls, self.verifier_fails, self.findings, self.break_analysis = [], 0, [], None
+        self.states = lambda user: []
         self.final = {'issues': [], 'edits': []}
 
     def __call__(self, cfg, messages, **kw):
         system, user = messages[0]['content'], messages[1]['content']
-        kind = {'# A': 'analist', '# V': 'verifier', '# B': 'blok', '# C': 'kart', '# S': 'son'}[system[:3]]
+        kind = {'# A': 'analist', '# V': 'verifier', '# B': 'blok', '# C': 'kart', '# S': 'son',
+                '# D': 'durum'}[system[:3]]
         kwargs = (kw.get('extra') or {}).get('chat_template_kwargs') or {}
         self.calls.append({'kind': kind, 'thinking': kwargs.get('thinking'), 'system': system,
                            'user': user, 'same_key': kwargs.get('enable_thinking')})
         if kind == 'kart':
             return reply({'working_logic_md': 'KART OZETI ' + 'uzun metin ' * 900,
                           'power_md': 'güç', 'test_flow_md': 'akış'})
+        if kind == 'durum':
+            return reply({'steps': self.states(user)})
         if kind == 'son':
             return reply(self.final)
         if kind == 'blok':

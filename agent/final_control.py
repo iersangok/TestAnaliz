@@ -16,10 +16,12 @@ import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 
+import agent_decide
 import agentic
 import block_controller
 import evidence
 import limits
+import live
 import runner
 
 CHUNK = 20
@@ -81,12 +83,14 @@ def _review_chunk(card, cfg, idx, results):
                      'intent': cc.get('intent'), 'nets': cc.get('nets'),
                      'q4': [x.get('ref') for x in a.get('q4') or [] if isinstance(x, dict)],
                      **{k: a.get(k) for k in FIELDS}})
-    content = runner.run_tool_loop(
-        cfg, agentic.system_prompt('final_control_system.md'),
-        'TESTLER:\n' + json.dumps(rows, ensure_ascii=False), [], {}, max_rounds=1,
-        log_path=os.path.join(agentic.WORK, str(card), '_final_control_%02d.jsonl' % idx),
-        max_tokens=32000, thinking=True)
-    out = runner.extract_json(content)
+    with live.task('son', tests=[r['key'] for r in rows], thinking=True) as tk:
+        content = runner.run_tool_loop(
+            agent_decide.role_cfg(cfg, 'final'), agentic.system_prompt('final_control_system.md'),
+            'TESTLER:\n' + json.dumps(rows, ensure_ascii=False), [], {}, max_rounds=1,
+            log_path=os.path.join(agentic.WORK, str(card), '_final_control_%02d.jsonl' % idx),
+            max_tokens=32000, thinking=True)
+        out = runner.extract_json(content)
+        tk.result = {'issues': len((out or {}).get('issues') or []) if isinstance(out, dict) else 0}
     if not isinstance(out, dict):
         raise ValueError('son kontrol gecerli JSON dondurmedi')
     return out
@@ -96,6 +100,7 @@ def review(card, results, cfg, workers=4):
     """AI denetimi; geri gonderilen testleri ve onerilen dil duzeltmelerini dondurur."""
     good = [r for r in results if not (r.get('analysis') or {}).get('error')]
     chunks = [good[i:i + CHUNK] for i in range(0, len(good), CHUNK)]
+    live.emit('final_chunks', count=len(chunks))
     rec = {'issues': [], 'edits': [], 'errors': []}
 
     def one(i):
@@ -149,6 +154,27 @@ def _block_reviews(card):
         if fd.get('status') in ('deferred_max_rounds', 'failed', 'major_open'):
             out.setdefault(str(fd.get('occurrence_key')), []).append(fd.get('issue'))
     return out
+
+
+def handoff(card, program, doc):
+    """Rapor Kart Hata Bulma Asistanina aktarilabilir mi? Engeller kullaniciya gosterilir."""
+    n, fc, why = doc['counts'], doc['final_control'], []
+    if n['missing']:
+        why.append('%d test analiz edilmedi.' % n['missing'])
+    if n['needs_review']:
+        why.append('%d test incelenmeli.' % n['needs_review'])
+    s = block_controller._load_json(os.path.join(
+        block_controller.OUT, 'block_controller_summary_%s.json' % card)) or {}
+    seen = {k for c in s.get('chunks') or [] for k in c.get('occurrence_keys') or []}
+    if s.get('chunk_errors'):
+        why.append('Blok kontrolcü %d bloğu denetleyemedi.' % s['chunk_errors'])
+    elif not set(program) - set(doc['missing_tests']) <= seen:
+        why.append('Blok kontrolcü bütün testleri denetlemedi.')
+    elif s.get('status') != 'complete':
+        why.append('Blok kontrolcünün açık bulgusu var.')
+    if not fc['reviewed']:
+        why.append('Son kontrol tamamlanmadı.')
+    return {'ready': not why, 'reasons': why}
 
 
 def finalize(card, cfg, load, syn=None, validation=None, expected=None, workers=4, ai=True):
@@ -214,6 +240,7 @@ def finalize(card, cfg, load, syn=None, validation=None, expected=None, workers=
         'final_control': {'reviewed': bool(rec.get('sig')) and not rec.get('errors'),
                           'errors': rec.get('errors') or [], 'issues': rec.get('issues') or [],
                           'applied_edits': applied, 'rejected_edits': rejected}}
+    doc['handoff'] = handoff(card, program, doc)
     md = agentic.render(card, syn or {}, results, validation)
     path = os.path.join(os.path.dirname(md), 'agentic_%s.json' % card)
     block_controller._save_json(path, doc)

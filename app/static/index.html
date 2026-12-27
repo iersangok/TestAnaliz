@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>KartAI - Test Analiz Asistanı</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><img src="icon.svg" alt="" width="34" height="34"><b>KartAI</b><span>Test Analiz Asistanı</span></div>
+  <nav id="tabs" aria-label="Ekranlar">
+    <button data-view="setup">Yeni analiz</button>
+    <button data-view="live">Canlı</button>
+    <button data-view="results">Sonuçlar</button>
+    <button data-view="models">Modeller</button>
+  </nav>
+  <div class="runbox" id="runbox" hidden>
+    <span id="rb-card"></span><b id="rb-clock" class="num"></b>
+    <button id="stop" class="stop">Durdur</button>
+  </div>
+</header>
+
+<main id="view-setup" class="view setup" hidden>
+  <section class="panel">
+    <h2>Kart</h2>
+    <div id="cards" class="cards" role="radiogroup" aria-label="Kart"></div>
+    <details id="addcard">
+      <summary>Kart ekle</summary>
+      <form id="cardform">
+        <label>Kart numarası<input id="c-card" required pattern="[\w.\-]+" autocomplete="off"></label>
+        <label>Şematik analiz (JSON)<input id="c-sch" type="file" accept=".json"></label>
+        <label>Test akışı, full.json<input id="c-seq" type="file" accept=".json"></label>
+        <button>Ekle</button>
+        <p class="msg" id="c-msg" role="status"></p>
+      </form>
+    </details>
+  </section>
+  <section class="panel grow">
+    <div class="phead"><h2>Testler</h2><span id="t-count" class="muted"></span>
+      <button id="t-all" class="link">Tümünü seç</button><button id="t-none" class="link">Temizle</button></div>
+    <div id="testtree" class="testtree"></div>
+  </section>
+  <section class="panel">
+    <h2>Çalıştırma</h2>
+    <dl id="rolesum" class="rolesum"></dl>
+    <label class="row">Aynı anda analiz edilen test<input id="s-workers" type="number" min="1" max="64"></label>
+    <label class="row">Aynı anda denetlenen blok<input id="s-bworkers" type="number" min="1" max="64"></label>
+    <label class="check"><input id="s-ctx" type="checkbox"> Ön analizin kart özetini analiste ver</label>
+    <label class="check"><input id="s-force" type="checkbox"> Kayıtlı sonuçları yok say, baştan analiz et</label>
+    <button id="start" class="primary">Analizi başlat</button>
+    <p class="msg" id="s-msg" role="status"></p>
+    <hr>
+    <p class="muted">Model bağlamadan ekranı görmek için örnek kartla sahte model çalıştırın. Sonuçları gerçek analizlere karışmaz.</p>
+    <button id="demo">Demoyu izle</button>
+  </section>
+</main>
+
+<main id="view-live" class="view live" hidden>
+  <section class="headline"><div><h1 id="h-main"></h1><p id="h-sub"></p></div><div id="h-actions"></div></section>
+  <p id="h-msg" class="msg" role="status"></p>
+  <section id="path" class="path" aria-label="Aşamalar"></section>
+  <section class="scope">
+    <div class="scopehead">
+      <h2>Paralel kanallar</h2>
+      <div id="legend" class="legend"></div>
+      <label>Zaman / bölme <select id="div">
+        <option value="0">Otomatik</option><option value="2">2 sn</option><option value="5">5 sn</option>
+        <option value="15">15 sn</option><option value="60">1 dk</option><option value="300">5 dk</option>
+        <option value="1800">30 dk</option></select></label>
+    </div>
+    <div class="scopebody"><div class="trace"><canvas id="trace" role="img" aria-label="Paralel kanalların zaman çizelgesi. Aynı bilgi sağdaki listede yazılıdır."></canvas></div><ol id="lanes" class="lanes"></ol></div>
+  </section>
+  <section class="lower">
+    <div class="panel"><div class="phead"><h2>Testler</h2><span id="m-count" class="muted"></span></div><div id="matrix"></div></div>
+    <div class="panel stream"><div class="phead"><h2>Modelin yazdığı</h2><span id="st-who" class="muted"></span></div>
+      <p id="st-text" class="mono"></p></div>
+    <div class="panel"><div class="phead"><h2>Olaylar</h2></div><ol id="log" class="log"></ol></div>
+  </section>
+</main>
+
+<main id="view-results" class="view results" hidden>
+  <section class="panel list">
+    <div class="phead"><select id="r-card" aria-label="Kart"></select>
+      <label class="check"><input id="r-only" type="checkbox"> Yalnız incelenecekler</label></div>
+    <p id="r-sum" class="muted"></p>
+    <div id="r-list"></div>
+    <p id="r-dl"></p>
+    <div id="r-handoff"></div>
+  </section>
+  <section class="panel grow" id="r-detail"></section>
+</main>
+
+<main id="view-models" class="view models" hidden>
+  <section class="panel">
+    <h2>Bağlantılar</h2>
+    <p class="muted">Sunucu adresini ve anahtarı bir kez girin, model listesi sunucudan gelir.</p>
+    <div id="conns"></div>
+    <form id="connform">
+      <h3 id="cf-title">Yeni bağlantı</h3>
+      <label>Sunucu adresi<input id="cf-url" required placeholder="https://sunucu/v1" autocomplete="off" spellcheck="false"></label>
+      <label>API anahtarı<input id="cf-key" type="password" autocomplete="off"></label>
+      <p id="cf-keynote" class="muted"></p>
+      <details><summary>Ad, sertifika ve düşünme ayarı</summary>
+        <label>Görünen ad<input id="cf-name" autocomplete="off"></label>
+        <label>Sertifika<select id="cf-ssl"><option value="1">Doğrula</option><option value="ca">Şirket CA dosyası</option><option value="0">Doğrulama (yalnız güvenilen iç ağ)</option></select></label>
+        <label id="cf-calabel" hidden>CA dosyasının yolu<input id="cf-ca" spellcheck="false"></label>
+        <label>Düşünme ayarı<select id="cf-think"><option value="template">vLLM / SGLang sunucusu</option><option value="api">DeepSeek bulut API'si</option></select></label>
+      </details>
+      <div class="btns"><button class="primary" id="cf-save">Bağlan ve modelleri getir</button><button type="button" id="cf-cancel" hidden>Vazgeç</button></div>
+      <p class="msg" id="cf-msg" role="status"></p>
+    </form>
+  </section>
+  <section class="panel grow">
+    <h2>Hangi işi hangi model yapsın?</h2>
+    <div id="roles"></div>
+    <div class="btns"><button class="primary" id="r-save">Kaydet</button></div>
+    <p class="msg" id="r-msg" role="status"></p>
+  </section>
+</main>
+
+<dialog id="drawer" aria-label="Test ayrıntısı"><button id="d-close" class="link">Kapat</button><div id="d-body"></div></dialog>
+<script src="scope.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -28,11 +28,13 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'agent'))
 import agentic  # noqa: E402
+import agent_decide  # noqa: E402
 import evidence  # noqa: E402
+import live  # noqa: E402
 import runner  # noqa: E402
 
-OUT = os.path.join(ROOT, 'output', 'agent', 'block_controller')
-LEGACY_OUT = os.path.join(ROOT, 'output', 'agent', 'layer_e')
+OUT = os.path.join(agentic.OUTPUT, 'block_controller')
+LEGACY_OUT = os.path.join(agentic.OUTPUT, 'layer_e')
 CHUNK = 15
 AUDIT_WORKERS = 6
 ESC_WORKERS = 4
@@ -312,9 +314,14 @@ def audit_chunk(card, fam, keys, cfg, logp=None):
             'alanina ilgili kaydin `key` degerini kopyala. Supheli ref/net/pin icin '
             'tool kullan. Sonunda YALNIZ JSON dondur.\nAILE_OZETI:\n' % fam +
             json.dumps(dossier, ensure_ascii=False))
-    content = runner.run_tool_loop(
-        cfg, agentic.system_prompt('block_controller_system.md'), user, defs, impls,
-        max_rounds=4, log_path=logp, max_tokens=agentic._out(cfg), thinking=True)
+    bcfg = agent_decide.role_cfg(cfg, 'block')      # ayri model ve uzun zaman asimi
+    with live.task('blok', family=fam, tests=list(keys), thinking=True,
+                   timeout=bcfg.get('timeout')) as tk:
+        content = runner.run_tool_loop(
+            bcfg, agentic.system_prompt('block_controller_system.md'), user, defs, impls,
+            max_rounds=4, log_path=logp, max_tokens=agentic._out(cfg), thinking=True)
+        rows = (runner.extract_json(content) or {}).get('findings') or []
+        tk.result = {'issues': len(rows)}
     out = runner.extract_json(content)
     if not isinstance(out, dict):
         out = {'error': 'JSON alinamadi', 'findings': [], 'family_notes': []}
@@ -553,10 +560,12 @@ def _row_issues(row):
 
 
 def audit_card(card, cfg, chunk_size=CHUNK, escalate=True, family_filter=None,
-               force=False, workers=AUDIT_WORKERS, esc_workers=ESC_WORKERS,
+               force=False, workers=None, esc_workers=ESC_WORKERS,
                only_keys=None):
     os.makedirs(OUT, exist_ok=True)
+    workers = workers or (cfg or {}).get('block_workers') or AUDIT_WORKERS
     descs = _chunk_descs(card, chunk_size, family_filter, only_keys)
+    live.emit('blocks', chunks=[{'family': d['fam'], 'tests': d['sub']} for d in descs])
     results = {}
     if descs:
         with ThreadPoolExecutor(max_workers=max(1, int(workers))) as ex:
@@ -572,6 +581,10 @@ def audit_card(card, cfg, chunk_size=CHUNK, escalate=True, family_filter=None,
                 if res is None:
                     continue
                 results[desc['idx']] = res
+                live.emit('block', family=desc['fam'], tests=desc['sub'], cached=existing,
+                          error=res.get('error'), findings=[
+                              {k: fd.get(k) for k in ('occurrence_key', 'severity', 'issue')}
+                              for fd in res.get('findings') or [] if isinstance(fd, dict)])
                 if not existing:
                     print('  [BC] denetim %s / %s: %d bulgu, %d not' % (
                         card, _slug(desc['fam']),
@@ -964,7 +977,7 @@ def main():
                     help='yalniz adi bu metni iceren aileyi denetle (test icin)')
     ap.add_argument('--force', action='store_true',
                     help='mevcut chunk dosyalarini yok say, yeniden denetle')
-    ap.add_argument('--workers', type=int, default=AUDIT_WORKERS,
+    ap.add_argument('--workers', type=int, default=0,
                     help='paralel chunk denetim worker sayisi')
     ap.add_argument('--esc-workers', type=int, default=ESC_WORKERS,
                     help='paralel test eskalasyon worker sayisi')

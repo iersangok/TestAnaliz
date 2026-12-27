@@ -1,0 +1,181 @@
+# -*- coding: utf-8 -*-
+"""Canli durum olaylari: motor yazar, arayuz (app/) okur.
+
+TESTANALIZ_EVENTS bir dosya yolu gosteriyorsa her olay o dosyaya bir JSON satiri olarak eklenir;
+yoksa hicbir sey yapilmaz. Olay yazilamamasi analizi durdurmaz.
+Is (task) = bir ajanin tek bir gorevi. `lane`, isi yuruten paralel kanalin numarasidir.
+"""
+import contextlib
+import itertools
+import json
+import os
+import threading
+import time
+
+BEAT_S = 5
+_lock, _ids, _local = threading.Lock(), itertools.count(1), threading.local()
+_file, _path = None, None
+_calls = []
+
+
+def start(path=None):
+    """Olay dosyasini acar, nabiz atmaya baslar. Yol verilmezse ortam degiskeninden okunur."""
+    global _file, _path
+    path = path or os.environ.get('TESTANALIZ_EVENTS')
+    if not path or _file:
+        return False
+    _file, _path = open(path, 'a', encoding='utf-8'), path
+    threading.Thread(target=_beat, daemon=True, name='nabiz').start()
+    return True
+
+
+def stop():
+    global _file
+    with _lock:
+        if _file:
+            _file.close()
+        _file = None
+
+
+def _beat():
+    """Nabiz: arayuz surecin yasadigini buradan anlar. `stop` dosyasi gorulurse surec kapanir;
+    biten turlar kayitli oldugu icin sonraki kosu kaldigi yerden devam eder."""
+    flag = os.path.join(os.path.dirname(_path), 'stop')
+    n = 0
+    while _file:
+        if os.path.exists(flag):
+            emit('stopped')
+            os._exit(3)
+        if n % BEAT_S == 0:
+            emit('beat')
+        n += 1
+        time.sleep(1)
+
+
+def emit(type_, **data):
+    if not _file:
+        return
+    line = json.dumps(dict({'t': round(time.time(), 2), 'type': type_}, **data),
+                      ensure_ascii=False, default=str)
+    with _lock:
+        try:
+            if _file:
+                _file.write(line + '\n')
+                _file.flush()
+        except (OSError, ValueError):
+            pass
+
+
+def _ctx():
+    return getattr(_local, 'ctx', {})
+
+
+@contextlib.contextmanager
+def context(**kw):
+    """Bu is parcaciginda acilan islere eklenecek alanlar (key, round, source)."""
+    old = _ctx()
+    _local.ctx = dict(old, **kw)
+    try:
+        yield
+    finally:
+        _local.ctx = old
+
+
+def note(type_, **data):
+    """Baglamdaki test ve turla birlikte olay yazar."""
+    emit(type_, **dict(_ctx(), **data))
+
+
+def _lane():
+    tail = threading.current_thread().name.rsplit('_', 1)[-1]
+    return int(tail) if tail.isdigit() else 0
+
+
+class Task:
+    def __init__(self, kind):
+        self.id, self.kind, self.result = next(_ids), kind, {}
+        self.calls = self.tokens_in = self.tokens_out = 0
+        self.t0 = self.sent = 0.0
+
+
+@contextlib.contextmanager
+def task(kind, **info):
+    tk, old = Task(kind), getattr(_local, 'task', None)
+    tk.t0 = time.time()
+    _local.task = tk
+    emit('task', id=tk.id, kind=kind, lane=_lane(), **dict(_ctx(), **info))
+    err = None
+    try:
+        yield tk
+    except Exception as e:
+        err = str(e)[:300]
+        raise
+    finally:
+        _local.task = old
+        emit('task_end', id=tk.id, error=err, calls=tk.calls, tokens_in=tk.tokens_in,
+             tokens_out=tk.tokens_out, **tk.result)
+
+
+def usage(tokens_in, tokens_out):
+    tk = getattr(_local, 'task', None)
+    if tk:
+        tk.calls += 1
+        tk.tokens_in += tokens_in or 0
+        tk.tokens_out += tokens_out or 0
+
+
+def step(type_, **data):
+    """Acik ise ait olay: call (model cagrisi), tool (arac), retry (yeniden deneme)."""
+    tk = getattr(_local, 'task', None)
+    if tk:
+        tk.sent = 0
+        emit(type_, id=tk.id, **data)
+
+
+def _times_path():
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    out = os.environ.get('TESTANALIZ_OUTPUT') or os.path.join(root, 'output', 'agent')
+    return os.path.join(out, 'call_times.jsonl')
+
+
+def record_call(**data):
+    """Model cagrisinin suresi: output/agent/call_times.jsonl. Bir ajan isi disinda yazilmaz."""
+    tk = getattr(_local, 'task', None)
+    if not tk:
+        return
+    row = dict({'at': time.strftime('%Y-%m-%d %H:%M:%S'), 'kind': tk.kind}, **dict(_ctx(), **data))
+    with _lock:
+        _calls.append(row)
+        try:
+            os.makedirs(os.path.dirname(_times_path()), exist_ok=True)
+            with open(_times_path(), 'a', encoding='utf-8') as f:
+                f.write(json.dumps(row, ensure_ascii=False) + '\n')
+        except OSError:
+            pass
+
+
+def call_times():
+    """Bu kosunun ajan basina sure ozeti (saniye)."""
+    out = {}
+    with _lock:
+        for r in _calls:
+            out.setdefault(r['kind'], []).append(r)
+    rows = {}
+    for kind, rs in out.items():
+        ok = sorted(r['seconds'] for r in rs if r['status'] == 'tamam')
+        rows[kind] = {'calls': len(rs), 'median': ok[len(ok) // 2] if ok else None,
+                      'max': ok[-1] if ok else None,
+                      'timeouts': sum(r['status'] == 'zaman_asimi' for r in rs)}
+    return rows
+
+
+def progress(chars, think_chars, tail, thinking):
+    """Akan cevap. Ilk dakika saniyede bir, uzun islerde seyrek yazilir ki dosya sismesin."""
+    tk, now = getattr(_local, 'task', None), time.time()
+    if not tk or not _file:
+        return
+    age = now - tk.t0
+    if now - tk.sent >= (1 if age < 60 else 2 if age < 600 else 5):
+        tk.sent = now
+        emit('progress', id=tk.id, chars=chars, think=think_chars, thinking=thinking,
+             tail=tail[-400:])

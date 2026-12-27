@@ -183,7 +183,7 @@ def bench_flow(groups=20, per_group=14):
                      act('Fikstür Ayarı %d-%d' % (g, t), 'RunStep%d' % t, 'Station.seq', deger='%d' % (g * t)),
                      act("SW%d anahtarını ON konumuna alın" % (g * per_group + t), tip='MessagePopup'),
                      volt(str((g + 1) * 1000 + t + 1), '+5V Gerilim Testi Nokta %d' % t),
-                     act('RLY%d Kapat' % (t % 6 + 1), 'OpenRelay', 'RLY.seq')]
+                     act('RLY%d Aç' % (t % 6 + 1), 'OpenRelay', 'RLY.seq')]
         subs[name] = rows
         main.append(call(name, str((g + 1) * 1000)))
     return flow(*main, **subs)

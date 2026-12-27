@@ -160,6 +160,8 @@ rollerini araçla teyit etmeden yazma.
    listedeki durumdan sonra gelir. Ölçümü açıklayan durumu ve `kaynak` adımını yaz. "belirsiz" ve
    `uyari` satırlarını kesin gibi kullanma; sonucu etkiliyorsa `open_questions` alanına yaz.
    `yorumlayan` alanı olan satır yapay zeka yorumudur, kesin kanıt sayma.
+   Adım adlarında "röleyi kapat" bağlantıyı kurar, "röleyi aç" bağlantıyı keser; güç kaynağı ve
+   üreteçte "kapat" çıkışı kapatır.
 8. **Dil:** Türkçe, tam cümle, operatör dili. Terimleri ilk geçişte açıkla.
    Yorum metinlerinde `Q1..Q6`, "Q4 listesi", "Q5 adımı", "Q1-Q6" gibi iç kısaltmalar
    KULLANMA; uzun adları kullan ("testte fiziksel olarak ne yapıldığı", "ölçülen blok

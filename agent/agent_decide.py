@@ -25,7 +25,7 @@ ENV_KEYS = {p + k for p in ("WORKER_", "BLOCK_", "FINAL_") for k in (
     "BASE_URL", "API_KEY", "MODEL", "TIMEOUT", "THINKING_STYLE", "SSL_VERIFY")} | {
     "TIMEOUT_GROWTH", "WORKER_MAX_TOKENS", "WORKER_MAX_RETRIES", "WORKER_STREAM", "TEST_WORKERS", "BLOCK_WORKERS",
     "ANALYST_CARD_CONTEXT_TOKENS", "AGENT_INPUT_TOKENS", "AGENT_OUTPUT_TOKENS",
-    "SYNTHESIS_OUTPUT_TOKENS"}
+    "SYNTHESIS_OUTPUT_TOKENS", "DEVICE_STATE", "NEIGHBOR_TESTS"}
 
 
 def load_env(path=None):
@@ -62,6 +62,9 @@ def load_env(path=None):
         "stream": cfg.get("WORKER_STREAM", "1") != "0",
         # 1: sertifika dogrula, 0: dogrulama, yol: sirket CA dosyasi
         "ssl": cfg.get("WORKER_SSL_VERIFY") or "1",
+        # baglam bilgileri; 0 = ajanlara verme
+        "device_state": cfg.get("DEVICE_STATE", "1") != "0",
+        "neighbors": cfg.get("NEIGHBOR_TESTS", "1") != "0",
         "block_workers": int(cfg.get("BLOCK_WORKERS") or 6),
         # zaman asiminda bir sonraki deneme bu kat uzun bekler: 15, 30, 60, 120 dk
         "timeout_growth": float(cfg.get("TIMEOUT_GROWTH") or 2),

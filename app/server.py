@@ -27,6 +27,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [os.path.join(ROOT, 'app'), os.path.join(ROOT, 'agent'),
                 os.path.join(ROOT, 'docs', 'analysis')]
 import agent_decide  # noqa: E402
+import card_info  # noqa: E402
 import demo_model  # noqa: E402
 import evidence  # noqa: E402
 import keystore  # noqa: E402
@@ -247,6 +248,28 @@ def card_tests(card):
         'desc': specs[k]['description'], 'group': specs[k]['is_container'],
         'done': os.path.exists(os.path.join(done, k + '.json'))}
         for k in order + [k for k in specs if k not in order]]}
+
+
+def card_details(card, text=None):
+    """Karta Ozel Bilgiler metni ve icinde taninan malzemeler (yazim hatasi gorunsun diye)."""
+    if text is not None:
+        if not isinstance(text, str) or len(text) > card_info.MAX_CHARS:
+            raise Bad('Bilgi en çok %d karakter olabilir.' % card_info.MAX_CHARS)
+        if card not in {c['card'] for c in cards()}:
+            raise Bad('Kart bulunamadı.', 404)
+        card_info.save(card, text)
+    try:
+        body = card_info.read(card)
+    except (OSError, ValueError) as e:
+        raise Bad('Karta özel bilgiler okunamadı: %s' % str(e)[:200]) from None
+    try:
+        with _data_lock:
+            f, comp = card_info.facts(card, body), evidence.card_obj(card).comp
+            found = [{'ref': r, 'type': comp[r].get('type') or ''} for r in sorted(f['refs'])]
+            unknown = sorted(f['named'] - {str(r).upper() for r in f['refs']})
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        found, unknown = [], []         # sematik okunamasa da metin gorunur
+    return {'card': card, 'text': body, 'found': found, 'unknown': unknown}
 
 
 def add_card(d):
@@ -543,6 +566,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send({'settings': public_settings(), 'cards': cards(), 'run': latest_run()})
         if p == '/api/tests':
             return self._send(card_tests(safe(q.get('card'), 'kart numarası')))
+        if p == '/api/card_info':
+            return self._send(card_details(safe(q.get('card'), 'kart numarası')))
         if p == '/api/events':
             return self._send(events(safe(q.get('run'), 'koşu'), int(q.get('since') or 0)))
         if p == '/api/report':
@@ -585,7 +610,9 @@ class Handler(BaseHTTPRequestHandler):
         fn = {'/api/settings': lambda: save_settings(d), '/api/connection': lambda: save_connection(d),
               '/api/connection/delete': lambda: delete_connection(d.get('id')),
               '/api/models': lambda: models_of(d), '/api/probe': lambda: probe(d),
-              '/api/card': lambda: add_card(d), '/api/start': lambda: start_run(d, port),
+              '/api/card': lambda: add_card(d),
+              '/api/card_info': lambda: card_details(safe(d.get('card'), 'kart numarası'), d.get('text') or ''),
+              '/api/start': lambda: start_run(d, port),
               '/api/stop': lambda: stop_run(safe(d.get('id'), 'koşu'))}.get(self.path)
         if not fn:
             raise Bad('Bulunamadı.', 404)

@@ -29,6 +29,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'agent'))
 import agentic  # noqa: E402
 import agent_decide  # noqa: E402
+import card_info  # noqa: E402
 import device_state  # noqa: E402
 import evidence  # noqa: E402
 import live  # noqa: E402
@@ -364,6 +365,7 @@ def audit_chunk(card, fam, keys, cfg, logp=None):
             'alanina ilgili kaydin `key` degerini kopyala. Supheli ref/net/pin icin '
             'tool kullan. Sonunda YALNIZ JSON dondur.\n' % fam + context + 'AILE_OZETI:\n' +
             json.dumps(dossier, ensure_ascii=False))
+    user = card_info.prompt(card) + user
     bcfg = agent_decide.role_cfg(cfg, 'block')      # ayri model ve uzun zaman asimi
     with live.task('blok', family=fam, tests=list(keys), thinking=True,
                    timeout=bcfg.get('timeout')) as tk:

@@ -37,11 +37,21 @@
       </form>
     </details>
   </section>
-  <section class="panel grow">
+  <div class="mid">
+  <section class="panel" id="info" aria-labelledby="i-head">
+    <div class="phead"><h2 id="i-head">Karta Özel Bilgiler</h2><span class="muted">İsteğe bağlı</span><span id="i-state" class="msg" role="status"></span></div>
+    <p class="muted" id="i-help">Şematikte görünmeyen ama testleri etkileyen bilgileri yazın. Şematikle çelişirse bütün ajanlar burada yazanı esas alır.</p>
+    <div class="chips" id="i-chips" role="group" aria-label="Örnek cümle ekle"></div>
+    <textarea id="i-text" rows="4" maxlength="8000" aria-labelledby="i-head" aria-describedby="i-help"></textarea>
+    <p id="i-refs" class="muted"></p>
+    <p id="i-warn" class="muted"></p>
+  </section>
+  <section class="panel">
     <div class="phead"><h2>Testler</h2><span id="t-count" class="muted"></span>
       <button id="t-all" class="link">Tümünü seç</button><button id="t-none" class="link">Temizle</button></div>
     <div id="testtree" class="testtree"></div>
   </section>
+  </div>
   <section class="panel">
     <h2>Çalıştırma</h2>
     <dl id="rolesum" class="rolesum"></dl>

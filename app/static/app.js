@@ -479,15 +479,14 @@ async function start(demo) {
   } catch (e) { say('s-msg', e.message, 'err'); if (e.need === 'models') { go('models'); say('r-msg', e.message, 'err'); } }
   $('start').disabled = $('demo').disabled = false;
 }
-/* ---- Yeni kart ekle: yalniz analizin okudugu dosyalar, tek tek secilir ve secilir secilmez denetlenir */
+/* ---- Yeni kart ekle: yalniz analizin okudugu dosyalar secilir; dosya adi onemsizdir, icerigi sunucu denetler */
 const CARD_FILES = [
-  {id: 'schematic', title: 'Şematik analiz', hint: 'Örnek: 90000001_analyzedschems.json', need: 'components', what: n => n + ' malzeme'},
-  {id: 'testseq', title: 'Test akışı', hint: 'Örnek: 90000001_full.json', need: 'steps', what: n => n + ' adım'}];
+  {id: 'schematic', title: 'Şematik analiz', hint: 'Kartın şematik analiz çıktısı (JSON)', suffix: '_analyzedschems.json'},
+  {id: 'testseq', title: 'Test akışı', hint: 'TestStand tam dışa aktarımı, full.json', suffix: '_full.json'}];
 let adding = null;
-const cardFromName = n => n.match(/^([\w.\-]+?)_(?:analyzedschems|merged_analiz|\w*analiz|full)(?![a-z])/i)?.[1] || '';
 /* fix: sematigi eksik kart; test akisi zaten klasorde oldugu icin yalniz eksik dosya istenir. */
 function openAdd(fix = '') {
-  adding = {fix, files: {}, auto: '', overwrite: false};
+  adding = {fix, files: {}, auto: '', found: null, overwrite: false};
   $('c-head').textContent = fix ? 'Kart ' + fix + ': eksik dosyayı ekle' : 'Yeni kart ekle';
   $('c-card').value = fix; $('c-card').readOnly = !!fix; say('c-msg'); say('c-ok');
   $('c-files').replaceChildren(...CARD_FILES.map(f => {
@@ -499,34 +498,41 @@ function openAdd(fix = '') {
 }
 async function pickFile(f, file) {
   const me = adding, slot = me.files[f.id] = {name: file.name, state: 'Okunuyor…'};
-  me.overwrite = false; say('c-msg'); drawAdd();
-  try {
-    let data;
-    try { data = JSON.parse((await file.text()).replace(/^\uFEFF/, '')); } catch { throw new Error('Dosya okunamadı: geçerli JSON değil.'); }
-    if (!Array.isArray(data?.[f.need]) || !data[f.need].length) {
-      const other = CARD_FILES.find(o => o !== f && Array.isArray(data?.[o.need]));
-      throw new Error(other ? 'Bu dosya ' + other.title.toLocaleLowerCase('tr') + ' dosyası. ' + f.title + ' dosyasını seçin.' : 'Bu bir ' + f.title.toLocaleLowerCase('tr') + ' dosyası değil.');
-    }
-    Object.assign(slot, {data, ok: true, state: f.what(data[f.need].length)});
-  } catch (e) { slot.state = e.message; }
-  if (adding !== me || me.files[f.id] !== slot) return;    // bu arada baska dosya secildi
-  const guess = slot.ok && cardFromName(file.name), box = $('c-card');
-  if (guess && !me.fix && (!box.value.trim() || box.value === me.auto)) box.value = me.auto = guess;   // elle yazilan numara degismez
+  me.overwrite = false; me.found = null; say('c-msg'); drawAdd();
+  try { slot.data = JSON.parse((await file.text()).replace(/^\uFEFF/, '')); }
+  catch { slot.state = 'Dosya okunamadı: geçerli JSON değil.'; slot.bad = true; }
+  if (adding === me && me.files[f.id] === slot) await checkFiles(me);    // bu arada baska dosya secilmis olabilir
+}
+async function checkFiles(me) {
+  const turn = me.turn = (me.turn || 0) + 1, body = {fix: me.fix}, slots = CARD_FILES.filter(f => me.files[f.id]?.data !== undefined);
+  for (const f of slots) body[f.id] = me.files[f.id].data;
+  drawAdd(); if (!slots.length) return;
+  let r, fail = '';
+  try { r = await api('/api/card_check', body); } catch (e) { fail = e.message; }
+  if (adding !== me || me.turn !== turn) return;
+  for (const f of slots) { const s = me.files[f.id], c = r?.files[f.id];
+    s.ok = !!c && !c.error; s.bad = !s.ok; s.state = c ? c.error || c.info : fail || 'Dosya denetlenemedi.'; }
+  me.found = r || null; const box = $('c-card');
+  if (!me.fix && (!box.value.trim() || box.value === me.auto)) box.value = me.auto = r?.card || '';    // elle yazilan numara degismez
   drawAdd();
 }
 function drawAdd() {
-  const names = CARD_FILES.map(f => adding.files[f.id]?.ok && cardFromName(adding.files[f.id].name)).filter(Boolean);
-  if (adding.fix) names.push(adding.fix);
   for (const f of CARD_FILES) {
     const li = $('c-li-' + f.id), s = adding.files[f.id], have = !!adding.fix && f.id === 'testseq';
-    li.className = s?.ok || have ? 'ok' : s && s.state !== 'Okunuyor…' ? 'bad' : '';
+    li.className = s?.ok || have ? 'ok' : s?.bad ? 'bad' : '';
     li.querySelector('.cname').textContent = have ? 'Zaten ekli' : s?.name || f.hint;
     li.querySelector('.cstate').textContent = have ? '' : s?.state || '';
     const b = li.querySelector('button'); b.hidden = have; b.textContent = s ? 'Değiştir' : 'Dosya seç';
   }
-  if (new Set(names).size > 1) say('c-msg', 'Dosya adlarındaki kart numaraları farklı: ' + [...new Set(names)].join(' ve ') + '. Aynı karta ait olduklarını kontrol edin.', 'err');
+  const no = $('c-card').value.trim(), r = adding.found, warn = [...(r?.warnings || [])];
+  const ready = CARD_FILES.every(f => adding.files[f.id]?.ok || (adding.fix && f.id === 'testseq'));
+  if (r?.card && no && no !== r.card && !warn.some(w => w.includes(r.card))) warn.push('Dosyaların içinde kart numarası ' + r.card + ' olarak geçiyor.');
+  $('c-warn').replaceChildren(...warn.map(w => el('li', {}, w)));
+  $('c-from').textContent = r?.card && no === r.card ? r.same ? 'İki dosyanın içinde de aynı numara geçiyor.' : 'Dosya içeriğinden okundu, kontrol edin.'
+    : ready && !no ? 'Dosyaların içinde kart numarası bulunamadı, siz yazın.' : '';
+  $('c-dest').textContent = ready && no ? 'Uygulama klasörüne şu adla kopyalanır: ' + CARD_FILES.filter(f => adding.files[f.id]).map(f => no + f.suffix).join(', ') : '';
   $('c-save').textContent = adding.overwrite ? 'Üzerine yaz' : 'Kartı ekle';
-  $('c-save').disabled = !!adding.busy || !$('c-card').value.trim() || !CARD_FILES.every(f => adding.files[f.id]?.ok || (adding.fix && f.id === 'testseq'));
+  $('c-save').disabled = !!adding.busy || !no || !ready;
 }
 $('add').addEventListener('click', () => openAdd());
 $('c-cancel').addEventListener('click', () => $('addcard').close());

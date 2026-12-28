@@ -139,10 +139,13 @@
 </dialog>
 <dialog id="addcard" class="note" aria-labelledby="c-head">
   <h2 id="c-head">Yeni kart ekle</h2>
-  <p class="muted">Analiz için bu iki dosya gerekir. Seçilen dosyalar uygulamanın veri klasörüne kopyalanır.</p>
+  <p class="muted">Analiz için bu iki dosya gerekir. Dosyaların adı önemli değil, içeriklerine bakılır.</p>
   <form id="cardform" novalidate>
     <ol id="c-files" class="cfiles"></ol>
-    <label>Kart numarası<input id="c-card" autocomplete="off" spellcheck="false" maxlength="100"></label>
+    <label>Kart numarası<input id="c-card" autocomplete="off" spellcheck="false" maxlength="100" aria-describedby="c-from"></label>
+    <p id="c-from" class="muted"></p>
+    <ul id="c-warn" class="cwarn" role="status"></ul>
+    <p id="c-dest" class="muted"></p>
     <p class="msg" id="c-msg" role="status"></p>
     <div class="nfoot"><button type="button" id="c-cancel">Vazgeç</button><button id="c-save" class="primary">Kartı ekle</button></div>
   </form>

@@ -27,6 +27,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [os.path.join(ROOT, 'app'), os.path.join(ROOT, 'agent'),
                 os.path.join(ROOT, 'docs', 'analysis')]
 import agent_decide  # noqa: E402
+import card_files  # noqa: E402
 import card_info  # noqa: E402
 import demo_model  # noqa: E402
 import evidence  # noqa: E402
@@ -280,21 +281,32 @@ def card_details(card, text=None, key=''):
     return {'card': card, 'text': body, 'tests': saved['tests'], 'found': found, 'unknown': unknown}
 
 
+CARD_FILES = {'schematic': ('analyzedschems', '_analyzedschems.json'), 'testseq': ('testseqs', '_full.json')}
+
+
+def check_card(d):
+    """Secilen dosyalarin icerigi dogru mu, hangi karta ait? fix: test akisi zaten klasorde olan kart."""
+    files = {k: d[k] for k in CARD_FILES if d.get(k) is not None}
+    if d.get('fix'):
+        folder, suffix = CARD_FILES['testseq']
+        try:
+            with open(os.path.join(DATA, folder, safe(d['fix'], 'kart numarası') + suffix), encoding='utf-8-sig') as f:
+                files.setdefault('testseq', json.load(f))
+        except (OSError, ValueError):
+            pass
+    with _data_lock:
+        return card_files.check(files)
+
+
 def add_card(d):
-    card = safe(d.get('card'), 'kart numarası')
-    files = {}
-    for field, folder, name, need in (
-            ('schematic', 'analyzedschems', card + '_analyzedschems.json', 'components'),
-            ('testseq', 'testseqs', card + '_full.json', 'steps')):
-        obj = d.get(field)
-        if obj is None:
-            continue
-        if not isinstance(obj, dict) or not isinstance(obj.get(need), list) or not obj[need]:
-            raise Bad('%s dosyasında "%s" listesi yok veya boş; doğru dosya mı?' % (
-                'Şematik analiz' if field == 'schematic' else 'Test akışı', need))
-        files[os.path.join(DATA, folder, name)] = obj
-    if not files:
+    """Dosyalar hangi adla secilirse secilsin uygulamanin bekledigi adla kaydedilir."""
+    card, checked = safe(d.get('card'), 'kart numarası'), check_card(d)['files']
+    if not checked:
         raise Bad('Dosya seçilmedi.')
+    for k, r in checked.items():
+        if r['error']:
+            raise Bad('%s: %s' % (card_files.TITLES[k], r['error']))
+    files = {os.path.join(DATA, CARD_FILES[k][0], card + CARD_FILES[k][1]): d[k] for k in checked if k in d}
     old = [os.path.basename(p) for p in files if os.path.exists(p)]
     if old and not d.get('overwrite'):
         raise Bad('Bu dosya zaten var: %s' % ', '.join(old), 409, exists=True)
@@ -641,7 +653,7 @@ class Handler(BaseHTTPRequestHandler):
         fn = {'/api/settings': lambda: save_settings(d), '/api/connection': lambda: save_connection(d),
               '/api/connection/delete': lambda: delete_connection(d.get('id')),
               '/api/models': lambda: models_of(d), '/api/probe': lambda: probe(d),
-              '/api/card': lambda: add_card(d),
+              '/api/card': lambda: add_card(d), '/api/card_check': lambda: check_card(d),
               '/api/card_info': lambda: card_details(safe(d.get('card'), 'kart numarası'), d.get('text') or '',
                                                      str(d.get('test') or '')),
               '/api/start': lambda: start_run(d, port),

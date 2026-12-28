@@ -301,21 +301,55 @@ def test_card_info_is_saved_per_card_and_names_are_recognised(ui, tmp_path, monk
     assert ui('/api/card_info', {'card': '90000001', 'text': 'x' * 8001})[0] == 400
 
 
-def test_new_card_needs_the_right_files_and_asks_before_overwriting(ui, tmp_path, monkeypatch):
+def _demo_files(card='90000001'):
+    out = []
+    for folder, suffix in server.CARD_FILES.values():
+        with open(os.path.join(server.ROOT, 'data', folder, card + suffix), encoding='utf-8') as f:
+            out.append(json.load(f))
+    return out
+
+
+def test_new_card_is_checked_and_stored_under_the_standard_name(ui, tmp_path, monkeypatch):
+    sch, seq = _demo_files()
     monkeypatch.setattr(server, 'DATA', str(tmp_path / 'data'))
-    sch, seq = {'components': [{'refdes': 'U1'}]}, {'steps': [{'order': 0}]}
     assert ui('/api/card', {'card': '../x', 'schematic': sch, 'testseq': seq})[0] == 400
     assert ui('/api/card', {'card': '7', 'schematic': seq, 'testseq': sch})[0] == 400     # dosyalar ters
-    assert ui('/api/card', {'card': '7', 'schematic': {'components': []}, 'testseq': seq})[0] == 400
     assert not (tmp_path / 'data').exists()
     assert ui('/api/card', {'card': '7', 'schematic': sch, 'testseq': seq})[0] == 200
     saved = tmp_path / 'data' / 'testseqs' / '7_full.json'
     assert json.loads(saved.read_text(encoding='utf-8')) == seq
-    new = {'steps': [{'order': 1}]}
+    new = dict(seq, aciklama='yeni')
     code, r = ui('/api/card', {'card': '7', 'testseq': new})
     assert code == 409 and r['exists'] and json.loads(saved.read_text(encoding='utf-8')) == seq
     assert ui('/api/card', {'card': '7', 'testseq': new, 'overwrite': True})[0] == 200
     assert json.loads(saved.read_text(encoding='utf-8')) == new
+
+
+def test_card_number_and_errors_come_from_the_content(ui):
+    def check(**files):
+        code, r = ui('/api/card_check', files)
+        assert code == 200
+        return r
+    sch, seq = _demo_files()
+    r = check(schematic=sch, testseq=seq)
+    assert r['card'] == '90000001' and r['same'] and not r['warnings']
+    assert r['files']['testseq'] == {'error': '', 'info': '7 test, 12 adım'}
+    sch2, seq2 = _demo_files('90000002')                # sematikte yalniz ad var, numara test akisinda
+    r = check(schematic=sch2, testseq=seq2)
+    assert r['card'] == '90000002' and not r['same'] and not r['warnings']
+    r = check(schematic=sch, testseq=seq2)              # iki ayri kart
+    assert 'farklı' in r['warnings'][0]
+    named = dict(sch, meta={'board_name': '8001-1234'})
+    assert check(schematic=named, testseq=dict(seq, source_file='C:\\test\\8001_1234_20261201.seq'))['card'] == '8001-1234'
+    assert 'geçmiyor' in check(schematic={'components': [{'refdes': 'X77', 'pins': [{'pin': 1, 'net': '/BASKA'}]}]},
+                               testseq=seq)['warnings'][0]
+    assert 'tamamlanmamış' in check(schematic=dict(sch, meta=dict(sch['meta'], complete=False)))['warnings'][0]
+    assert 'eksik olabilir' in check(testseq=dict(seq, step_count=40))['warnings'][0]
+    for bad in ({}, [], {'components': []}, {'components': ['x']}, {'components': [{'type': 'IC'}]}, seq,
+                {'components': [{'refdes': 'U1', 'pins': []}]}, dict(sch, verified_rails=[{'type': 'x'}])):
+        assert check(schematic=bad)['files']['schematic']['error'], bad
+    for bad in ({'steps': [{'order': 0}]}, {'steps': [1]}, sch):
+        assert check(testseq=bad)['files']['testseq']['error'], bad
 
 
 def test_test_note_is_saved_next_to_card_info(ui, tmp_path, monkeypatch):

@@ -217,24 +217,13 @@ def test_short_nodes_tell_what_can_be_separated():
     assert 'short_nodes' not in evidence.condition_card('90000002', '5001')
 
 
-def test_coverage_of_the_measured_path(monkeypatch):
-    def bad(test, refs, q5=''):
-        cc = evidence.condition_card('90000002', test)
-        return [i['message'] for i in agentic.path_issues(
-            cc, {'q4': [{'ref': r} for r in refs], 'q5': [q5]}, set(refs))]
+def test_coverage_of_the_current_path(monkeypatch):
+    def bad(test, refs):
+        return [i['message'] for i in agentic.path_issues(evidence.condition_card('90000002', test), set(refs))]
     assert 'D1, U1' in bad('2002', ['J1', 'F1'])[0]
-    assert bad('2002', ['F1', 'D1', 'U1']) == []
-    assert '/TX_TTL' in bad('5001', ['U5', 'U2', 'J2'])[0]
-    assert bad('5001', ['U5', 'U4']) == [] and bad('5001', ['U5'], '/TX_TTL ağını ölç.') == []
-    assert '/AIN_DIV' in bad('6001', ['U6', 'U7'])[0]
-    cc = evidence.condition_card('90000002', '6003')      # agi yalniz gerekcede anmak kontrol degildir
-    assert agentic.path_issues(cc, {'q4': [{'ref': 'U6', 'reason': '/AIN_DIV ağına bağlı'}], 'q5': []}, {'U6'})
-    assert bad('2003', ['U1']) == [] and bad('1003', ['U2']) == []
+    assert bad('2002', ['F1', 'D1', 'U1']) == [] and bad('2003', ['U1']) == []
     monkeypatch.setitem(agentic.card_info._RUN, '90000002', 'D1 yerine tel takıldı, U5 kullanılmıyor.')
     assert 'U1' in bad('2002', ['F1'])[0] and 'D1' not in bad('2002', ['F1'])[0]
-    assert bad('5001', ['J2']) == []
-    monkeypatch.setitem(agentic.card_info._RUN, '90000002', 'U6 pin 3 ve 4 lehimli.')
-    assert bad('6001', ['U7']) == []
 
 
 def test_probe_words_do_not_hide_a_same_node_pick():

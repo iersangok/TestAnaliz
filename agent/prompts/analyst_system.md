@@ -108,9 +108,9 @@ rollerini araçla teyit etmeden yazma.
      belirleyen ana yükü listeye koy. Test yazılımın
      yüklü, yüklü değil veya silinmiş olmasına göre akım bekliyorsa `yazilimla_calisir` olan yükü
      mutlaka ekle ve okuma bant dışıysa onu arıza kontrol sırasında da ele al.
-   - Sinyal ağında `signal_path`, ölçülen ağın komşu kademesidir (`uzerinden` malzemesinin öbür
-     ucundaki `ref` ve `ag`). Sinyalin geldiği kademeyi listeye koy ve arıza kontrol sırasında sinyali
-     kaynaktan ölçüm noktasına doğru izlet; giriş sinyali ölçülmeden aktif malzemeyi suçlama.
+     Fazla akımda bu yoldan toprağa giden koruma diyodu ve kondansatör de şüphelidir; onları da yaz.
+   - Sinyal ağında sinyali kaynaktan ölçüm noktasına doğru izlet; giriş sinyali ölçülmeden aktif
+     malzemeyi suçlama.
    - Enerjisiz direnç testinde köprü şüphelileri (bulk kap, regülatör girişi, konnektör).
    - Pull-up/strap/LED dirençlerini ancak gerçekten ilgiliyse yaz.
     - Her satır tek malzeme: `ref`, `pin`, `reason`. `ref` alanına net adı yazma;

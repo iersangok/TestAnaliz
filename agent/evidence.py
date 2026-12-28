@@ -1558,38 +1558,6 @@ def load_path(card, nets, limit=40):
     return {'zincir': chain, 'seri': series[:limit], 'ureten': supplies[:limit], 'yukler': rows[:limit]}
 
 
-def signal_path(card, nets, limit=24, hub=12):
-    """Sinyal aginin bir onceki/sonraki kademesi: olculen agdaki malzemelerin obur ucundaki
-    malzemeler. Raylar, topraklar, kapasiteler ve cok bacakli merkez entegreler genisletilmez."""
-    c, out = card_obj(card), []
-
-    def supply(n):
-        return _is_ground_net(n) or n in c.rails or n in c.ptree
-    for net in [n for n in nets or [] if not supply(n)]:
-        here = {str(r) for r, _p in c.nets.get(net) or []}
-        for via in sorted(here):
-            comp = c.comp.get(via) or {}
-            hop = _series(comp, net)
-            if hop:
-                others = [hop[0]]
-            elif (comp.get('category') == 'ic' and comp.get('pop') is not False
-                  and 'regulator' not in str(comp.get('type') or '').lower()):
-                others = sorted(set((comp.get('pins') or {}).values()) - {net})
-            else:
-                continue
-            others = [n for n in others if n and not supply(n)]
-            if len(others) > hub:
-                continue
-            for other in others:
-                for ref, pin in c.nets.get(other) or []:
-                    row = c.comp.get(str(ref)) or {}
-                    if str(ref) in here or row.get('pop') is False or re.search(
-                            'connector|capacitor', str(row.get('type') or ''), re.I):
-                        continue
-                    out.append({'ref': str(ref), 'pin': pin, 'ag': other, 'uzerinden': via})
-    return out[:limit]
-
-
 def schematic_hints(card, nets, limit=6):
     """Sematik analizin bu netler icin yazdigi beklenen deger ve ariza ipuclari."""
     c = card_obj(card)
@@ -1762,7 +1730,6 @@ def condition_card(card, test, occurrence=None):
     state_acts = state_actions(card, step)
     setup = setup_cleanup(card, step)
     seq_prior = sequence_prior(card, step)
-    hops = signal_path(card, nets) if mode in ('voltage', 'timing_adc', 'monitor') else []
     context_pack = {
         'occurrence': {k: occ_block[k] for k in
                        ('sequence', 'order', 'description', 'is_container')},
@@ -1819,7 +1786,6 @@ def condition_card(card, test, occurrence=None):
         'power': power,
         **({'short_nodes': short_nodes(card, nets)} if mode == 'unpowered_resistance' else {}),
         **({'load_path': load_path(card, nets)} if mode == 'current' else {}),
-        **({'signal_path': hops} if hops else {}),
         'flow': flow,
         'prior_tests': prior,
         **({'context_nets': context_nets} if context_nets else {}),

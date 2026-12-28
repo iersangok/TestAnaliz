@@ -535,27 +535,17 @@ def letter_issues(analysis):
              'correction': 'Icerigi degistirmeden metinleri ç, ğ, ı, ö, ş, ü harfleriyle yeniden yaz.'}] if bad else []
 
 
-def path_issues(cc, analysis, q4refs):
-    """Kontrol edilecek malzemeler olculen yolun yalniz ucunda kaldiysa bildirir."""
-    out, told = [], card_info.facts(cc['card'])['refs']      # muhendisin degistirdigi malzeme aranmaz
+def path_issues(cc, q4refs):
+    """Akimin gectigi zincirden kontrol edilecek malzemelere alinmayanlari bildirir."""
+    told = card_info.facts(cc['card'])['refs']      # muhendisin degistirdigi malzeme aranmaz
     need = [r for r in (cc.get('load_path') or {}).get('zincir') or [] if r not in told]
     missing = [r for r in need if r not in q4refs]
-    if missing:
-        out.append(('akim yolundaki %s kontrol edilecek malzemelerde yok' % ', '.join(missing),
-                    'Akim sirayla %s uzerinden akar; eksik olanlari gerekceleriyle ekle.'
-                    % ', '.join(need)))
-    hops = cc.get('signal_path') or []
-    if any({h['ref'], h['uzerinden']} & told for h in hops):
-        hops = []            # sinyal yolunu muhendis degistirmis; sematikteki kademe gecerli olmayabilir
-    # agin adini yalniz malzeme gerekcesinde anmak yetmez; bir kontrol adimi o aga bakmalidir
-    text = ' '.join(str(x) for x in analysis.get('q5') or [])
-    if hops and not any(h['ref'] in q4refs or re.search(re.escape(h['ag'].strip('/')) + r'(?!\w)', text)
-                        for h in hops):
-        near = ', '.join(dict.fromkeys('%s (%s)' % (h['ref'], h['ag']) for h in hops[:6]))
-        out.append(('ariza kontrolu olculen agda bitiyor; onceki veya sonraki kademeye bakilmiyor: ' + near,
-                    'Sinyalin geldigi kademeden bu testle ilgili olani kontrol edilecek malzemelere ve '
-                    'ariza kontrol sirasina ekle; sinyali kaynaktan olcum noktasina dogru izlet.'))
-    return [{'severity': 'major', 'area': 'topology', 'message': m, 'correction': c} for m, c in out]
+    if not missing:
+        return []
+    return [{'severity': 'major', 'area': 'topology',
+             'message': 'akim yolundaki %s kontrol edilecek malzemelerde yok' % ', '.join(missing),
+             'correction': 'Akim sirayla %s uzerinden akar; eksik olanlari gerekceleriyle ekle.'
+                           % ', '.join(need)}]
 
 
 def _foreign_context(cc, analysis, q4refs):
@@ -788,7 +778,7 @@ def deterministic_issues(cc, analysis):
                        'message': 'ezber "Oncelik: en ucuz..." cumlesi',
                        'correction': 'Test-spesifik, gerekceli bir oncelik sirasi yaz.'})
     issues += same_node_issues(cc.get('card'), analysis.get('q5'))
-    issues += path_issues(cc, analysis, q4refs)
+    issues += path_issues(cc, q4refs)
     issues += letter_issues(analysis)
     issues += probe_issues(cc, analysis)
     return issues

@@ -6,6 +6,7 @@ Kartin metni butun ajanlara, testin metni yalniz o testi degerlendiren ajanlara 
 sematikten ustundur. Metin yoksa hicbir girdi degismez.
 Gizli kart bilgisi icerebilir: data/card_info/ git'e eklenmez.
 """
+import hashlib
 import json
 import os
 import re
@@ -87,6 +88,12 @@ def key_of(cc):
 def signature(card, key=''):
     """Parmak izine giren bicim; yalniz bosluk degisikligi analizi eskitmez."""
     return re.sub(r'\s+', ' ', text(card, key))
+
+
+def mark(body):
+    """Metnin kisa izi: sonuc hangi bilgiyle yazildi? Bilgi yoksa bos."""
+    body = re.sub(r'\s+', ' ', body or '').strip()
+    return hashlib.sha256(body.encode('utf-8')).hexdigest()[:12] if body else ''
 
 
 def facts(card, key='', body=None):

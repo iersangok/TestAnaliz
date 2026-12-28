@@ -33,6 +33,7 @@ import agent_decide  # noqa: E402
 import card_info  # noqa: E402
 import device_state  # noqa: E402
 import evidence  # noqa: E402
+import limits  # noqa: E402
 import live  # noqa: E402
 import runner  # noqa: E402
 
@@ -42,9 +43,11 @@ CHUNK = 15
 AUDIT_WORKERS = 6
 ESC_WORKERS = 4
 STATE_VERSION = 2
+QUICK_MAX = 3           # daha cok test degistiyse fark degil, butun parca okunur
 
 TERMINAL_MAJOR = {'resolved', 'already_escalated', 'skipped_aggregate',
-                  'deferred_max_rounds'}
+                  'deferred_max_rounds', 'user_text'}     # user_text: elle yazilan metin, yalniz uyarilir
+OPEN_MAJOR = {'major_open', 'escalated', 'failed', 'deferred_max_rounds', 'user_text'}
 NONTERMINAL_MAJOR = {'major_open', 'escalated', 'failed'}
 
 
@@ -385,9 +388,18 @@ def audit_chunk(card, fam, keys, cfg, logp=None):
         out['findings'] = []
     if not isinstance(out.get('family_notes'), list):
         out['family_notes'] = []
-    notes = list(out['family_notes'])
-    findings = []
-    for fd in out['findings']:
+    out['findings'], notes = _checked_findings(card, keys, out['findings'])
+    out['family_notes'] = list(out['family_notes']) + notes
+    out['escalated'] = list(out.get('escalated') or [])
+    out['aggregate_skipped'] = list(out.get('aggregate_skipped') or [])
+    out['esc_done'] = False
+    return out
+
+
+def _checked_findings(card, keys, rows):
+    """Modelin bulgularindan parcaya ait ve dayanagi olanlar: (bulgular, notlar)"""
+    findings, notes = [], []
+    for fd in rows:
         if not isinstance(fd, dict):
             continue
         key = _resolve_finding_key(card, keys, fd)
@@ -401,12 +413,78 @@ def audit_chunk(card, fam, keys, cfg, logp=None):
                 fd.get('test'), alien, _short(fd.get('issue'), 80)))
             continue
         findings.append(_new_finding(card, key, fd))
-    out['findings'] = findings
-    out['family_notes'] = notes
-    out['escalated'] = list(out.get('escalated') or [])
-    out['aggregate_skipped'] = list(out.get('aggregate_skipped') or [])
-    out['esc_done'] = False
-    return out
+    return findings, notes
+
+
+# ---- hizli denetim: yalniz degisen testler ----
+
+def _snapshot(card, keys):
+    """Denetimi biten parcadaki testlerin hali; sonraki degisiklik bununla karsilastirilir."""
+    out = {}
+    for d in _dossier(card, keys):
+        r = _read_result(card, d['key']) or {}
+        a, f = r.get('analysis') or {}, (r.get('condition_card') or {}).get('facts') or {}
+        out[d['key']] = {
+            'sig': _result_sig(r), 'limit': [f.get('limit_text'), f.get('unit'), d['mode'], d['intent']],
+            'nets': [d['measured_nets'], (r.get('condition_card') or {}).get('nets'), d['test_points']],
+            'text': {k: a.get(k) for k in ('q1', 'q2', 'q3', 'q4', 'q5', 'q6_prev', 'q6_next')}}
+    return json.loads(json.dumps(out, ensure_ascii=False))      # diskten okunanla ayni bicim
+
+
+def _names(card, text):
+    """Metindeki malzeme, ag ve sayilar."""
+    t, c = json.dumps(text, ensure_ascii=False), evidence.card_obj(card)
+    return ({x for x in re.findall(r'\w+', t) if x in c.comp}, {n for n in c.nets if len(n.strip('/')) > 1 and n in t},
+            sorted(limits.numbers(t)))
+
+
+def _same_facts(card, key, old, new):
+    """Limit, hat ve malzeme ayni mi? Model her analizde metni bastan yazdigi icin onda malzeme listesine,
+    elle duzenlemede ise metnin icindeki her ada ve sayiya bakilir."""
+    refs = lambda x: sorted({str(r.get('ref')) for r in x['text'].get('q4') or [] if isinstance(r, dict)})  # noqa: E731
+    if old['limit'] != new['limit'] or old['nets'] != new['nets'] or refs(old) != refs(new):
+        return False
+    return not (_read_result(card, key) or {}).get('edited_at') or _names(card, old['text']) == _names(card, new['text'])
+
+
+def quick_audit(card, desc, prev, cfg, logp=None):
+    """Onceki denetimden beri degisen testler gruptaki digerleriyle celisiyor mu? Tam denetim gerekiyorsa None."""
+    keys, snap = desc['sub'], (prev or {}).get('snapshot') or {}
+    if not snap or prev.get('error') or list(prev.get('tests') or []) != list(keys) or set(snap) != set(keys) or \
+            prev.get('options') != _options():
+        return None
+    now = _snapshot(card, keys)
+    changed = [k for k in keys if k in now and now[k]['sig'] != snap[k]['sig']]
+    if not 0 < len(changed) <= QUICK_MAX or set(now) != set(keys) or not all(_same_facts(card, k, snap[k], now[k]) for k in changed):
+        return None
+    dossier = _dossier(card, keys)
+    context = _context_text(card, keys, dossier)
+    left = [fd for fd in prev.get('findings') or [] if fd.get('occurrence_key') not in changed]
+    rows = [{'key': k, 'test': _display_test(k),
+             'yazan': 'kullanici' if (_read_result(card, k) or {}).get('edit') else 'analist',
+             'acik_bulgular': [fd.get('issue') for fd in prev.get('findings') or []
+                               if fd.get('occurrence_key') == k and fd.get('status') in OPEN_MAJOR],
+             'eski': snap[k]['text'], 'yeni': now[k]['text']} for k in changed]
+    user = card_info.prompt(card, keys) + 'Aile: %s\n%sDEGISENLER:\n%s\nDIGER_TESTLER:\n%s' % (
+        desc['fam'], context, json.dumps(rows, ensure_ascii=False),
+        json.dumps([d for d in dossier if d['key'] not in changed], ensure_ascii=False))
+    bcfg = agent_decide.role_cfg(cfg, 'block')
+    with live.task('blok', family=desc['fam'], tests=list(keys), thinking=True, timeout=bcfg.get('timeout'),
+                   changed=changed) as tk:
+        out = runner.extract_json(runner.run_tool_loop(
+            bcfg, agentic.system_prompt('block_change_system.md'), user, [], {}, max_rounds=1, log_path=logp,
+            max_tokens=agentic._out(cfg), thinking=True))
+        ok = isinstance(out, dict) and isinstance(out.get('findings'), list) and out.get('needs_full_audit') is False
+        tk.result = {'issues': len(out['findings']) if ok else 0, 'full_audit': not ok}
+    if not ok:
+        return None
+    found, notes = _checked_findings(card, changed, out['findings'])
+    if len(found) < len(out['findings']):       # kapsam disina cikti: karari guvenilir degil
+        return None
+    res = {k: v for k, v in prev.items() if k not in ('snapshot', 'escalated', 'aggregate_skipped')}
+    res.update(findings=left + found, family_notes=list(prev.get('family_notes') or []) + notes,
+               quick={'tests': changed, 'at': time.strftime('%Y-%m-%d %H:%M:%S')}, esc_done=False)
+    return res
 
 
 def _ensure_findings(card, keys, res):
@@ -531,14 +609,17 @@ def _normalize_loaded(card, data):
     return True
 
 
+def _result_sig(r):
+    return [r.get('input_fingerprint')] + [r[k] for k in ('restarted_at', 'edited_at') if r.get(k)]
+
+
+def _options():
+    return [] if evidence.OPTIONS['neighbors'] else ['komsu testler verilmedi']
+
+
 def _results_sig(card, keys):
     """Denetlenen sonuclarin girdi ozeti; test girdisi degisirse denetim yenilenir."""
-    fps = []
-    for k in keys:
-        r = _read_result(card, k) or {}
-        fps.append([k, r.get('input_fingerprint')] + ([r['restarted_at']] if r.get('restarted_at') else []))
-    if not evidence.OPTIONS['neighbors']:
-        fps.append('komsu testler verilmedi')
+    fps = [[k] + _result_sig(_read_result(card, k) or {}) for k in keys] + _options()
     return hashlib.sha256(json.dumps(fps).encode('utf-8')).hexdigest()[:16]
 
 
@@ -607,7 +688,9 @@ def _audit_one(card, cfg, desc, force):
                         desc['fname'][:-5] + '.jsonl')
     try:
         with live.abortable(desc['fname']):
-            res = audit_chunk(card, desc['fam'], desc['sub'], cfg, logp=logp)
+            res = None if force else quick_audit(card, desc, _load_json(fpath), cfg, logp=logp)
+            if res is None:
+                res = audit_chunk(card, desc['fam'], desc['sub'], cfg, logp=logp)
         if res is not None:
             res['escalated'] = _kept_rows(card, desc['sub'])
     except live.Aborted:            # icindeki test yeniden baslatildi; blok sonra bastan denetlenir
@@ -682,6 +765,9 @@ def audit_card(card, cfg, chunk_size=CHUNK, escalate=True, family_filter=None,
             if not st['exists']:
                 fd['status'] = 'failed'
                 fd['last_error'] = 'sonuc dosyasi yok'
+                continue
+            if agentic.user_text(st['res']):
+                fd['status'] = 'user_text'
                 continue
             used = sum(1 for tr in st['triggers'] if tr.get('source') == 'block_controller')
             if used >= agentic.MAX_ESCALATIONS:
@@ -845,7 +931,7 @@ def audit_card(card, cfg, chunk_size=CHUNK, escalate=True, family_filter=None,
         if res is None:
             return
         live.emit('block', family=desc['fam'], tests=desc['sub'], cached=existing,
-                  error=res.get('error'), findings=[
+                  error=res.get('error'), quick=(res.get('quick') or {}).get('tests'), findings=[
                       {k: fd.get(k) for k in ('occurrence_key', 'severity', 'issue')}
                       for fd in res.get('findings') or [] if isinstance(fd, dict)])
         if not existing:
@@ -923,6 +1009,8 @@ def audit_card(card, cfg, chunk_size=CHUNK, escalate=True, family_filter=None,
 
     for d in ordered:
         _derive_chunk_state(card, results[d['idx']])
+        if not results[d['idx']].get('error') and _reusable(card, d, results[d['idx']]):
+            results[d['idx']].update(snapshot=_snapshot(card, d['sub']), options=_options())
         _save_json(d['fpath'], results[d['idx']])
 
     # ---- summary + kapanis kapisi ----
@@ -1006,7 +1094,7 @@ def audit_card(card, cfg, chunk_size=CHUNK, escalate=True, family_filter=None,
         stt = fd.get('status') or 'major_open'
         by_status[stt] = by_status.get(stt, 0) + 1
     major_statuses = ['major_open', 'escalated', 'failed', 'resolved',
-                      'already_escalated', 'skipped_aggregate', 'deferred_max_rounds']
+                      'already_escalated', 'skipped_aggregate', 'deferred_max_rounds', 'user_text']
     major_by_status = {s: by_status.get(s, 0) for s in major_statuses}
     unprocessed = sum(major_by_status[s] for s in ('major_open', 'escalated', 'failed'))
     failed_count = major_by_status['failed']
@@ -1014,7 +1102,7 @@ def audit_card(card, cfg, chunk_size=CHUNK, escalate=True, family_filter=None,
     legacy_unverified_chunks = sum(
         1 for c in summary['chunks'] if c.get('legacy_unverified'))
     chunk_errors = sum(1 for c in summary['chunks'] if c.get('error'))
-    needs_review = major_by_status['deferred_max_rounds']
+    needs_review = major_by_status['deferred_max_rounds'] + major_by_status['user_text']
     complete = bool(unprocessed == 0 and needs_review == 0 and failed_count == 0 and
                     major_open_count == 0 and reconciled and
                     legacy_unverified_chunks == 0 and chunk_errors == 0)

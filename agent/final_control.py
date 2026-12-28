@@ -23,6 +23,7 @@ import card_info
 import evidence
 import limits
 import live
+import manual
 import runner
 
 CHUNK = 20
@@ -107,12 +108,20 @@ def _review_chunk(card, cfg, idx, results):
     return out
 
 
-def review(card, results, cfg, workers=4):
-    """AI denetimi; geri gonderilen testleri ve onerilen dil duzeltmelerini dondurur."""
+def _chunks(card, results):
     good = [r for r in results if not (r.get('analysis') or {}).get('error')]
-    chunks = [good[i:i + CHUNK] for i in range(0, len(good), CHUNK)]
+    return good, [good[i:i + CHUNK] for i in range(0, len(good), CHUNK)]
+
+
+def review(card, results, cfg, workers=4, old=None):
+    """AI denetimi; geri gonderilen testleri ve onerilen dil duzeltmelerini dondurur. old: onceki kayit;
+    icindeki hicbir test degismemis bolum yeniden okunmaz."""
+    good, chunks = _chunks(card, results)
+    rec, done = {'issues': [], 'edits': [], 'errors': []}, set((old or {}).get('chunk_sigs') or [])
+    same, chunks = [c for c in chunks if _sig(card, c) in done], [c for c in chunks if _sig(card, c) not in done]
+    keys = {str(r.get('occurrence_key')) for c in same for r in c}
+    kept = {k: [x for x in (old or {}).get(k) or [] if str(x.get('key')) in keys] for k in ('issues', 'edits')}
     live.emit('final_chunks', count=len(chunks))
-    rec = {'issues': [], 'edits': [], 'errors': []}
 
     def one(i):
         try:
@@ -137,7 +146,9 @@ def review(card, results, cfg, workers=4):
         r = by_key[key]
         used = any(t.get('source') == SOURCE for t in r.get('triggers') or [])
         ok, note = False, 'daha once geri gonderildi'
-        if not used:
+        if agentic.user_text(r):
+            note = 'metin kullanicinin; degistirilmedi'
+        elif not used:
             try:
                 res = agentic.escalate_test(
                     card, str(r['test']), cfg, source=SOURCE, occurrence=key, key=key,
@@ -154,6 +165,8 @@ def review(card, results, cfg, workers=4):
         list(ex.map(send, grouped.items()))
     # yeniden yazilan testin eski metnine ait duzeltmeler gecersizdir
     rec['edits'] = [e for e in rec['edits'] if str(e.get('key')) not in grouped]
+    for k, xs in kept.items():
+        rec[k] += xs
     return rec
 
 
@@ -162,9 +175,18 @@ def _block_reviews(card):
         block_controller.OUT, 'block_controller_summary_%s.json' % card)) or {}
     out = {}
     for fd in s.get('findings') or []:
-        if fd.get('status') in ('deferred_max_rounds', 'failed', 'major_open'):
+        if fd.get('status') in ('deferred_max_rounds', 'user_text', 'failed', 'major_open'):
             out.setdefault(str(fd.get('occurrence_key')), []).append(fd.get('issue'))
     return out
+
+
+def _only_approved(s, doc):
+    """Blok ozetini acik tutan bulgularin hepsi kullanicinin onayladigi testlerde mi?"""
+    ok = {t['key'] for t in doc.get('tests') or [] if t['status'] == 'onayli' and (t['manual'] or {}).get('approved')}
+    left = {str(f.get('occurrence_key')) for f in s.get('findings') or []
+            if f.get('status') in block_controller.OPEN_MAJOR}
+    return bool(left) and left <= ok and not s.get('legacy_unverified_chunks') and bool(
+        (s.get('trigger_reconciliation') or {}).get('match'))
 
 
 def handoff(card, program, doc):
@@ -181,7 +203,7 @@ def handoff(card, program, doc):
         why.append('Blok kontrolcü %d bloğu denetleyemedi.' % s['chunk_errors'])
     elif not set(program) - set(doc['missing_tests']) <= seen:
         why.append('Blok kontrolcü bütün testleri denetlemedi.')
-    elif s.get('status') != 'complete':
+    elif s.get('status') != 'complete' and not _only_approved(s, doc):
         why.append('Blok kontrolcünün açık bulgusu var.')
     if not fc['reviewed']:
         why.append('Son kontrol tamamlanmadı.')
@@ -195,11 +217,12 @@ def finalize(card, cfg, load, syn=None, validation=None, expected=None, workers=
     results = current()
     rec = block_controller._load_json(_path(card)) or {}
     if rec.get('sig') != _sig(card, results):
-        rec = {}
+        old, rec = rec, {}
         if ai and results:
-            rec = review(card, results, cfg, workers)
+            rec = review(card, results, cfg, workers, old)
             results = current()
             rec['sig'] = _sig(card, results)
+            rec['chunk_sigs'] = [_sig(card, c) for c in _chunks(card, results)[1]]
             if not rec['errors']:
                 block_controller._save_json(_path(card), rec)
     results = copy.deepcopy(results)
@@ -207,7 +230,8 @@ def finalize(card, cfg, load, syn=None, validation=None, expected=None, workers=
     applied, rejected = [], []
     for e in rec.get('edits') or []:
         r = by_key.get(str(e.get('key')))
-        why = edit_problem(card, r['analysis'], e) if r else 'test bulunamadi'
+        why = ('test bulunamadi' if not r else 'metin elle duzenlenmis' if r.get('edit')
+               else edit_problem(card, r['analysis'], e))
         if why:
             rejected.append(dict(e, why=why))
         else:
@@ -217,7 +241,8 @@ def finalize(card, cfg, load, syn=None, validation=None, expected=None, workers=
     for r in results:
         key, reasons = str(r['occurrence_key']), []
         cc = evidence.condition_card(card, str(r['test']), key)
-        if agentic.load_cached(card, key, cc) is None:
+        stale = agentic.load_cached(card, key, cc) is None
+        if stale:
             reasons.append('Girdi değişmiş; analiz güncel değil.')
         if agentic.needs_repair(r.get('deterministic_issues'), r.get('verifier')):
             reasons.append('Denetim bulguları giderilemedi.')
@@ -225,13 +250,16 @@ def finalize(card, cfg, load, syn=None, validation=None, expected=None, workers=
         reasons += ['Son kontrol: %s' % x['issue'] for x in rec.get('issues') or []
                     if str(x.get('key')) == key and x.get('status') != 'resolved']
         r['review_reasons'] = reasons
+        # onay kontrollerin itirazini kapatir; girdisi degisen sonucu gecerli kilmaz
+        open_ = bool(reasons) and (stale or not r.get('approved'))
         f = cc.get('facts') or {}
         tests.append({
             'key': key, 'test': r['test'], 'order': program.index(key),
             'description': (cc.get('execution_step') or {}).get('description'),
             'sequence': (cc.get('occurrence') or {}).get('sequence'),
             'is_group': (cc.get('occurrence') or {}).get('is_container'),
-            'status': 'incele' if reasons else 'onayli', 'review_reasons': reasons,
+            'status': 'incele' if open_ else 'onayli', 'review_reasons': reasons,
+            'manual': manual.marks(r), 'input_changed': stale, 'text_version': r.get('edited_at'),
             'mode': cc.get('mode'), 'intent': cc.get('intent'), 'nets': cc.get('nets'),
             'instrument': (cc.get('instrument') or {}).get('device'),
             'limit': {k: f.get(k) for k in ('limit_text', 'lo', 'hi', 'unit', 'unit_note',

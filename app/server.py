@@ -32,6 +32,7 @@ import card_info  # noqa: E402
 import demo_model  # noqa: E402
 import evidence  # noqa: E402
 import keystore  # noqa: E402
+import manual  # noqa: E402
 
 STATIC = os.path.join(ROOT, 'app', 'static')
 DATA = os.path.join(ROOT, 'data')
@@ -375,7 +376,7 @@ def run_info(rid):
     last = ''
     if p is None and beat < ALIVE_S:
         last = _last_type(os.path.join(d, 'events.jsonl'))
-    meta['alive'] = (p.poll() is None if p else beat < ALIVE_S and last not in ('run_end', 'stopped'))
+    meta['alive'] = (p.poll() is None if p else beat < ALIVE_S and last not in ('run_end', 'stopped', 'manual'))
     return meta
 
 
@@ -418,19 +419,26 @@ def start_run(d, port):
             args += ['--exact-keys', '--tests', ','.join(tests)]
         else:
             args.append('--all-numbered')
-        again = d.get('restart')        # yalniz bu test islenir, digerleri kayitli haliyle ekranda durur
+        by_hand = d.get('manual')       # elle duzenlenen veya ozgune donen test: yalniz denetimi yenilenir
+        again = d.get('restart') or (by_hand or {}).get('test')     # yalniz bu test islenir, digerleri kayitli haliyle ekranda durur
         if again:
             if again not in (tests or known):
                 raise Bad('Test bulunamadı.', 404)
-            args += ['--restart', again]
+            args += [] if by_hand else ['--restart', again]
         elif demo:
+            _ask_before_losing(card, known, demo, d)
             demo_model.reset()
             shutil.rmtree(DEMO_OUTPUT, ignore_errors=True)
+        lost = [again] if again and not by_hand else (tests or known) if d.get('force') and not demo else []
+        _ask_before_losing(card, lost, demo, d)
         if (d.get('force') or demo) and not again:
             args.append('--force')
         rid = time.strftime('%Y%m%d-%H%M%S') + '-' + uuid.uuid4().hex[:4]
         rd = os.path.join(runs_dir(), rid)
         os.makedirs(os.path.join(rd, 'restart'))        # kosu surerken yeniden baslatma istekleri
+        if by_hand:
+            keystore.write_json(os.path.join(rd, 'manual.json'), by_hand)
+            args += ['--manual', os.path.join(rd, 'manual.json')]
         env['TESTANALIZ_EVENTS'] = os.path.join(rd, 'events.jsonl')
         open(env['TESTANALIZ_EVENTS'], 'w').close()
         flags = {}
@@ -455,17 +463,104 @@ def restart_test(d, port):
     card, key, demo = safe(d.get('card'), 'kart numarası'), safe(d.get('test'), 'test'), bool(d.get('demo'))
     cur = latest_run()
     if not cur or not cur['alive']:
-        return dict(start_run({'card': card, 'demo': demo, 'tests': d.get('tests') or [key], 'restart': key},
-                              port), started=True)
+        return dict(start_run({'card': card, 'demo': demo, 'tests': d.get('tests') or [key], 'restart': key,
+                               'drop_manual': d.get('drop_manual')}, port), started=True)
     if cur['card'] != card or cur['demo'] != demo:
         raise Bad('Şu an başka bir analiz sürüyor (%s). O bitince yeniden başlatabilirsiniz.' % cur['card'], 409)
     if key not in {t['key'] for t in card_tests(card)['tests']}:
         raise Bad('Test bulunamadı.', 404)
+    _ask_before_losing(card, [key], demo, d)
     try:
         open(os.path.join(runs_dir(), cur['id'], 'restart', key), 'w').close()
     except OSError:         # motor klasoru sildi: artik istek almiyor
         raise Bad('Analiz şu an kapanıyor. Birkaç saniye sonra yeniden deneyin.', 409) from None
     return {'id': cur['id'], 'started': False}
+
+
+def _ask_before_losing(card, keys, demo, d):
+    """Yeniden analiz elle yapilan duzenleme ve onayi siler: kullanici bilerek istemis olmali."""
+    if d.get('drop_manual'):
+        return
+    mine = [k for k in keys if manual.marks(_result(card, k, demo) or {})]
+    if mine:
+        raise Bad('Yeniden analiz, elle yaptığınız düzenlemeyi veya onayı siler (%s).' % ', '.join(
+            k.split('__')[0] for k in mine[:10]) + (' ve %d test daha.' % (len(mine) - 10) if len(mine) > 10 else ''),
+            409, manual=True)
+
+
+def _why_locked(r, rep):
+    """Duzenle ve Onayla neden kapali? Aciksa bos. Rapor, blok kontrolcu ve son kontrol bittikten sonra yazilir:
+    icinde bu sonuc varsa hicbir ajan metni artik degistirmeyecektir."""
+    if r.get('incomplete') or (r.get('analysis') or {}).get('error'):
+        return 'Bu testin tamamlanmış bir sonucu yok.'
+    if not rep or (rep.get('analyzed_at'), rep.get('text_version')) != (r.get('at'), r.get('edited_at')):
+        return 'Blok kontrolcü ve son kontrol bu sonucu henüz okumadı; analiz tamamlanınca açılır.'
+    if rep.get('input_changed'):
+        return 'Testin girdisi değişmiş; önce yeniden analiz edin.'
+    return ''
+
+
+def _reported(card, key, demo):
+    try:
+        return next((t for t in report(card, demo)['tests'] if t['key'] == key), None)
+    except Bad:
+        return None
+
+
+def by_hand(d, port):
+    """Duzenle, ozgune don, yeniden kontrol et: verifier, blok ve son kontrol calisir. Onayla ve geri al:
+    hicbir model calismaz, yalniz rapor yenilenir."""
+    card, key, demo = safe(d.get('card'), 'kart numarası'), safe(d.get('test'), 'test'), bool(d.get('demo'))
+    action = d.get('action')
+    if action not in ('edit', 'restore', 'check', 'approve', 'unapprove'):
+        raise Bad('Geçersiz işlem.')
+    cur = latest_run()
+    if cur and cur['alive']:
+        raise Bad('Analiz sürüyor. Bitince düzenleyebilir veya onaylayabilirsiniz.', 409)
+    r = _result(card, key, demo)
+    if not r:
+        raise Bad('Bu testin sonucu henüz yok.', 404)
+    why = _why_locked(r, _reported(card, key, demo)) if action in ('edit', 'approve') else ''
+    if why:
+        raise Bad(why, 409)
+    job = {'test': key, 'action': action}
+    if action in ('approve', 'unapprove'):
+        return _approve(card, job, demo)
+    if action == 'edit':
+        try:
+            manual.merge(r['analysis'], d.get('fields'))
+        except ValueError as e:
+            raise Bad(str(e)) from None
+        job['fields'] = d['fields']
+    return dict(start_run({'card': card, 'demo': demo, 'tests': d.get('tests') or [key], 'manual': job}, port),
+                started=True)
+
+
+def _approve(card, job, demo):
+    env = dict(os.environ, PYTHONIOENCODING='utf-8', PYTHONUTF8='1', **(
+        {'TESTANALIZ_OUTPUT': DEMO_OUTPUT} if demo else {}))
+    env.pop('TESTANALIZ_EVENTS', None)
+    path = os.path.join(OUTPUT, 'elle_onay.json')
+    with _start_lock:
+        cur = latest_run()
+        if cur and cur['alive']:
+            raise Bad('Analiz sürüyor. Bitince onaylayabilirsiniz.', 409)
+        keystore.write_json(path, job)
+        p = subprocess.run([sys.executable, '-X', 'utf8', os.path.join(ROOT, 'agent', 'run_agentic.py'), '--cards', card,
+                            '--render-only', '--manual', path], cwd=ROOT, env=env, stdin=subprocess.DEVNULL,
+                           capture_output=True, encoding='utf-8', errors='replace',
+                           creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == 'win32' else 0)
+        if p.returncode:
+            raise Bad('Kaydedilemedi: %s' % (p.stderr or p.stdout).strip()[-200:], 500)
+        doc = report(card, demo)
+        t = next(t for t in doc['tests'] if t['key'] == job['test'])
+        if cur and cur['card'] == card and cur['demo'] == demo:     # canli ekran da yeni durumu gostersin
+            row = {'t': round(time.time(), 2), 'type': 'manual', 'key': job['test'], 'status': t['status'],
+                   'approved': bool((t['manual'] or {}).get('approved')), 'counts': doc['counts'],
+                   'handoff': doc['handoff']}
+            with open(os.path.join(runs_dir(), cur['id'], 'events.jsonl'), 'a', encoding='utf-8') as f:
+                f.write(json.dumps(row, ensure_ascii=False) + '\n')
+    return {'status': t['status']}
 
 
 def stop_run(rid):
@@ -540,17 +635,36 @@ def report(card, demo):
         raise Bad('Bu kart için henüz rapor yok.', 404) from None
 
 
-def test_result(card, key, demo):
-    base = DEMO_OUTPUT if demo else OUTPUT
-    path = os.path.join(base, 'results', safe(card, 'kart numarası'), safe(key, 'test') + '.json')
+def _result(card, key, demo):
+    path = os.path.join(DEMO_OUTPUT if demo else OUTPUT, 'results', safe(card, 'kart numarası'), safe(key, 'test') + '.json')
     try:
         with open(path, encoding='utf-8') as f:
-            r = json.load(f)
+            return json.load(f)
     except (OSError, ValueError):
-        raise Bad('Bu testin sonucu henüz yok.', 404) from None
+        return None
+
+
+def test_result(card, key, demo):
+    r = _result(card, key, demo)
+    if r is None:
+        raise Bad('Bu testin sonucu henüz yok.', 404)
     cc, a, v = r.get('condition_card') or {}, r.get('analysis') or {}, r.get('verifier') or {}
     f, ex = cc.get('facts') or {}, cc.get('execution_step') or {}
-    return {'key': key, 'test': r.get('test'), 'description': ex.get('description'),
+    rep = _reported(card, key, demo)
+    if rep and (rep.get('analyzed_at'), rep.get('text_version')) == (r.get('at'), r.get('edited_at')):
+        a = dict(rep['analysis'], _meta=a.get('_meta'))     # son kontrolun dil duzeltmeleri de gorunsun
+    else:
+        rep = None
+    meta, model = a.get('_meta') or {}, (settings()['roles']['main'] or {}).get('model')
+    first = (r.get('edit') or {}).get('original') or {}
+    return {
+            'manual': manual.marks(r), 'locked': _why_locked(r, rep), 'reasons': (rep or {}).get('review_reasons') or [],
+            'recheck': bool(r.get('edit')) and (bool(v.get('pending')) or not rep),
+            'original': {k: x for k, x in (first.get('analysis') or {}).items() if k != '_meta'} or None,
+            # sonuc hangi modelle ve hangi teste ozel bilgiyle yazildi? Eski kayitta yoksa bilinmez.
+            'new_model': model if not demo and model and meta.get('model') and meta['model'] != model else '',
+            'new_info': 'test_info' in meta and meta['test_info'] != card_info.mark(card_info.read(card, key)),
+            'key': key, 'test': r.get('test'), 'description': ex.get('description'),
             'sequence': (cc.get('occurrence') or {}).get('sequence'), 'mode': cc.get('mode'),
             'nets': cc.get('nets'), 'limit': f.get('limit_text'),
             'instrument': (cc.get('instrument') or {}).get('device'),
@@ -670,6 +784,7 @@ class Handler(BaseHTTPRequestHandler):
                                                      str(d.get('test') or '')),
               '/api/start': lambda: start_run(d, port),
               '/api/restart': lambda: restart_test(d, port),
+              '/api/manual': lambda: by_hand(d, port),
               '/api/stop': lambda: stop_run(safe(d.get('id'), 'koşu'))}.get(self.path)
         if not fn:
             raise Bad('Bulunamadı.', 404)

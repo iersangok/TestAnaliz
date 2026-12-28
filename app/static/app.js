@@ -76,7 +76,7 @@ function apply(e) {
       S.tasks.set(e.id, {...e, t0: e.t, t1: null, label: lab, name: KIND[e.kind], base: e.timeout || S.info?.timeouts?.[{blok: 'block', son: 'final'}[e.kind] || 'main'], attempt: 1, rate: [], toolT: [], chars: 0, seen: e.t, back: !!e.source, tail: '', text: '', doing: 'cevap bekleniyor'});
       if (T) { T.st = e.kind; T.round = e.round || 1; if (e.kind === 'analist' && T.round === 1) T.again = false; }
       if (e.kind === 'blok') { S.blocksDone.delete(e.tests[0]); e.tests.forEach(t => S.audited.delete(t)); }
-      if (e.kind === 'blok') log(e, lab + ' denetleniyor (' + e.tests.length + ' test).');
+      if (e.kind === 'blok') log(e, lab + (e.changed ? ': yalnız ' + e.changed.map(testNo).join(', ') + ' değişikliği denetleniyor.' : ' denetleniyor (' + e.tests.length + ' test).'));
       break; }
     case 'call': if (k) { if (e.n > 1) mark(k, '[' + e.n + '. çağrı]'); k.call = e.n; k.maxCall = e.max; k.seen = e.t; k.chars0 = 0; k.attempt = 1; k.limit = k.base; k.doing = 'cevap bekleniyor'; } break;
     case 'tool': if (k) { mark(k, '[' + (e.name === 'submit_analysis' ? 'analizi teslim etti' : 'araç: ' + e.name + ' ' + e.args) + ']'); k.toolT.push(e.t); k.seen = e.t; k.doing = e.name === 'submit_analysis' ? 'analizi teslim etti' : 'araç: ' + e.name + ' ' + e.args; } break;
@@ -95,16 +95,20 @@ function apply(e) {
       k.t1 = e.t; k.error = e.error; write(k, ''); if (e.aborted) { k.aborted = true; mark(k, '[yeniden başlatma için kesildi]'); } S.tokIn += e.tokens_in; S.tokOut += e.tokens_out;
       k.failed = !!e.error || e.ok === false || (k.kind !== 'verifier' && e.issues > 0);
       if (k.kind === 'verifier' && e.ok === false) { S.returns++; log(e, k.label + ': verifier ' + e.issues + ' sorun buldu' + quote(e.messages), 'back'); }
+      if (e.full_audit && !e.error) log(e, k.label + ': değişiklik için tam denetim gerekiyor.');
       if (k.kind === 'son') S.finalsDone++;
       if (e.error) log(e, k.label + ' ' + k.name + ' hatası: ' + e.error, true); } break;
     case 'rules': if (e.issues) log(e, testNo(e.key) + ': kural kontrolü ' + e.issues + ' bulgu' + quote(e.messages), 'back'); break;
     case 'test': if (T) {
-      T.st = e.incomplete ? 'wait2' : e.ok ? 'ok' : 'review'; T.cached = e.cached; T.error = null; T.done = !e.incomplete; if (T.done) T.ver = (T.ver || 0) + 1;
+      T.st = e.incomplete ? 'wait2' : e.ok ? 'ok' : 'review'; T.cached = e.cached; T.edited = !!e.edited; T.approved = !!e.approved; T.error = null; T.done = !e.incomplete; if (T.done) T.ver = (T.ver || 0) + 1;
       const ret = !e.incomplete && T.back?.st === 'open'; if (ret) T.back.st = e.ok ? 'fixed' : 'failed';
-      if (!e.incomplete && !e.cached && T.logged !== e.rounds) { T.logged = e.rounds;
+      if (e.edited && !e.cached) log(e, testNo(e.key) + (e.ok ? ' elle düzenlendi, verifier itiraz etmedi.' : ' elle düzenlendi, verifier itirazı var.'), e.ok ? '' : 'err');
+      else if (!e.incomplete && !e.cached && T.logged !== e.rounds) { T.logged = e.rounds;
         log(e, testNo(e.key) + (e.ok ? ret ? ' düzeltildi ve onaylandı' : ' onaylandı' : ' denetimden geçemedi, incelenecek') + (e.rounds ? ' (' + (e.rounds + 1) + '. tur).' : '.'), e.ok ? ret && 'good' : 'err'); } } break;
     case 'test_error': if (T) { T.st = e.kept || 'error'; T.done = true; T.again = false; T.error = e.error; } S.errors++;
-      log(e, testNo(e.key) + (e.kept ? ' yeniden analiz edilemedi, eski sonuç duruyor: ' : ' analiz edilemedi: ') + e.error, true); break;
+      log(e, testNo(e.key) + (T?.edited ? ' düzenlemesi denetlenemedi, metniniz duruyor: ' : e.kept ? ' yeniden analiz edilemedi, eski sonuç duruyor: ' : ' analiz edilemedi: ') + e.error, true); break;
+    case 'manual': if (T) Object.assign(T, {st: e.status === 'incele' ? 'review' : 'ok', approved: e.approved, ver: (T.ver || 0) + 1});
+      if (S.report) Object.assign(S.report, {counts: e.counts, handoff: e.handoff}); log(e, testNo(e.key) + (e.approved ? ' elle onaylandı.' : ' testinin elle onayı geri alındı.')); break;
     case 'restart': if (T) Object.assign(T, {again: true, done: false, cached: false, back: null, logged: null, error: null});
       log(e, testNo(e.key) + (e.running ? ' kesildi, baştan başlayacak.' : ' yeniden başlatma sırasına alındı.')); break;
     case 'retry_failed': for (const key of e.keys) { const t = S.tests.get(key); if (t) Object.assign(t, {st: 'wait', done: false}); }
@@ -116,8 +120,8 @@ function apply(e) {
     case 'block': S.blocksDone.add(e.tests[0]);
       e.tests.forEach(t => S.audited.add(t));
       if (!e.cached) for (const f of e.findings) { const t = S.tests.get(f.occurrence_key);   // analiste donmeyi bekleyen test
-        if (t && !t.group && /major|critical/.test(f.severity) && t.back?.st !== 'open') t.back = {source: 'block_controller', st: 'caught'}; }
-       log(e, chunkLabel(e.family, e.tests) + (e.error ? ' denetlenemedi: ' + e.error : ' denetlendi, ' + (e.findings.length ? e.findings.length + ' bulgu: ' + e.findings[0].issue : 'bulgu yok.')), !!e.error); break;
+        if (t && !t.group && !t.edited && !t.approved && /major|critical/.test(f.severity) && t.back?.st !== 'open') t.back = {source: 'block_controller', st: 'caught'}; }
+       log(e, chunkLabel(e.family, e.tests) + (e.error ? ' denetlenemedi: ' + e.error : (e.quick && !e.cached ? ' için değişiklik denetlendi, ' : ' denetlendi, ') + (e.findings.length ? e.findings.length + ' bulgu: ' + e.findings[0].issue : 'bulgu yok.')), !!e.error); break;
     case 'timing': for (const [k, r] of Object.entries(e.kinds)) if (r.median != null) log(e, 'Süre, ' + KIND[k] + ': ' + r.calls + ' çağrı, ortanca ' + dur(r.median) + ', en uzun ' + dur(r.max) + (r.timeouts ? ', ' + r.timeouts + ' zaman aşımı' : '') + '.'); break;
     case 'final_chunks': S.finals = e.count; S.finalsDone = 0; break;
     case 'error': S.errors++; log(e, 'Hata: ' + e.error, true); break;
@@ -290,13 +294,14 @@ function drawMatrix(big) {
 }
 const BACK = {caught: 'blokta hata bulundu, analiste dönecek', open: 'analiste geri döndü', fixed: 'geri dönüp düzeldi', failed: 'geri döndü, düzelmedi'};
 const again = t => t.again && !S.end;
+const hand = t => t.approved ? 'elle onaylandı' : t.edited ? 'elle düzenlendi' : '';
 function cell(t, big, aud) {
   const r = t.back?.st, rc = again(t) ? ' again' : r ? ' r-' + r : '';
   const busy = t.st === 'analist' || t.st === 'verifier';
-  if (big) return el('button', {class: 'cell ' + t.st + rc + (aud ? ' aud' : ''), 'data-key': t.key, title: label(t.key) + ' ' + (again(t) ? 'yeniden başlayacak' : CELL[t.st]) + (busy && t.round > 1 ? ', ' + t.round + '. tur' : '') + (aud ? ', blok kontrolcüde' : '') + (r ? ', ' + BACK[r] : '') + '\n' + t.desc + (t.limit ? '\nLimit: ' + t.limit : '')},
-    (r === 'open' ? '← ' : '') + label(t.key) + (again(t) ? ' ↻' : r === 'fixed' ? ' ✓' : r === 'caught' || t.st === 'review' || t.st === 'error' ? ' !' : ''));
-  return el('button', {class: 'cell ' + t.st + rc + (aud ? ' aud' : ''), title: t.desc + (t.limit ? '\nLimit: ' + t.limit : ''), 'data-key': t.key},
-    el('b', {}, label(t.key)), el('small', {}, again(t) ? 'sırada ↻' : r === 'caught' ? 'hata bulundu !' : r === 'fixed' ? 'düzeldi ✓' : (r === 'open' ? '← ' : '') + CELL[t.st] + (busy && t.round > 1 ? ' T' + t.round : t.st === 'ok' && t.cached ? ', kayıtlı' : '')));
+  if (big) return el('button', {class: 'cell ' + t.st + rc + (aud ? ' aud' : ''), 'data-key': t.key, title: label(t.key) + ' ' + (again(t) ? 'yeniden başlayacak' : CELL[t.st]) + (busy && t.round > 1 ? ', ' + t.round + '. tur' : '') + (aud ? ', blok kontrolcüde' : '') + (r ? ', ' + BACK[r] : '') + (hand(t) ? ', ' + hand(t) : '') + '\n' + t.desc + (t.limit ? '\nLimit: ' + t.limit : '')},
+    (r === 'open' ? '← ' : '') + label(t.key) + (hand(t) ? ' ✎' : '') + (again(t) ? ' ↻' : r === 'fixed' ? ' ✓' : r === 'caught' || t.st === 'review' || t.st === 'error' ? ' !' : ''));
+  return el('button', {class: 'cell ' + t.st + rc + (aud ? ' aud' : ''), title: t.desc + (hand(t) ? '\n' + hand(t) : '') + (t.limit ? '\nLimit: ' + t.limit : ''), 'data-key': t.key},
+    el('b', {}, label(t.key)), el('small', {}, again(t) ? 'sırada ↻' : r === 'caught' ? 'hata bulundu !' : r === 'fixed' ? 'düzeldi ✓' : (r === 'open' ? '← ' : '') + CELL[t.st] + (busy && t.round > 1 ? ' T' + t.round : t.st === 'ok' && hand(t) ? ' ✎' : t.st === 'ok' && t.cached ? ', kayıtlı' : '')));
 }
 function render() {
   if (!S) { $('h-main').textContent = 'Süren analiz yok'; $('h-sub').textContent = 'Yeni analiz ekranından başlatın.';
@@ -309,7 +314,7 @@ function render() {
   for (const x of ['h-main', 'rb-clock']) $(x).classList.toggle('lost', live && !!S.lost);
   $('h-main').textContent = a; $('h-sub').textContent = b + (S.run.demo ? ' Bu bir demo, metinler gerçek analiz değildir.' : '');
   if (view !== 'live') return;
-  const act = (S.end || '') + S.run.id; if ($('h-actions').dataset.s !== act) { $('h-actions').dataset.s = act; say('h-msg');
+  const act = (S.end || '') + S.run.id + !!S.report?.handoff?.ready; if ($('h-actions').dataset.s !== act) { $('h-actions').dataset.s = act; say('h-msg');
     $('h-actions').replaceChildren(...(S.report && S.end ? [el('button', {class: 'primary', onclick: () => showResults(S.run.card, S.run.demo)}, 'Sonuçları aç'), handoffButton(S.report.handoff, S.run.demo, t => say('h-msg', t))] : []),
       ...(S.end ? [el('button', {onclick: () => go('setup')}, 'Yeni analiz')] : [])); }
   drawPath(); drawPan(); drawBar();
@@ -419,8 +424,10 @@ function openNote(t) {
   return showNote(t, card, info.tests?.[t.key] || '');
 }
 async function showNote(t, of, text) {
-  const me = note = {card: of, key: t.key, saved: text, done: t.done}; me.first = me.saved;
-  $('n-head').textContent = label(t.key) + ' ' + t.desc; $('n-text').value = me.saved; say('n-state'); drawRefs('n-refs', {}); $('n-warn').textContent = '';
+  const me = note = {card: of, key: t.key, saved: text, box}; me.first = me.saved;
+  $('n-head').textContent = label(t.key) + ' ' + t.desc; $('n-text').value = me.saved; say('n-state'); drawRefs('n-refs', {}); drawNoteBar();
+  $('n-when').textContent = !box ? 'Bu bilgi, test analiz edilince kullanılır.' + (t.done ? ' Testin kayıtlı sonucu var; Analizi başlat’a bastığınızda bu test yeniden analiz edilir.' : '')
+    : 'Bu bilgi ancak test yeniden analiz edilince kullanılır. “Yalnız kaydet” derseniz şimdiki sonuç değişmez.';
   $('note').showModal(); $('n-text').focus();
   if (me.saved) try { const d = await api('/api/card_info?card=' + encodeURIComponent(me.card) + '&test=' + encodeURIComponent(me.key)); if (note === me && $('n-text').value.trim() === d.text) drawRefs('n-refs', d); } catch { /* taninan malzeme listesi olmadan da yazilir */ }
 }
@@ -429,14 +436,20 @@ async function saveNote() {
   if (!of || text.trim() === of.saved) return;
   try { const d = await api('/api/card_info', {card: of.card, test: of.key, text}); of.saved = d.text;
     if (info.card === of.card) { info.tests = d.tests; drawNotes(); }
-    if (box?.key === of.key && S.run.card === of.card) { box.changed ||= of.saved !== of.first; box.note = of.saved; drawBar(); }
-    if (note === of) { say('n-state', $('n-text').value.trim() === of.saved ? 'Kaydedildi' : '', 'good'); drawRefs('n-refs', d);
-      $('n-warn').textContent = of.saved === of.first ? '' : box ? 'Kullanılması için Tamam’a, ardından Yeniden başlat’a basın.' : app.run?.alive && app.run.card === of.card && !S?.end ? 'Süren analizde kullanılması için testi Canlı ekrandaki Testler sekmesinden yeniden başlatın.' : of.done ? 'Bilgi değiştiği için bu testin kayıtlı analizi kullanılmaz; test yeniden analiz edilir.' : ''; } }
+    if (box?.key === of.key && S.run.card === of.card) { box.changed = of.saved !== box.first; box.note = of.saved; if (!box.form) box.ver = null; drawBar(); }
+    if (note === of) { say('n-state', $('n-text').value.trim() === of.saved ? 'Kaydedildi' : '', 'good'); drawRefs('n-refs', d); } }
   catch (e) { if (note === of) say('n-state', 'Kaydedilemedi: ' + e.message, 'err'); throw e; }
 }
 /* Kaydedilemeyen metin kaybolmasin: pencere yalniz kayit bitince kapanir. */
 const closeNote = () => saveNote().then(() => $('note').close()).catch(() => {});
-$('n-text').addEventListener('input', () => { say('n-state'); clearTimeout(noteTimer); noteTimer = setTimeout(() => saveNote().catch(() => {}), 700); });
+/* Yeniden baslatma yalniz canli ekranda; onayli testte ancak kullanilmamis bilgi varsa anlamli. */
+function drawNoteBar() {
+  const t = note?.box && S?.tests.get(note.key), b = $('n-again'); b.hidden = !t; $('n-close').textContent = t ? 'Yalnız kaydet' : 'Kaydet'; $('n-close').classList.toggle('primary', !t);
+  if (t) { b.disabled = again(t) || note.box.busy || (t.st === 'ok' && !note.box.d?.new_info && $('n-text').value.trim() === note.first);
+    b.title = b.disabled ? again(t) ? 'Yeniden başlatma zaten sırada.' : 'Yeni bilgi yazınca açılır.' : ''; }
+}
+$('n-again').addEventListener('click', async () => { const me = note; try { await saveNote(); } catch { return; } $('note').close(); if (box && box === me.box) restart(); });
+$('n-text').addEventListener('input', () => { say('n-state'); drawNoteBar(); clearTimeout(noteTimer); noteTimer = setTimeout(() => saveNote().catch(() => {}), 700); });
 $('n-close').addEventListener('click', closeNote); $('note').addEventListener('cancel', e => { e.preventDefault(); closeNote(); });
 $('note').addEventListener('pointerdown', e => { if (e.target === $('note')) { const r = $('note').getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) closeNote(); } });
 function noteButton(t) {
@@ -474,7 +487,9 @@ async function start(demo) {
     await saveInfo();
     if (!demo) { if (!picked.size) throw new Error('En az bir test seçin.');
       await api('/api/settings', {workers: $('s-workers').value, block_workers: $('s-bworkers').value, card_context: $('s-ctx').checked}); }
-    await api('/api/start', demo ? {demo: true} : {card, tests: [...picked], force: $('s-force').checked});
+    const body = demo ? {demo: true} : {card, tests: [...picked], force: $('s-force').checked};
+    try { await api('/api/start', body); }
+    catch (e) { if (!e.manual) throw e; if (!confirm(e.message + ' Devam edilsin mi?')) { $('start').disabled = $('demo').disabled = false; return; } await api('/api/start', {...body, drop_manual: true}); }
     await refresh(); attach(app.run); go('live');
   } catch (e) { say('s-msg', e.message, 'err'); if (e.need === 'models') { go('models'); say('r-msg', e.message, 'err'); } }
   $('start').disabled = $('demo').disabled = false;
@@ -649,7 +664,7 @@ function drawList() {
   const only = $('r-only').checked, q = $('r-find').value.trim().toLocaleLowerCase('tr'), big = R.doc.tests.length > BIG;
   const hit = t => (!only || t.status === 'incele') && (!q || (label(t.key) + ' ' + (t.description || '')).toLocaleLowerCase('tr').includes(q));
   const shown = R.doc.tests.filter(hit), row = t => el('button', {class: t.status === 'incele' ? 'review' : '', 'aria-current': t.key === R.key ? 'true' : null, onclick: () => pick(t.key)},
-    el('b', {}, label(t.key)), t.description || '', el('span', {}, t.status === 'incele' ? 'incele' : 'onaylı'));
+    el('b', {}, label(t.key)), t.description || '', el('span', {}, t.status === 'incele' ? 'incele' : t.manual ? t.manual.approved ? 'elle onaylı' : 'elle düzenlendi' : 'onaylı'));
   const top = $('r-list').scrollTop;
   $('r-list').replaceChildren(el('button', {'aria-current': R.key ? null : 'true', onclick: overview}, el('b', {}, 'Kart'), 'Kart özeti', el('span')),
     ...(big ? [...grouped(shown)].map(([g, ts]) => { const bad = ts.filter(t => t.status === 'incele').length;
@@ -667,7 +682,7 @@ async function pick(key) {
   R.key = key; drawList(); const me = R, t = R.doc.tests.find(x => x.key === key), names = namesOf(R.card); let d = {};
   try { d = await api('/api/test?card=' + encodeURIComponent(R.card) + '&key=' + encodeURIComponent(key) + (R.demo ? '&demo=1' : '')); } catch { /* rapor tek basina yeter */ }
   const known = await names; if (me !== R || R.key !== key) return;    // bu arada baska test secilmis olabilir
-  $('r-detail').replaceChildren(detail({...d, test: t.test, key, description: t.description, sequence: t.sequence, limit: t.limit.limit_text, nets: t.nets, instrument: t.instrument, analysis: t.analysis, reasons: t.review_reasons, rounds: (t.repair_rounds || 0) + 1}, known));
+  $('r-detail').replaceChildren(detail({...d, test: t.test, key, description: t.description, sequence: t.sequence, limit: t.limit.limit_text, nets: t.nets, instrument: t.instrument, analysis: t.analysis, manual: t.manual, reasons: t.review_reasons, rounds: (t.repair_rounds || 0) + 1}, known));
 }
 /* Metinde gecen malzeme ve hat adlari renklenir. Adlar kartin sematiginden gelir: baska kelime boyanmaz. */
 const nameCache = new Map();
@@ -696,32 +711,39 @@ function detail(d, names) {
   const a = d.analysis || {}, f = [['Limit', d.limit], ['Ağ', list(d.nets).join(', ')], ['Cihaz', d.instrument], ['Tur', d.rounds], ['Araç sorgusu', d.tools]].filter(x => x[1]);
   const sec = (t, v) => txt(v) ? [el('h3', {}, t), el('p', {}, T(txt(v)))] : [];
   const why = d.reasons?.length ? d.reasons : [], issues = list(d.issues).filter(i => /critical|major/i.test(i.severity));
-  return el('div', {class: 'doc'}, el('h2', {}, label(d.key) + ' ' + (d.description || '')), el('p', {class: 'muted'}, d.sequence || ''),
-    el('div', {class: 'facts'}, f.map(([t, v]) => el('div', {}, el('span', {}, t), el('b', {}, t === 'Ağ' ? T(v) : String(v))))),
-    why.length || issues.length ? el('div', {class: 'warn'}, el('b', {}, d.incomplete ? 'Düzeltme sürüyor' : 'İncelenmeli'), el('ul', {}, [...why, ...issues.map(i => txt(i.message))].map(x => el('li', {}, T(x))))) : null,
-    a.error ? sec('Analiz üretilemedi', a.error) : null, sec('Testte yapılan', a.q1), sec('Şematikteki karşılığı', a.q2), sec('Amaç ve özet', a.q3),
+  const m = d.manual || {}, day = x => new Date(x.replace(' ', 'T')).toLocaleString('tr', {dateStyle: 'long', timeStyle: 'short'}), warn = [...new Set([...why, ...issues.map(i => txt(i.message))])];
+  const body = a => [sec('Testte yapılan', a.q1), sec('Şematikteki karşılığı', a.q2), sec('Amaç ve özet', a.q3),
     list(a.q4).length ? [el('h3', {}, 'Kontrol edilen malzemeler'), el('table', {}, el('tbody', {}, list(a.q4).map(r => el('tr', {}, el('td', {}, T(r.ref)), el('td', {}, r.pin ? 'bacak ' + r.pin : ''), el('td', {}, T(r.reason))))))] : null,
     list(a.q5).length ? [el('h3', {}, 'Test kalırsa kontrol sırası'), el('ol', {}, list(a.q5).map(x => el('li', {}, T(txt(x)))))] : null,
-    sec('Önceki testlerin etkisi', a.q6_prev), sec('Sonraki testlere etkisi', a.q6_next),
+    sec('Önceki testlerin etkisi', a.q6_prev), sec('Sonraki testlere etkisi', a.q6_next)];
+  return el('div', {class: 'doc'}, el('h2', {}, label(d.key) + ' ' + (d.description || '')), el('p', {class: 'muted'}, d.sequence || ''),
+    m.edited ? el('p', {class: 'mark'}, 'Elle düzenlendi, ' + day(m.edited)) : null, m.approved ? el('p', {class: 'mark'}, 'Elle onaylandı, ' + day(m.approved)) : null,
+    el('div', {class: 'facts'}, f.map(([t, v]) => el('div', {}, el('span', {}, t), el('b', {}, t === 'Ağ' ? T(v) : String(v))))),
+    warn.length ? el('div', {class: 'warn' + (m.approved ? ' told' : '')}, el('b', {}, d.incomplete ? 'Düzeltme sürüyor' : m.approved ? 'Kontrollerin itirazı (siz onayladınız)' : 'İncelenmeli'), el('ul', {}, warn.map(x => el('li', {}, T(x))))) : null,
+    a.error ? sec('Analiz üretilemedi', a.error) : null, body(a),
     list(a.open_questions).length ? [el('h3', {}, 'Açık sorular'), el('ul', {}, list(a.open_questions).map(x => el('li', {}, T(txt(x)))))] : null,
-    list(d.triggers).length ? [el('h3', {}, 'Geri gönderilme nedeni'), el('ul', {}, d.triggers.map(t => el('li', {}, (SOURCE[t.source] || t.source) + ': ', T((t.feedback || '').replace(/^\[[^\]]*\]\s*/, '')))))] : null);
+    list(d.triggers).length ? [el('h3', {}, 'Geri gönderilme nedeni'), el('ul', {}, d.triggers.map(t => el('li', {}, (SOURCE[t.source] || t.source) + ': ', T((t.feedback || '').replace(/^\[[^\]]*\]\s*/, '')))))] : null,
+    d.original ? el('details', {}, el('summary', {}, 'Modelin özgün metni'), body(d.original)) : null);
 }
 /* Canli ekranda teste basinca acilan pencere: sonuc, yeniden baslatma ve teste ozel bilgi. */
 let box = null;
 $('matrix').addEventListener('click', e => {
   const b = e.target.closest('[data-key]'); if (!b) return; b.blur();
-  const me = box = {key: b.dataset.key, ver: null, note: null, changed: false, busy: false};
+  const me = box = {key: b.dataset.key, ver: null, d: null, form: null, note: null, changed: false, busy: false};
   say('d-msg'); $('d-body').replaceChildren(); drawBar(); $('drawer').showModal();
-  api('/api/card_info?card=' + encodeURIComponent(S.run.card) + '&test=' + encodeURIComponent(me.key)).then(d => { if (me === box) { me.note = d.text; drawBar(); } })
+  api('/api/card_info?card=' + encodeURIComponent(S.run.card) + '&test=' + encodeURIComponent(me.key)).then(d => { if (me === box) { me.note = me.first = d.text; drawBar(); } })
     .catch(x => { if (me === box) say('d-msg', x.message, 'err'); });
 });
 async function loadBox(me, t) {
-  me.ver = t.ver || 0;
+  me.ver = boxVer(t);
   const head = [el('h2', {}, label(t.key) + ' ' + t.desc), el('p', {class: 'muted'}, t.limit ? 'Limit ' + t.limit : '')]; let kids;
-  try { kids = [detail(await api('/api/test?card=' + encodeURIComponent(S.run.card) + '&key=' + encodeURIComponent(t.key) + (S.run.demo ? '&demo=1' : '')), await namesOf(S.run.card))]; }
+  let d = null; const ver = me.ver;
+  try { d = await api('/api/test?card=' + encodeURIComponent(S.run.card) + '&key=' + encodeURIComponent(t.key) + (S.run.demo ? '&demo=1' : '')); kids = [detail(d, await namesOf(S.run.card))]; }
   catch (x) { kids = [...head, el('p', {}, x.message)]; }
-  if (me === box) $('d-body').replaceChildren(...kids);
+  if (me === box && me.ver === ver && !me.form) { me.d = d; $('d-body').replaceChildren(...kids); drawBar(); }
 }
+/* Kosu bitince rapor da yazilmistir: kilit ve itirazlar yeniden okunur. */
+const boxVer = t => (t.ver || 0) + '|' + (S.end || '') + S.run.id;
 /* Basinca ne olacagi, basmadan once yazar. */
 function restartNote(t) {
   const o = open(), mine = o.find(k => k.key === t.key), audited = o.some(k => k.kind === 'blok' && k.tests?.includes(t.key));
@@ -733,28 +755,75 @@ function restartNote(t) {
   if (audited) return 'Bloğu şu an denetleniyor. Yeniden başlatırsanız denetim kesilir ve yeni sonuçtan sonra baştan yapılır.';
   return 'İlk boş kanalda baştan analiz edilir.' + (t.st === 'ok' || t.st === 'review' ? ' Yeni sonuç gelene kadar eskisi durur.' : '');
 }
+/* Dugmeler testin durumuna gore degisir: onayli testi ayni bilgiyle yeniden calistirmanin anlami yok. */
 function drawBar() {
   const t = box && S?.tests.get(box.key); if (!t) return;
-  const wait = again(t), b = $('d-again'), n = $('d-note');
-  b.disabled = wait || box.busy; b.textContent = wait ? 'Yeniden başlatma sırada' : t.st === 'wait' && !S.end ? 'Hemen başlat' : 'Yeniden başlat';
+  $('d-bar').hidden = !!box.form; for (const id of ['d-lock', 'd-state']) $(id).hidden = !!box.form; if (box.form) return;
+  const wait = again(t), n = $('d-note'), show = (id, on, off) => { $(id).hidden = !on; $(id).disabled = !!off; }, d = box.d || {};
+  const ok = t.st === 'ok' && !wait, result = ok || t.st === 'review', m = d.manual || {}, stuck = box.busy || !S.end;
+  const lock = !result || m.approved && ok ? '' : !S.end ? t.edited ? 'Metniniz kontrol ediliyor; Düzenle' + (ok ? '' : ' ve Onayla') + ' bitince açılır.' : 'Düzenle' + (ok ? '' : ' ve Onayla') + ', blok kontrolcü ve son kontrol bitince açılır; onlar bu metni hâlâ düzeltebilir.' : d.locked || '';
+  const why = ok ? box.changed || d.new_info ? 'Yeni bilgiyle yeniden analiz et' : S.end && d.new_model ? 'Yeni modelle yeniden analiz et' : '' : 'Yeniden başlat';
+  show('d-edit', result, stuck || !box.d || !!d.locked); $('d-edit').title = $('d-approve').title = lock;
+  show('d-approve', t.st === 'review' && !wait || m.approved, stuck || (!m.approved && (!box.d || !!d.locked))); $('d-approve').textContent = m.approved ? 'Onayı geri al' : 'Onayla';
+  show('d-check', S.end && d.recheck, box.busy); show('d-restore', S.end && m.edited, box.busy); show('d-again', wait || why, wait || box.busy);
+  $('d-again').textContent = wait ? 'Yeniden başlatma sırada' : t.st === 'wait' && !S.end ? 'Hemen başlat' : why;
   if (!n.firstChild) { n.innerHTML = NOTE_ICON; n.append(el('span')); }
-  n.disabled = box.note == null; n.classList.toggle('has', !!box.note); n.title = box.note || ''; n.lastChild.textContent = box.note ? 'Teste özel bilgi var' : 'Teste özel bilgi ekle';
-  $('d-state').textContent = (t.error ? (t.st === 'error' ? 'Analiz edilemedi: ' : 'Son yeniden başlatma başarısız, eski sonuç duruyor: ') + t.error.replace('API hatasi (tum denemeler)', 'model sunucusu bütün denemelerde hata verdi') + '. ' : '') + (wait ? (['son', 'rapor', 'on_analiz'].includes(S.stage) ? 'Süren aşama bitince başlayacak.' : 'Boş kanal bekleniyor.') : (box.changed ? 'Özel bilgi değişti; kullanılması için testi yeniden başlatın. ' : '') + restartNote(t));
-  if (box.ver !== (t.ver || 0)) loadBox(box, t);
+  n.disabled = box.note == null; n.classList.toggle('has', !!box.note); n.title = box.note || ''; n.lastChild.textContent = box.note ? 'Özel bilgi var' : 'Bilgi ekle';
+  $('d-lock').textContent = lock;
+  $('d-state').textContent = (t.error ? (t.st === 'error' ? 'Analiz edilemedi: ' : t.edited ? 'Düzenlemeniz denetlenemedi, metniniz duruyor: ' : 'Son yeniden başlatma başarısız, eski sonuç duruyor: ') + t.error.replace('API hatasi (tum denemeler)', 'model sunucusu bütün denemelerde hata verdi') + '. ' : '')
+    + (wait ? (['son', 'rapor', 'on_analiz'].includes(S.stage) ? 'Süren aşama bitince başlayacak.' : 'Boş kanal bekleniyor.')
+      : !why ? '' : (box.changed || d.new_info ? 'Özel bilgi bu sonuçta kullanılmadı. ' : why.startsWith('Yeni modelle') ? 'Bu sonuç başka bir modelle yazıldı, şimdi ' + d.new_model + ' seçili. ' : '') + restartNote(t));
+  if (note?.box === box) drawNoteBar();
+  if (box.ver !== boxVer(t)) loadBox(box, t);
 }
 $('d-note').addEventListener('click', () => { const t = S.tests.get(box.key); if (t) showNote(t, S.run.card, box.note); });
-$('d-again').addEventListener('click', async () => {
+/* Istegi gonderir; elle yapilan duzenleme veya onay silinecekse once sorar. */
+async function send(path, body) {
   const me = box; me.busy = true; say('d-msg'); drawBar();
+  const go = x => api(path, {card: S.run.card, test: me.key, demo: !!S.run.demo, tests: [...S.tests.keys()], ...body, ...x}, 60000);
+  let r = null;
   try {
-    const r = await api('/api/restart', {card: S.run.card, test: me.key, demo: !!S.run.demo, tests: [...S.tests.keys()]}, 10000); me.changed = false;
-    if (r.started) { await refresh(); attach(app.run); }
-    else { const t = S.tests.get(me.key); if (t) t.again = true; }
-  } catch (x) { if (me === box) say('d-msg', x.message + (x.need === 'models' ? ' Modeller ekranından seçebilirsiniz.' : ''), 'err'); }
-  me.busy = false; drawBar();
+    try { r = await go(); } catch (x) { if (!x.manual) throw x; if (confirm(x.message + ' Devam edilsin mi?')) r = await go({drop_manual: true}); }
+    if (r && (r.started || path === '/api/manual')) { me.form = null; await refresh(); attach(app.run); }
+  } catch (x) { r = null; if (me === box) say('d-msg', x.message + (x.need === 'models' ? ' Modeller ekranından seçebilirsiniz.' : ''), 'err'); }
+  me.busy = false; drawBar(); return r;
+}
+async function restart() {
+  const me = box, r = await send('/api/restart', {}); if (!r) return;
+  me.changed = false; me.first = me.note; if (!r.started) { const t = S.tests.get(me.key); if (t) t.again = true; } drawBar();
+}
+$('d-again').addEventListener('click', restart);
+$('d-check').addEventListener('click', () => send('/api/manual', {action: 'check'}));
+$('d-approve').addEventListener('click', () => send('/api/manual', {action: box.d.manual?.approved ? 'unapprove' : 'approve'}));
+$('d-restore').addEventListener('click', () => { if (confirm('Düzenlemeniz silinip modelin özgün metnine dönülsün mü?')) send('/api/manual', {action: 'restore'}); });
+/* Duzenleme formu: bolumler ayni kalir, yalniz icleri degisir. */
+$('d-edit').addEventListener('click', () => {
+  const me = box, a = me.d.analysis, area = (v, rows, name) => el('textarea', {value: v, rows, 'aria-label': name});
+  const one = (k, t) => { const x = area(txt(a[k]), 2); return {k, x, node: el('label', {}, el('span', {}, t), x), get: () => x.value}; };
+  const rows = el('div'), add = (r = {}) => { const row = el('div', {class: 'q4row'}, el('input', {value: r.ref || '', placeholder: 'malzeme', 'aria-label': 'Malzeme', spellcheck: false}), el('input', {value: r.pin || '', placeholder: 'bacak', 'aria-label': 'Bacak', spellcheck: false}), area(r.reason || '', 1, 'Neden'),
+    el('button', {type: 'button', 'aria-label': 'Satırı sil', title: 'Satırı sil', onclick: () => row.remove()}, '✕')); rows.append(row); return row; };
+  list(a.q4).forEach(r => add(typeof r === 'string' ? {ref: r} : r));
+  const steps = area(list(a.q5).map(x => txt(x).replace(/\s*\n\s*/g, ' ')).join('\n'), 4);
+  const f = [one('q1', 'Testte yapılan'), one('q2', 'Şematikteki karşılığı'), one('q3', 'Amaç ve özet')], g = [one('q6_prev', 'Önceki testlerin etkisi'), one('q6_next', 'Sonraki testlere etkisi')];
+  const fields = () => ({...Object.fromEntries([...f, ...g].map(x => [x.k, x.get()])), q5: steps.value.split('\n'), q4: [...rows.children].map(r => { const [ref, pin, reason] = [...r.children].map(x => x.value); return {ref, pin, reason}; })});
+  $('d-body').replaceChildren(el('div', {class: 'edit'}, el('h2', {}, label(me.key) + ' testini düzenle'),
+    el('p', {class: 'muted'}, 'Kaydedince verifier ve blok kontrolcü metninizi okur. Metninizi değiştirmezler, itirazları varsa burada gösterirler.'),
+    f.map(x => x.node), el('div', {}, el('label', {}, el('span', {}, 'Kontrol edilen malzemeler')), rows, el('button', {type: 'button', onclick: () => add().firstChild.focus()}, '+ Malzeme')),
+    el('label', {}, el('span', {}, 'Test kalırsa kontrol sırası (her satır bir adım)'), steps), g.map(x => x.node),
+    el('div', {class: 'nfoot'}, el('button', {type: 'button', onclick: () => { if (leaveForm()) { me.ver = null; drawBar(); } }}, 'Vazgeç'),
+      el('button', {type: 'button', class: 'primary', onclick: async e => { if (me.busy) return; const b = e.target; b.disabled = true; await send('/api/manual', {action: 'edit', fields: fields()}); b.disabled = false; $('drawer').scrollTop = 0; }}, 'Kaydet ve kontrol et'))));
+  me.form = {fields, first: JSON.stringify(fields())}; say('d-msg'); drawBar(); $('drawer').scrollTop = 0; f[0].x.focus();
 });
+/* Kaydedilmemis metin sorulmadan silinmez. */
+function leaveForm() {
+  if (box?.form && JSON.stringify(box.form.fields()) !== box.form.first && !confirm('Kaydedilmemiş düzenlemeniz silinsin mi?')) return false;
+  if (box) box.form = null; return true;
+}
+const closeBox = () => { if (leaveForm()) $('drawer').close(); };
 $('drawer').addEventListener('close', () => { box = null; });
-$('d-close').addEventListener('click', () => $('drawer').close());
-$('drawer').addEventListener('click', e => { if (e.target === $('drawer')) $('drawer').close(); });
+$('drawer').addEventListener('cancel', e => { e.preventDefault(); closeBox(); });
+$('d-close').addEventListener('click', closeBox);
+$('drawer').addEventListener('click', e => { if (e.target === $('drawer')) closeBox(); });
 
 // ---------------------------------------------------------------- baglama
 function go(v) {

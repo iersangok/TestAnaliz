@@ -7,6 +7,7 @@ Sistem promptları:
 - `verifier_system.md` — bağımsız doğrulama ve `det_reviews` hakemliği
 - `card_synthesis_system.md` — kart seviyesi ön blok sentezi
 - `block_controller_system.md` — aile tutarlılık denetçisi
+- `block_change_system.md` — denetlenmiş ailede yalnız değişen testin çelişki kontrolü
 
 Değişen her prompt sürümü bu klasörde tarihli yedeklenir (`analyst_system.v2.md` gibi)
 ve `plan.md` günlüğüne gerekçesi yazılır. Gerçek kartlara ait few-shot örnekler bu

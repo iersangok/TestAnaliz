@@ -4,6 +4,7 @@
 Kosu klasorundeki `restart/<ic anahtar>` dosyasi bir istektir. Klasor yoksa kosu artik istek almaz:
 motor bitmeden once bos klasoru siler, dolu klasor silinemedigi icin son anda gelen istek kaybolmaz.
 Test o sirada isleniyorsa surmekte olan gecis kesilir (live.abort).
+`blok@<ic anahtar>`: icinde bu test olan blogun denetimi, `son@`: son kontrol. Testler yeniden analiz edilmez.
 """
 import os
 import threading
@@ -12,12 +13,15 @@ import time
 import live
 
 POLL_S = 1
+BLOCK, FINAL = 'blok@', 'son@'
 
 
 class Restarts:
     def __init__(self, folder=None):
         self.folder, self.cond = folder, threading.Condition()
         self.waiting, self.unaudited = [], []       # unaudited: henuz hicbir blokta olmayan yeni sonuclar
+        self.blocks = []                    # denetimi yeniden istenen bloklar (iclerindeki bir test)
+        self.final, self.finals = False, 0  # bekleyen son kontrol istegi; simdiye kadarki istek sayisi
         self.run = None                     # run(key): testi bastan analiz eder; yeni sonuc yazildiysa True
         self.active = bool(folder and os.path.isdir(folder))
         live.interrupts = self.active
@@ -43,8 +47,16 @@ class Restarts:
             self.add(key)
 
     def add(self, key):
-        """Istegi siraya koyar; test isleniyorsa keser."""
+        """Istegi siraya koyar; test veya son kontrol isleniyorsa keser. Blogu, denetim dongusu keser."""
         with self.cond:
+            if key.startswith(BLOCK):
+                key = key[len(BLOCK):]
+                if key not in self.blocks:
+                    self.blocks.append(key)
+                return live.emit('restart_block', key=key)
+            if key == FINAL:
+                self.final, self.finals = True, self.finals + 1
+                return live.emit('restart_final', running=live.abort('son'))
             if key not in self.waiting:
                 self.waiting.append(key)
             live.emit('restart', key=key, running=live.abort(key))
@@ -58,13 +70,18 @@ class Restarts:
             out, self.waiting = self.waiting, []
             return out
 
+    def take_blocks(self):
+        with self.cond:
+            out, self.blocks = self.blocks, []
+            return out
+
     def close(self):
         """Bekleyen istek yoksa kapiyi kapatir. False: once yeni istekler islenmeli."""
         for _ in range(20):
             with self.cond:
                 if self.active:
                     self._scan()
-                if self.waiting:
+                if self.waiting or self.blocks or self.final:
                     return False
                 if not self.active:
                     return True

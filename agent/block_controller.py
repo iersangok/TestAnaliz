@@ -381,7 +381,7 @@ def audit_chunk(card, fam, keys, cfg, logp=None):
         tk.result = {'issues': len(rows)}
     out = runner.extract_json(content)
     if not isinstance(out, dict):
-        out = {'error': room.why or 'JSON alinamadi', 'findings': [], 'family_notes': []}
+        out = {'error': room.why or 'model geçerli JSON döndürmedi', 'findings': [], 'family_notes': []}
     out['family'] = fam
     out['tests'] = list(keys)
     out['state_version'] = STATE_VERSION
@@ -725,19 +725,26 @@ def _row_issues(row):
 
 def audit_card(card, cfg, chunk_size=CHUNK, escalate=True, family_filter=None,
                force=False, workers=None, esc_workers=ESC_WORKERS,
-               only_keys=None, restarts=None, renew=None):
+               only_keys=None, restarts=None, renew=None, asked=None):
     """restarts: kosu surerken yeniden baslatilan testler (restarts.Restarts). renew: verilirse yalniz bu
-    testlerin bloklari denetlenir, digerlerinin kayitli denetimi kullanilir."""
+    testlerin bloklari denetlenir, digerlerinin kayitli denetimi kullanilir. asked: kosu icindeki tekrar turu;
+    hata almis blok yalniz bu testlerden birini iceriyorsa yeniden denetlenir."""
     os.makedirs(OUT, exist_ok=True)
     workers = workers or (cfg or {}).get('block_workers') or AUDIT_WORKERS
     descs = _chunk_descs(card, chunk_size, family_filter, only_keys)
-    if renew is not None:
-        descs = [d for d in descs if set(d['sub']) & set(renew) or
-                 _reusable(card, d, _load_json(d['fpath']) or {})]
-        for i, d in enumerate(descs):
-            d['idx'] = i
-    live.emit('blocks', chunks=[{'family': d['fam'], 'tests': d['sub']} for d in descs])
-    results = {}
+    results, left = {}, {}          # left: bu turda denetlenmeyecek, gecerli denetimi de olmayan bloklar
+    for d in descs:
+        old = _load_json(d['fpath']) or {}
+        error = old.get('error') if list(old.get('tests') or []) == d['sub'] else None
+        if not _reusable(card, d, old) and (
+                renew is not None and not set(d['sub']) & set(renew) or
+                asked is not None and error and not set(d['sub']) & set(asked)):
+            left[d['idx']] = 'hata' if error else 'eski' if old else 'yok'
+            if error:               # ozette "denetlenemedi" olarak kalir
+                results[d['idx']] = old
+    live.emit('blocks', chunks=[dict({'family': d['fam'], 'tests': d['sub']}, **(
+        {'left': left[d['idx']], 'error': results.get(d['idx'], {}).get('error')} if d['idx'] in left else {}))
+        for d in descs])
     save_lock = threading.Lock()
 
     def _save_chunk_idx(idx):
@@ -954,7 +961,8 @@ def audit_card(card, cfg, chunk_size=CHUNK, escalate=True, family_filter=None,
     # yeni sonuctan sonra bastan yapilir. Yeni sonuc yazilamadiysa eski denetim gecerli kalir.
     workers, esc_workers = max(1, int(workers)), max(1, int(esc_workers))
     owner = {k: d['idx'] for d in descs for k in d['sub']}
-    todo, unfinished = list(descs), {d['idx'] for d in descs}
+    todo = [d for d in descs if d['idx'] not in left]
+    unfinished = {d['idx'] for d in todo}
     waiting, again = {}, []
     running = {}            # is -> ('denetim', parca) | ('duzeltme', test) | ('yeniden', test)
 
@@ -965,14 +973,30 @@ def audit_card(card, cfg, chunk_size=CHUNK, escalate=True, family_filter=None,
             unfinished.add(idx)
             todo.insert(0, descs[idx])
 
+    def _restart_audits():
+        """Istenen bloklarin denetimi: suruyorsa kesilir, hata aldiysa siraya girer. Bu arada basariyla
+        bitmisse yeniden yapilmaz."""
+        auditing = {v for kind, v in running.values() if kind == 'denetim'}
+        for key in restarts.take_blocks():
+            idx = owner.get(key)
+            if idx in auditing:
+                if not live.abort(descs[idx]['fname']):     # tam bitti veya baslamak uzere: sonraki turda bakilir
+                    restarts.blocks.append(key)
+            elif idx is not None and (idx not in results or results[idx].get('error')):
+                _requeue(idx)
+            elif idx not in unfinished:
+                live.emit('restart_block', key=key, late=True)
+
     with ThreadPoolExecutor(max_workers=max(workers, esc_workers)) as ex:
-        while todo or waiting or running or again or (restarts and restarts.waiting):
+        while todo or waiting or running or again or (restarts and (restarts.waiting or restarts.blocks)):
             for key in restarts.take() if restarts else ():
                 if key not in again:
                     again.append(key)
                 if key in owner:
                     _requeue(owner[key])
                     live.abort(descs[owner[key]]['fname'])
+            if restarts:
+                _restart_audits()
             fixing = {v for kind, v in running.values() if kind != 'denetim'}
             auditing = {v for kind, v in running.values() if kind == 'denetim'}
             limit = workers if unfinished else esc_workers

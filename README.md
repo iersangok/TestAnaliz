@@ -434,6 +434,12 @@ internet gerekmez; uygulama yalnız bu bilgisayardan açılır.
 - **Yeniden başlat:** analiz sürerken de çalışır. "Bilgi ekle" ile yazılan teste özel bilgi yeni analizde kullanılır. Test o anda işleniyorsa çalışma kesilir ve baştan
   başlar. Biten testin eski sonucu yenisi tamamlanana kadar durur. Bloğu yeni sonuçla yeniden denetlenir; son kontrol
   sırasında istenirse rapor da yenilenir. Analiz bittikten sonra yalnız o test işlenir.
+- **Blok satırları:** blok kontrolcü başlayınca Testler sekmesindeki satırlar birlikte denetlenen bloklara dönüşür (kalabalık
+  grup "1/3" gibi parçalara ayrılır), en altta "Son kontrolcü" satırı durur. Durumlar: sırada, denetleniyor, duraksadı
+  (10 dakika sessizlik), hata aldı, denetlendi. Blokta "incele" yoktur; bulgu teste yazılır.
+- **Blokta ve son kontrolcüde Yeniden başlat:** yalnız o denetim yapılır, testler yeniden analiz edilmez. Süren denetim
+  kesilir; model hâlâ yazıyorsa önce sorulur. Son kontrolün okuduğu bölümler korunur, yalnız süren ve hata alan bölümler
+  okunur. Analiz bittikten sonra da çalışır: blok denetlenir, ardından son kontrol ve rapor yenilenir.
 - **Sonuçlar:** rapor ve test ayrıntıları. Sonuç metninde kartın malzeme adları sarı, hat adları mor yazılır; adlar
   şematik analizden alınır. "Kart Hata Bulma Asistanına aktar" yalnız bütün testler onaylı,
   blok kontrolcü ve son kontrol tamamlanmışsa açılır (`handoff` alanı). O uygulama henüz bağlı değildir.
@@ -485,7 +491,7 @@ python -X utf8 agent\run_agentic.py --cards 90000001 --render-only
 ```
 
 `run_agentic.py` seçenekleri: `--cards`, `--tests`, `--all`, `--all-numbered`,
-`--exact-keys`, `--restart`, `--manual`, `--no-headers`, `--no-info`, `--max-tests`, `--force`, `--no-synth`,
+`--exact-keys`, `--restart`, `--restart-block`, `--restart-final`, `--manual`, `--no-headers`, `--no-info`, `--max-tests`, `--force`, `--no-synth`,
 `--no-validate`, `--render-only`, `--no-render`, `--workers`, `--no-card-context`,
 `--no-block-controller` (Blok Denetleyici varsayılan açıktır).
 

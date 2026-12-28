@@ -219,6 +219,10 @@ def _main():
     ap.add_argument('--restart', default=None,
                     help='virgulle ic anahtarlar: yalniz bunlari bastan analiz et; --tests icindeki '
                          'diger testlerin kayitli sonucu kullanilir')
+    ap.add_argument('--restart-block', default=None,
+                    help='virgulle ic anahtarlar: hicbir test analiz edilmez, yalniz bu testlerin blogu denetlenir')
+    ap.add_argument('--restart-final', action='store_true',
+                    help='hicbir test analiz edilmez; son kontrolun okuyamadigi bolumler yeniden okunur')
     ap.add_argument('--manual', default=None,
                     help='elle islem dosyasi {test, action, fields}: once uygulanir, sonra yalniz o testin '
                          'denetimi ve raporu yenilenir (manual.py)')
@@ -265,10 +269,12 @@ def _main():
             m = json.load(f)
         manual.apply(cards[0], m['test'], m['action'], m.get('fields'))
         only, redo = [m['test']], []
+    blocks = [k for k in (args.restart_block or '').split(',') if k]
+    narrow = bool(only or blocks or args.restart_final)     # digerlerinin kayitli hali kullanilir
     events = os.environ.get('TESTANALIZ_EVENTS')
     restarts = restarts_mod.Restarts(os.path.join(os.path.dirname(events), 'restart') if events else None)
     for card in cards:
-        failed, renew = {}, set(only) if only else None
+        failed, renew, asked = {}, set(only + blocks) if narrow else None, None
         print('== CARD %s ==' % card)
         if args.tests:
             raw_tests = [t.strip() for t in args.tests.split(',') if t.strip()]
@@ -312,7 +318,7 @@ def _main():
                 if old is not None and not old.get('incomplete'):
                     live.emit('test', key=t, rounds=old.get('repair_rounds') or 0, cached=True,
                               ok=agentic.accepted(old), **agentic.flags(old))
-                elif not only:
+                elif not narrow:
                     todo.append(t)
                 elif t not in only:
                     live.emit('skipped', key=t)
@@ -327,8 +333,8 @@ def _main():
             def run(key, restart=True):
                 return _process(card, key, cfg, failed, force=args.force, restart=restart)
             restarts.run = run
-            asked = restarts.take()
-            _analyze(asked + [t for t in todo if t not in asked], asked + redo, run, workers, restarts)
+            first = restarts.take()
+            _analyze(first + [t for t in todo if t not in first], first + redo, run, workers, restarts)
             # API hatasi alan testler, sunucuya zaman kazandirip bloktan once bir kez daha denenir
             lost = [k for k in tests if isinstance(failed.get(k), agent_decide.ApiError)]
             if lost:
@@ -348,11 +354,13 @@ def _main():
                     try:
                         import block_controller as _bc
                         while True:
-                            _bc.audit_card(card, cfg, only_keys=tests, restarts=restarts, renew=renew)
+                            _bc.audit_card(card, cfg, only_keys=tests, restarts=restarts, renew=renew,
+                                           asked=asked)
                             if not restarts.unaudited:
                                 break
                             # sonucu ilk kez olusan test icin bloklar yeniden kurulur; digerleri kayitli
-                            renew = renew and renew | set(restarts.unaudited)
+                            asked = set(restarts.unaudited)
+                            renew = renew if renew is None else renew | asked
                             restarts.unaudited = []
                     except Exception as e:
                         live.emit('error', where='blok', error=str(e)[:300])
@@ -393,11 +401,12 @@ def _main():
                 import final_control
                 doc = final_control.finalize(
                     card, cfg, lambda: load_results(card), agentic.load_synthesis(card), val,
-                    workers=workers, ai=not (args.render_only or args.no_final_control))
+                    workers=workers, ai=not (args.render_only or args.no_final_control),
+                    restarts=restarts)
                 fc = doc['final_control']
                 live.emit('report', status=doc['status'], counts=doc['counts'],
                           edits=len(fc['applied_edits']), rejected=len(fc['rejected_edits']),
-                          errors=fc['errors'], reviewed=fc['reviewed'], handoff=doc['handoff'], paths=doc['paths'],
+                          issues=len(fc['issues']), errors=fc['errors'], reviewed=fc['reviewed'], handoff=doc['handoff'], paths=doc['paths'],
                           review={t['key']: t['review_reasons'] for t in doc['tests']
                                   if t['status'] == 'incele'},
                           accuracy=round(val['accuracy'] * 100, 1) if val else None)
@@ -410,11 +419,14 @@ def _main():
                 print('  yazildi:', ', '.join(doc['paths']))
             if card != cards[-1] or restarts.close():
                 break
-            # rapor hazirlanirken yeniden baslatilan testler: analiz, blok ve son kontrol tekrar
-            asked = restarts.take()
-            renew = renew and renew | set(asked)
-            live.emit('stage', name='test')
-            _analyze(asked, asked, run, workers, restarts)
+            # rapor hazirlanirken yeniden baslatilan testler: analiz, blok ve son kontrol tekrar.
+            # yalniz blok veya son kontrol istendiyse hicbir test analiz edilmez
+            again = restarts.take()
+            asked = set(again + restarts.take_blocks())
+            renew = renew if renew is None else renew | asked
+            if again:
+                live.emit('stage', name='test')
+                _analyze(again, again, run, workers, restarts)
         if val:
             all_val.append(val)
         failures += len(failed)

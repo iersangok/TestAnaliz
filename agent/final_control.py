@@ -106,7 +106,7 @@ def _review_chunk(card, cfg, idx, results):
         out = runner.extract_json(content)
         tk.result = {'issues': len((out or {}).get('issues') or []) if isinstance(out, dict) else 0}
     if not isinstance(out, dict):
-        raise ValueError(room.why or 'son kontrol gecerli JSON dondurmedi')
+        raise ValueError(room.why or 'model geçerli JSON döndürmedi')
     return out
 
 
@@ -115,9 +115,10 @@ def _chunks(card, results):
     return good, [good[i:i + CHUNK] for i in range(0, len(good), CHUNK)]
 
 
-def review(card, results, cfg, workers=4, old=None):
+def review(card, results, cfg, workers=4, old=None, restarts=None):
     """AI denetimi; geri gonderilen testleri ve onerilen dil duzeltmelerini dondurur. old: onceki kayit;
-    icindeki hicbir test degismemis bolum yeniden okunmaz."""
+    icindeki hicbir test degismemis bolum yeniden okunmaz. restarts: son kontrol yeniden baslatilirsa suren
+    ve hata almis bolumler bastan okunur, okunmus bolumler korunur."""
     good, chunks = _chunks(card, results)
     rec, done = {'issues': [], 'edits': [], 'errors': []}, set((old or {}).get('chunk_sigs') or [])
     same, chunks = [c for c in chunks if _sig(card, c) in done], [c for c in chunks if _sig(card, c) not in done]
@@ -126,16 +127,31 @@ def review(card, results, cfg, workers=4, old=None):
     live.emit('final_chunks', count=len(chunks))
 
     def one(i):
-        try:
-            return _review_chunk(card, cfg, i, chunks[i])
-        except Exception as e:
-            return {'error': str(e)[:200]}
-    with ThreadPoolExecutor(max_workers=max(1, workers)) as ex:
-        for out in ex.map(one, range(len(chunks))):
-            if out.get('error'):
-                rec['errors'].append(out['error'])
-            for k in ('issues', 'edits'):
-                rec[k] += [x for x in (out.get(k) or []) if isinstance(x, dict)]
+        while True:
+            turn = restarts.finals if restarts else 0
+            try:
+                with live.abortable('son'):
+                    return _review_chunk(card, cfg, i, chunks[i])
+            except live.Aborted:
+                continue
+            except Exception as e:
+                return {'error': str(e)[:200] or type(e).__name__, 'turn': turn}
+    outs, todo = {}, list(range(len(chunks)))
+    while todo:
+        with ThreadPoolExecutor(max_workers=max(1, workers)) as ex:
+            outs.update(zip(todo, ex.map(one, todo)))
+        todo = []
+        if restarts:
+            restarts.final = False
+            todo = [i for i, out in outs.items() if out.get('error') and out['turn'] < restarts.finals]
+    failed = set()
+    for i, out in outs.items():
+        if out.get('error'):
+            rec['errors'].append(out['error'])
+            failed |= {str(r.get('occurrence_key')) for r in chunks[i]}
+        for k in ('issues', 'edits'):
+            rec[k] += [x for x in (out.get(k) or []) if isinstance(x, dict)]
+    rec['unread'] = sorted(failed)
     by_key = {str(r.get('occurrence_key')): r for r in good}
     grouped = {}
     for x in rec['issues']:
@@ -212,21 +228,25 @@ def handoff(card, program, doc):
     return {'ready': not why, 'reasons': why}
 
 
-def finalize(card, cfg, load, syn=None, validation=None, expected=None, workers=4, ai=True):
+def finalize(card, cfg, load, syn=None, validation=None, expected=None, workers=4, ai=True, restarts=None):
     """load(): guncel sonuc listesi. Donen: agentic JSON nesnesi (dosyalar da yazilir)."""
     program = evidence.execution_order_keys(card)
     current = lambda: [r for r in load() if str(r.get('occurrence_key')) in program]  # noqa: E731
     results = current()
     rec = block_controller._load_json(_path(card)) or {}
+    if restarts:
+        restarts.final = False      # asagida zaten okunacak
     if rec.get('sig') != _sig(card, results):
         old, rec = rec, {}
         if ai and results:
-            rec = review(card, results, cfg, workers, old)
+            rec = review(card, results, cfg, workers, old, restarts)
             results = current()
+            unread = set(rec.pop('unread'))
             rec['sig'] = _sig(card, results)
-            rec['chunk_sigs'] = [_sig(card, c) for c in _chunks(card, results)[1]]
-            if not rec['errors']:
-                block_controller._save_json(_path(card), rec)
+            rec['chunk_sigs'] = [_sig(card, c) for c in _chunks(card, results)[1]
+                                 if not unread & {str(r.get('occurrence_key')) for r in c}]
+            # hata varsa yalniz okunan bolumler saklanir (sig yok): sonraki denemede okunamayanlar okunur
+            block_controller._save_json(_path(card), dict(rec, sig=None) if rec['errors'] else rec)
     results = copy.deepcopy(results)
     by_key = {str(r['occurrence_key']): r for r in results}
     applied, rejected = [], []

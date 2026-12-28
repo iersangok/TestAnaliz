@@ -421,7 +421,12 @@ def start_run(d, port):
             args.append('--all-numbered')
         by_hand = d.get('manual')       # elle duzenlenen veya ozgune donen test: yalniz denetimi yenilenir
         again = d.get('restart') or (by_hand or {}).get('test')     # yalniz bu test islenir, digerleri kayitli haliyle ekranda durur
-        if again:
+        block, final = d.get('restart_block'), bool(d.get('restart_final'))    # hicbir test analiz edilmez
+        if block or final:
+            if block and block not in (tests or known):
+                raise Bad('Test bulunamadı.', 404)
+            args += ['--restart-block', block] if block else ['--restart-final']
+        elif again:
             if again not in (tests or known):
                 raise Bad('Test bulunamadı.', 404)
             args += [] if by_hand else ['--restart', again]
@@ -431,9 +436,10 @@ def start_run(d, port):
             shutil.rmtree(DEMO_OUTPUT, ignore_errors=True)
         lost = [again] if again and not by_hand else (tests or known) if d.get('force') and not demo else []
         _ask_before_losing(card, lost, demo, d)
-        if (d.get('force') or demo) and not again:
+        if (d.get('force') or demo) and not (again or block or final):
             args.append('--force')
-        rid = time.strftime('%Y%m%d-%H%M%S') + '-' + uuid.uuid4().hex[:4]
+        now = time.time()       # milisaniye: ayni saniyede acilan iki kosunun sirasi karismasin
+        rid = '%s-%03d%s' % (time.strftime('%Y%m%d-%H%M%S', time.localtime(now)), now % 1 * 1000, uuid.uuid4().hex[:4])
         rd = os.path.join(runs_dir(), rid)
         os.makedirs(os.path.join(rd, 'restart'))        # kosu surerken yeniden baslatma istekleri
         if by_hand:
@@ -459,19 +465,25 @@ def start_run(d, port):
 
 
 def restart_test(d, port):
-    """Tek testi bastan analiz ettirir: analiz suruyorsa ona iletilir, surmuyorsa yeni kosu acilir."""
-    card, key, demo = safe(d.get('card'), 'kart numarası'), safe(d.get('test'), 'test'), bool(d.get('demo'))
+    """Tek testi bastan analiz ettirir: analiz suruyorsa ona iletilir, surmuyorsa yeni kosu acilir.
+    what 'blok': icinde bu test olan blogun denetimi, 'son': son kontrol; testler yeniden analiz edilmez."""
+    card, demo, what = safe(d.get('card'), 'kart numarası'), bool(d.get('demo')), d.get('what') or 'test'
+    if what not in ('test', 'blok', 'son'):
+        raise Bad('Geçersiz işlem.')
+    key = '' if what == 'son' else safe(d.get('test'), 'test')
     cur = latest_run()
     if not cur or not cur['alive']:
-        return dict(start_run({'card': card, 'demo': demo, 'tests': d.get('tests') or [key], 'restart': key,
-                               'drop_manual': d.get('drop_manual')}, port), started=True)
+        job = {'test': {'restart': key}, 'blok': {'restart_block': key}, 'son': {'restart_final': True}}[what]
+        return dict(start_run(dict({'card': card, 'demo': demo, 'tests': d.get('tests') or ([key] if key else None),
+                                    'drop_manual': d.get('drop_manual')}, **job), port), started=True)
     if cur['card'] != card or cur['demo'] != demo:
         raise Bad('Şu an başka bir analiz sürüyor (%s). O bitince yeniden başlatabilirsiniz.' % cur['card'], 409)
-    if key not in {t['key'] for t in card_tests(card)['tests']}:
+    if key and key not in {t['key'] for t in card_tests(card)['tests']}:
         raise Bad('Test bulunamadı.', 404)
-    _ask_before_losing(card, [key], demo, d)
+    if what == 'test':
+        _ask_before_losing(card, [key], demo, d)
     try:
-        open(os.path.join(runs_dir(), cur['id'], 'restart', key), 'w').close()
+        open(os.path.join(runs_dir(), cur['id'], 'restart', {'test': '', 'blok': 'blok@', 'son': 'son@'}[what] + key), 'w').close()
     except OSError:         # motor klasoru sildi: artik istek almiyor
         raise Bad('Analiz şu an kapanıyor. Birkaç saniye sonra yeniden deneyin.', 409) from None
     return {'id': cur['id'], 'started': False}

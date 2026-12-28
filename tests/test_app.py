@@ -445,6 +445,23 @@ def test_restart_joins_the_running_analysis_or_starts_a_small_one(ui):
     assert ui('/api/report?card=90000001&demo=1')[1]['handoff']['ready']
 
 
+def test_block_and_final_control_can_be_restarted_from_the_screen(ui):
+    me = {'card': '90000001', 'demo': True}
+    rid = ui('/api/start', {'demo': True})[1]['id']
+    assert ui('/api/restart', dict(me, what='kart'))[0] == 400 and ui('/api/restart', dict(me, what='blok', test='yok'))[0] == 404
+    _follow(ui, rid, lambda e: e['type'] == 'task' and e['kind'] == 'blok')
+    assert ui('/api/restart', dict(me, what='blok', test='2001')) == (200, {'id': rid, 'started': False})
+    rows = _follow(ui, rid)
+    assert [e['key'] for e in rows if e['type'] == 'restart_block'][:1] == ['2001'] and rows[-1]['code'] == 0
+    keys = [t['key'] for t in next(e for e in rows if e['type'] == 'run')['tests']]
+    for ask in ({'what': 'blok', 'test': '2001'}, {'what': 'son'}):
+        code, r = ui('/api/restart', dict(me, tests=keys, **ask))
+        assert code == 200 and r['started']
+        rows = _follow(ui, r['id'])
+        assert not [e for e in rows if e['type'] == 'task' and e['kind'] in ('analist', 'verifier')] and rows[-1]['code'] == 0
+        assert sum(e['type'] == 'block' for e in rows) == 4 and [e['reviewed'] for e in rows if e['type'] == 'report'] == [True]
+
+
 def test_edit_and_approval_from_the_screen(ui):
     """Kosu surerken kapali; bitince duzenleme denetlenir, onay hicbir kosu baslatmaz, yeniden analiz once sorar."""
     me = {'card': '90000001', 'test': '2003', 'demo': True}

@@ -421,7 +421,7 @@ internet gerekmez; uygulama yalnız bu bilgisayardan açılır.
   |---|---|
   | Hatalı, duraksayan | Yeniden başlat, Bilgi ekle |
   | İncele | Yeniden başlat, Bilgi ekle; rapor yazılınca Düzenle ve Onayla |
-  | Onaylı | Bilgi ekle; rapor yazılınca Düzenle. Ana model veya özel bilgi değiştiyse yeniden analiz |
+  | Onaylı | Bilgi ekle; rapor yazılınca Düzenle. Ana model veya özel bilgi değiştiyse yeni modelle / yeni bilgiyle yeniden başlat |
 
 - **Düzenle:** bölümlerin metni değiştirilir, yapı (`q1`-`q6`) aynı kalır. Kaydedince verifier, blok kontrolcü ve son
   kontrol yeni metni okur; değiştirmez, itirazı varsa test "incele" olur. Modelin özgün metni saklanır ve geri

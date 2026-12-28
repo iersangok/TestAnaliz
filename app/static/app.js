@@ -1,5 +1,9 @@
 'use strict';
 const $ = id => document.getElementById(id);
+if (location.hash === '#buyut') {   // yalniz ilk acilista; kullanicinin sonra verdigi boyuta dokunulmaz
+  history.replaceState(null, '', '/');
+  if (outerWidth < screen.availWidth || outerHeight < screen.availHeight) { moveTo(screen.availLeft || 0, screen.availTop || 0); resizeTo(screen.availWidth, screen.availHeight); }
+}
 /* Metinler modelden ve kart dosyalarindan gelir: hep textContent, hic innerHTML. */
 function el(tag, props = {}, ...kids) {
   const n = document.createElement(tag);

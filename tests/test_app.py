@@ -318,3 +318,14 @@ def test_certificate_default_is_off_and_saved_choice_stays(ui, tmp_path):
     ui('/api/settings', {'workers': 3})
     saved = {c['url']: c['ssl'] for c in ui('/api/state')[1]['settings']['connections']}
     assert saved == {'https://yeni/v1': '0', 'https://eski/v1': '1'}
+
+
+def test_window_opens_maximised(tmp_path, monkeypatch):
+    exe = tmp_path / 'Microsoft' / 'Edge' / 'Application' / 'msedge.exe'
+    exe.parent.mkdir(parents=True)
+    exe.write_text('')
+    seen = []
+    monkeypatch.setenv('ProgramFiles(x86)', str(tmp_path))
+    monkeypatch.setattr(server.subprocess, 'Popen', seen.append)
+    server.open_window('http://127.0.0.1:1/')
+    assert seen == [[str(exe), '--app=http://127.0.0.1:1/#buyut', '--start-maximized']]

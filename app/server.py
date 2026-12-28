@@ -676,7 +676,8 @@ def main():
             continue
     else:
         sys.exit('Boş port bulunamadı.')
-    print('KartAI - Test Analiz Asistanı: %s\nKapatmak için bu pencerede Ctrl+C. Süren analiz kapanmaz.' % url, flush=True)
+    print('KartAI - Test Analiz Asistanı: %s\nBu pencereyi açık bırakın: kapanırsa ekranın bağlantısı kopar, süren analiz kapanmaz.\n'
+          'Kapatmak için Ctrl+C.' % url, flush=True)
     if not args.no_window:
         threading.Timer(.4, open_window, [url]).start()
     try:

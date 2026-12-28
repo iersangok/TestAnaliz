@@ -136,6 +136,10 @@ def redact(cfg, text):
     return str(text).replace(key, "***") if key else str(text)
 
 
+class ApiError(RuntimeError):
+    """Sunucu butun denemelerde cevap vermedi veya hata dondurdu; istek gecerli, sonra yeniden denenebilir."""
+
+
 _NO_STREAM = {}      # (adres, model) -> akisin bozuk ciktigi istek sayisi; 3 olunca akis kapanir
 
 
@@ -298,7 +302,7 @@ def chat(cfg, messages, max_tokens=None, temperature=0.0, extra=None, timeout=No
             live.step("retry", attempt=attempt + 1, late=late, limit=limit,
                       error=redact(cfg, last)[:200])
             live.pause(min(30, 2 * attempt))
-    raise RuntimeError("API hatasi (tum denemeler): %s" % redact(cfg, last))
+    raise ApiError("API hatasi (tum denemeler): %s" % redact(cfg, last))
 
 
 def list_models(cfg, timeout=15):

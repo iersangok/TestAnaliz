@@ -107,6 +107,8 @@ function apply(e) {
       log(e, testNo(e.key) + (e.kept ? ' yeniden analiz edilemedi, eski sonuç duruyor: ' : ' analiz edilemedi: ') + e.error, true); break;
     case 'restart': if (T) Object.assign(T, {again: true, done: false, cached: false, back: null, logged: null, error: null});
       log(e, testNo(e.key) + (e.running ? ' kesildi, baştan başlayacak.' : ' yeniden başlatma sırasına alındı.')); break;
+    case 'retry_failed': for (const key of e.keys) { const t = S.tests.get(key); if (t) Object.assign(t, {st: 'wait', done: false}); }
+      log(e, 'API hatası alan ' + e.keys.length + ' test bir kez daha deneniyor: ' + e.keys.map(label).join(', ')); break;
     case 'skipped': if (T) T.st = 'none'; break;
     case 'sent_back': S.returns++; if (T) T.back = {source: e.source, st: 'open'};
       log(e, SOURCE[e.source] + ' ' + testNo(e.key) + ' testini analiste geri gönderdi.', 'back'); break;

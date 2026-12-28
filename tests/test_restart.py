@@ -181,6 +181,26 @@ def test_first_result_of_a_failed_test_gets_a_block_audit(go, model, monkeypatch
     assert '2003' in sum((c['occurrence_keys'] for c in s['chunks']), []) and s['status'] == 'complete'
 
 
+@pytest.mark.parametrize('times,again', [(1, 0), (9, 1)], ids=['duzelir', 'duzelmez'])
+def test_api_error_gets_one_more_try_before_the_blocks(go, model, monkeypatch, times, again):
+    seen = []
+
+    def fail(kind, user):
+        if kind == 'analist':
+            seen.append(user[:40])
+            if 'TEST=2001' in user and sum('TEST=2001' in x for x in seen) <= times:
+                raise agent_decide.ApiError('API hatasi')
+            if 'TEST=2002' in user:
+                raise ValueError('istek reddedildi')     # tekrar denemekle duzelmez
+    hook(model, monkeypatch, fail)
+    got, rows = go('--tests', '2001,2002,2003')
+    kinds = [e['type'] for e in rows]
+    assert [e['keys'] for e in rows if e['type'] == 'retry_failed'] == [['2001']]
+    assert sum('TEST=2001' in x for x in seen) == 2 and sum('TEST=2002' in x for x in seen) == 1
+    assert kinds.index('retry_failed') < next(i for i, e in enumerate(rows) if e.get('name') == 'blok')
+    assert got == 1 and sum(e['type'] == 'test_error' and e['key'] == '2001' for e in rows) == 1 + again
+
+
 def test_silent_model_call_is_left_at_once(monkeypatch):
     """Model hic veri gondermiyorken de yeniden baslatma beklemez."""
     monkeypatch.setattr(live, 'interrupts', True)

@@ -432,7 +432,8 @@ Sınır, modelin hiç veri göndermediği süredir; yazmaya devam eden cevap kes
 | Ön analizci, analist, verifier, son kontrol | 15 dk (`WORKER_TIMEOUT`) | 30, 60, 120 dk (`TIMEOUT_GROWTH=2`) |
 | Blok Denetleyici | 4 saat (`BLOCK_TIMEOUT`) | aynı süreyle bir kez daha |
 
-Bağlantı hatası, 429 ve 5xx kısa beklemeyle denenir, süreyi uzatmaz. Her çağrının süresi
+Bağlantı hatası, 429 ve 5xx kısa beklemeyle denenir, süreyi uzatmaz. Bütün denemeleri
+API hatasıyla biten test, öbür testler bitince blok kontrolcüden önce bir kez daha denenir. Her çağrının süresi
 `output/agent/call_times.jsonl` dosyasına (içeriksiz) yazılır; koşu sonunda ajan başına özet basılır.
 
 ### Komut satırı

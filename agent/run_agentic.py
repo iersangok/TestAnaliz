@@ -310,6 +310,12 @@ def _main():
             restarts.run = run
             asked = restarts.take()
             _analyze(asked + [t for t in todo if t not in asked], asked + only, run, workers, restarts)
+            # API hatasi alan testler, sunucuya zaman kazandirip bloktan once bir kez daha denenir
+            lost = [k for k in tests if isinstance(failed.get(k), agent_decide.ApiError)]
+            if lost:
+                live.emit('retry_failed', keys=lost)
+                print('  %d test API hatasi aldi, bir kez daha deneniyor' % len(lost), flush=True)
+                _analyze(lost, (), run, workers, restarts)
 
         while True:
             if not args.render_only:

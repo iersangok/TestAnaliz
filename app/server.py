@@ -39,6 +39,7 @@ DEMO_OUTPUT = os.path.join(OUTPUT, 'demo')
 DEMO_CARD = '90000001'
 ALIVE_S = 20            # nabiz 5 saniyede bir atar
 ROLES = ('main', 'block', 'final')
+MAX_WORKERS = 10        # ayni anda calisan test ve blok ust siniri (index.html ile ayni)
 DEFAULTS = {'connections': [], 'workers': 6, 'block_workers': 6, 'card_context': True,
             'timeouts': {'main': 900, 'block': 14400, 'final': 900},
             'roles': {'main': {'conn': '', 'model': ''}, 'block': None, 'final': None}}
@@ -68,6 +69,8 @@ def safe(name, what='ad'):
 
 def settings():
     s = dict(DEFAULTS, **keystore.read_json('settings.json', {}))
+    for k in ('workers', 'block_workers'):      # sinir dusmeden once kaydedilmis olabilir
+        s[k] = min(MAX_WORKERS, s[k])
     s['timeouts'] = dict(DEFAULTS['timeouts'], **s['timeouts'])
     s['roles'] = dict(DEFAULTS['roles'], **s['roles'])
     if not s['connections']:            # ilk acilis: varsa .env ayarlariyla basla
@@ -116,8 +119,8 @@ def save_settings(new):
     roles['main'] = roles['main'] or DEFAULTS['roles']['main']
     s['roles'] = roles
     try:
-        s['workers'] = min(64, max(1, int(new.get('workers', s['workers']))))
-        s['block_workers'] = min(64, max(1, int(new.get('block_workers', s['block_workers']))))
+        s['workers'] = min(MAX_WORKERS, max(1, int(new.get('workers', s['workers']))))
+        s['block_workers'] = min(MAX_WORKERS, max(1, int(new.get('block_workers', s['block_workers']))))
         s['timeouts'] = {r: min(86400, max(10, int((new.get('timeouts') or {}).get(r, t))))
                          for r, t in s['timeouts'].items()}
     except (TypeError, ValueError):

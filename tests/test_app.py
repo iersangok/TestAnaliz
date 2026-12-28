@@ -344,3 +344,14 @@ def test_six_tests_at_once_unless_saved_otherwise(ui, tmp_path, monkeypatch):
     assert ui('/api/state')[1]['settings']['workers'] == 6
     ui('/api/settings', {'workers': 4})
     assert ui('/api/state')[1]['settings']['workers'] == 4
+
+
+def test_at_most_ten_run_at_once(ui):
+    ui('/api/settings', {'workers': 50, 'block_workers': 11})
+    s = ui('/api/state')[1]['settings']
+    assert (s['workers'], s['block_workers']) == (10, 10)
+    keystore.write_json('settings.json', dict(server.settings(), workers=64, block_workers=3))    # eski kayit
+    env = server._run_env(server.settings(), True, 1)
+    assert (env['TEST_WORKERS'], env['BLOCK_WORKERS']) == ('10', '3')
+    page = open(server.os.path.join(server.STATIC, 'index.html'), encoding='utf-8').read()
+    assert page.count('min="1" max="%d"' % server.MAX_WORKERS) == 2

@@ -423,6 +423,7 @@ function marks() {
     i.parentElement.querySelector('[data-n]').textContent = n + ' / ' + ks.length; });
   $('t-count').textContent = picked.size + ' / ' + (tree?.tests.length || 0) + ' seçili';
 }
+for (const i of ['s-workers', 's-bworkers']) $(i).addEventListener('change', e => { const n = e.target; if (n.value) n.value = Math.min(+n.max, Math.max(+n.min, Math.round(+n.value))); });
 async function start(demo) {
   say('s-msg'); $('start').disabled = $('demo').disabled = true;
   try {

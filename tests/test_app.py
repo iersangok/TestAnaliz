@@ -310,3 +310,37 @@ def test_test_note_is_saved_next_to_card_info(ui, tmp_path, monkeypatch):
     assert r['text'] == 'kart metni' and r['tests'] == {'2003': 'U1 dizilmiyor'}
     assert ui('/api/card_info', {'card': '90000001', 'test': 'yok', 'text': 'x'})[0] == 404
     assert ui('/api/card_info', {'card': '90000001', 'test': '2003', 'text': ''})[1]['tests'] == {}
+
+
+def test_certificate_default_is_off_and_saved_choice_stays(ui, tmp_path):
+    env = tmp_path / '.env'
+    env.write_text('WORKER_BASE_URL=https://x/v1\nWORKER_API_KEY=k\nWORKER_MODEL=m\n', encoding='utf-8')
+    assert agent_decide.ssl_verify(agent_decide.load_env(str(env))) is False
+    env.write_text(env.read_text() + 'WORKER_SSL_VERIFY=1\n', encoding='utf-8')
+    assert agent_decide.ssl_verify(agent_decide.load_env(str(env))) is True
+    ui('/api/connection', {'url': 'https://yeni/v1'})
+    ui('/api/connection', {'url': 'https://eski/v1', 'ssl': '1'})
+    ui('/api/settings', {'workers': 3})
+    saved = {c['url']: c['ssl'] for c in ui('/api/state')[1]['settings']['connections']}
+    assert saved == {'https://yeni/v1': '0', 'https://eski/v1': '1'}
+
+
+def test_window_opens_maximised(tmp_path, monkeypatch):
+    exe = tmp_path / 'Microsoft' / 'Edge' / 'Application' / 'msedge.exe'
+    exe.parent.mkdir(parents=True)
+    exe.write_text('')
+    seen = []
+    monkeypatch.setenv('ProgramFiles(x86)', str(tmp_path))
+    monkeypatch.setattr(server.subprocess, 'Popen', seen.append)
+    server.open_window('http://127.0.0.1:1/')
+    assert seen == [[str(exe), '--app=http://127.0.0.1:1/#buyut', '--start-maximized']]
+
+
+def test_six_tests_at_once_unless_saved_otherwise(ui, tmp_path, monkeypatch):
+    monkeypatch.delenv('TEST_WORKERS', raising=False)
+    env = tmp_path / '.env'
+    env.write_text('WORKER_BASE_URL=https://x/v1\nWORKER_API_KEY=k\nWORKER_MODEL=m\n', encoding='utf-8')
+    assert agent_decide.load_env(str(env))['test_workers'] == 6
+    assert ui('/api/state')[1]['settings']['workers'] == 6
+    ui('/api/settings', {'workers': 4})
+    assert ui('/api/state')[1]['settings']['workers'] == 4

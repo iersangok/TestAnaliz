@@ -39,7 +39,7 @@ DEMO_OUTPUT = os.path.join(OUTPUT, 'demo')
 DEMO_CARD = '90000001'
 ALIVE_S = 20            # nabiz 5 saniyede bir atar
 ROLES = ('main', 'block', 'final')
-DEFAULTS = {'connections': [], 'workers': 4, 'block_workers': 6, 'card_context': True,
+DEFAULTS = {'connections': [], 'workers': 6, 'block_workers': 6, 'card_context': True,
             'timeouts': {'main': 900, 'block': 14400, 'final': 900},
             'roles': {'main': {'conn': '', 'model': ''}, 'block': None, 'final': None}}
 _proc = {}              # run id -> Popen (bu sunucunun baslattiklari)
@@ -131,7 +131,7 @@ def _connection(d):
     url = re.sub(r'/chat/completions$', '', url)
     if not re.match(r'https?://[^/\s]+', url):
         raise Bad('Adres http:// veya https:// ile başlamalı.')
-    ssl = str(d.get('ssl') or '1').strip()
+    ssl = str(d.get('ssl') or agent_decide.SSL_DEFAULT).strip()
     if ssl not in ('0', '1') and not os.path.isfile(ssl):
         raise Bad('CA dosyası bulunamadı: %s' % ssl)
     return {'id': str(d.get('id') or '') or uuid.uuid4().hex[:8],
@@ -650,11 +650,14 @@ def _running(port):
 
 
 def open_window(url):
-    """Windows'ta Edge'i adres cubugu olmadan ayri uygulama penceresi olarak acar."""
+    """Windows'ta Edge'i adres cubugu olmadan, ekrani kaplayan ayri pencere olarak acar.
+
+    Edge acikken veya eski pencere boyutunu hatirlarken --start-maximized'i yok sayabilir; '#buyut'
+    gorunce sayfa kendi penceresini buyutur (app.js)."""
     for base in (os.environ.get('ProgramFiles(x86)'), os.environ.get('ProgramFiles')):
         exe = os.path.join(base or '', 'Microsoft', 'Edge', 'Application', 'msedge.exe')
         if base and os.path.exists(exe):
-            subprocess.Popen([exe, '--app=' + url, '--window-size=1500,960'])
+            subprocess.Popen([exe, '--app=' + url + '#buyut', '--start-maximized'])
             return
     webbrowser.open(url)
 

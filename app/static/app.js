@@ -1,5 +1,9 @@
 'use strict';
 const $ = id => document.getElementById(id);
+if (location.hash === '#buyut') {   // yalniz ilk acilista; kullanicinin sonra verdigi boyuta dokunulmaz
+  history.replaceState(null, '', '/');
+  if (outerWidth < screen.availWidth || outerHeight < screen.availHeight) { moveTo(screen.availLeft || 0, screen.availTop || 0); resizeTo(screen.availWidth, screen.availHeight); }
+}
 /* Metinler modelden ve kart dosyalarindan gelir: hep textContent, hic innerHTML. */
 function el(tag, props = {}, ...kids) {
   const n = document.createElement(tag);
@@ -483,7 +487,7 @@ function edit(c) {
   editing = c?.id || null; $('cf-title').textContent = c ? c.name + ' bağlantısını düzenle' : 'Yeni bağlantı';
   $('cf-url').value = c?.url || ''; $('cf-key').value = ''; $('cf-key').placeholder = c && c.key_source !== 'none' ? 'Kayıtlı. Değiştirmek için yazın' : '';
   $('cf-name').value = c?.name || ''; $('cf-think').value = c?.thinking_style || 'template';
-  const ca = c && c.ssl !== '0' && c.ssl !== '1'; $('cf-ssl').value = ca ? 'ca' : c?.ssl || '1'; $('cf-ca').value = ca ? c.ssl : ''; $('cf-calabel').hidden = !ca;
+  const ca = c && c.ssl !== '0' && c.ssl !== '1'; $('cf-ssl').value = ca ? 'ca' : c?.ssl || '0'; $('cf-ca').value = ca ? c.ssl : ''; $('cf-calabel').hidden = !ca;
   $('cf-cancel').hidden = !c; say('cf-msg'); if (c) $('cf-url').focus();
 }
 $('cf-ssl').addEventListener('change', e => { $('cf-calabel').hidden = e.target.value !== 'ca'; });

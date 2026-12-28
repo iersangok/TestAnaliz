@@ -83,3 +83,38 @@ data/datasheets/*.json (kullanılan malzemelerin public datasheet özetleri)
 Sentetik `90000001` (`DEMO-01`) kartı: 5 gerçek malzeme (FB1, D1, U1, C1, U2),
 3 blok, 8 net, 7 numaralı test (açık devre/kısa devre direnç, gerilim, akım,
 monitor, sıcaklık). Detaylar `README.md` ve `data/` içindedir.
+
+## 8. Gelecek planı
+
+Henüz yapılmamış, kararı bekleyen işler.
+
+### 8.1 Susan modelde kaldığı yerden devam
+
+**Durum:** Bekliyor, kodlanmadı. Karar iç hattaki gözleme göre verilecek:
+
+1. Canlı ekranda kanalın yanında "düşünüyor" yazısı çıkıyor mu? Çıkıyorsa sunucu
+   düşünme metnini cevaptan ayrı gönderiyor demektir.
+2. "2. deneme" ne sıklıkta görünüyor? Nadirse bu işe gerek olmayabilir.
+3. Susan kanal en son ne yapıyordu: düşünüyor muydu, cevap mı yazıyordu?
+
+**Bugün:** Model sessizlik sınırı boyunca hiç veri göndermezse istek kesilir ve baştan
+gönderilir. Önceki araç sorguları korunur, yalnız yarım kalan son cevap kaybolur.
+
+**Yapılacak:** Yarım kalan metin saklanır, sonraki denemede modele geri verilir.
+Davranış, modelin hangi aşamada sustuğuna bağlıdır:
+
+| Sustuğu aşama | Sonraki deneme |
+|---------------|----------------|
+| Cevap yazarken | Yarım cevap geri verilir, model kaldığı yerden sürdürür |
+| Düşünürken | O ana kadarki düşünce not olarak verilir, "buradan sürdür" denir; tutmazsa baştan denenir |
+| Hiç başlamadan | Kaybedilen bir şey yoktur, baştan denenir |
+
+- Birleşen cevap bozuk çıkarsa (ör. geçersiz JSON) bugünkü gibi baştan denenir.
+- Canlı ekranda "sessiz" yerine "düşünürken sustu" veya "cevap yazarken sustu" yazar;
+  aynı aşama bilgisi `call_times.jsonl` kaydına da içeriksiz olarak eklenir.
+
+**Belirsiz:** Düşünürken susan modelin devam edip edemeyeceği sunucuya bağlıdır, yalnız
+iç hatta görülebilir.
+
+**Not:** KartUzman'da benzer yöntem yalnız çıktı sınırına takılıp kesilen cevap için var;
+model susunca orada da istek baştan gönderilir.

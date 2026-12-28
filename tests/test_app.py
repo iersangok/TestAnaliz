@@ -301,6 +301,23 @@ def test_card_info_is_saved_per_card_and_names_are_recognised(ui, tmp_path, monk
     assert ui('/api/card_info', {'card': '90000001', 'text': 'x' * 8001})[0] == 400
 
 
+def test_new_card_needs_the_right_files_and_asks_before_overwriting(ui, tmp_path, monkeypatch):
+    monkeypatch.setattr(server, 'DATA', str(tmp_path / 'data'))
+    sch, seq = {'components': [{'refdes': 'U1'}]}, {'steps': [{'order': 0}]}
+    assert ui('/api/card', {'card': '../x', 'schematic': sch, 'testseq': seq})[0] == 400
+    assert ui('/api/card', {'card': '7', 'schematic': seq, 'testseq': sch})[0] == 400     # dosyalar ters
+    assert ui('/api/card', {'card': '7', 'schematic': {'components': []}, 'testseq': seq})[0] == 400
+    assert not (tmp_path / 'data').exists()
+    assert ui('/api/card', {'card': '7', 'schematic': sch, 'testseq': seq})[0] == 200
+    saved = tmp_path / 'data' / 'testseqs' / '7_full.json'
+    assert json.loads(saved.read_text(encoding='utf-8')) == seq
+    new = {'steps': [{'order': 1}]}
+    code, r = ui('/api/card', {'card': '7', 'testseq': new})
+    assert code == 409 and r['exists'] and json.loads(saved.read_text(encoding='utf-8')) == seq
+    assert ui('/api/card', {'card': '7', 'testseq': new, 'overwrite': True})[0] == 200
+    assert json.loads(saved.read_text(encoding='utf-8')) == new
+
+
 def test_test_note_is_saved_next_to_card_info(ui, tmp_path, monkeypatch):
     monkeypatch.setattr(server.card_info, '_path', lambda card: str(tmp_path / 'info' / (card + '.json')))
     ui('/api/card_info', {'card': '90000001', 'text': 'kart metni'})

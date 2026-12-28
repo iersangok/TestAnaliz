@@ -356,9 +356,9 @@ function scopeView() {
 async function refresh() {
   app = await api('/api/state'); const s = app.settings;
   if (!card || !app.cards.some(c => c.card === card)) card = app.cards.find(c => !c.error)?.card || '';
-  $('cards').replaceChildren(...app.cards.map(c => el('button', {role: 'radio', 'aria-checked': String(c.card === card), disabled: !!c.error, onclick: () => { card = c.card; refresh(); }},
-    c.card, el('small', {}, c.error || (c.report ? 'Raporu var' : 'Henüz analiz edilmedi')))));
-  if (!app.cards.length) $('cards').textContent = 'Henüz kart yok. Aşağıdan ekleyin.';
+  $('cards').replaceChildren(...app.cards.map(c => el('button', {role: 'radio', 'aria-checked': String(c.card === card), onclick: () => { if (c.error) return openAdd(c.card); say('c-ok'); card = c.card; refresh(); }},
+    c.card, el('small', {}, c.error ? c.error + ' Eklemek için basın.' : c.report ? 'Raporu var' : 'Henüz analiz edilmedi'))));
+  if (!app.cards.length) $('cards').textContent = 'Henüz kart yok. Yeni kart ekle düğmesiyle başlayın.';
   for (const [i, k] of [['s-workers', 'workers'], ['s-bworkers', 'block_workers']]) if (document.activeElement !== $(i)) $(i).value = s[k];
   $('s-ctx').checked = s.card_context;
   const name = r => { const v = s.roles[r]; return v ? v.model || 'Seçilmedi' : 'Ana modelle aynı'; };
@@ -479,15 +479,73 @@ async function start(demo) {
   } catch (e) { say('s-msg', e.message, 'err'); if (e.need === 'models') { go('models'); say('r-msg', e.message, 'err'); } }
   $('start').disabled = $('demo').disabled = false;
 }
-const readJson = f => f ? f.text().then(t => JSON.parse(t.replace(/^\uFEFF/, ''))).catch(() => { throw new Error(f.name + ' geçerli JSON değil.'); }) : null;
-$('cardform').addEventListener('submit', async e => {
-  e.preventDefault(); say('c-msg');
+/* ---- Yeni kart ekle: yalniz analizin okudugu dosyalar, tek tek secilir ve secilir secilmez denetlenir */
+const CARD_FILES = [
+  {id: 'schematic', title: 'Şematik analiz', hint: 'Örnek: 90000001_analyzedschems.json', need: 'components', what: n => n + ' malzeme'},
+  {id: 'testseq', title: 'Test akışı', hint: 'Örnek: 90000001_full.json', need: 'steps', what: n => n + ' adım'}];
+let adding = null;
+const cardFromName = n => n.match(/^([\w.\-]+?)_(?:analyzedschems|merged_analiz|\w*analiz|full)(?![a-z])/i)?.[1] || '';
+/* fix: sematigi eksik kart; test akisi zaten klasorde oldugu icin yalniz eksik dosya istenir. */
+function openAdd(fix = '') {
+  adding = {fix, files: {}, auto: '', overwrite: false};
+  $('c-head').textContent = fix ? 'Kart ' + fix + ': eksik dosyayı ekle' : 'Yeni kart ekle';
+  $('c-card').value = fix; $('c-card').readOnly = !!fix; say('c-msg'); say('c-ok');
+  $('c-files').replaceChildren(...CARD_FILES.map(f => {
+    const input = el('input', {type: 'file', accept: '.json', hidden: true, id: 'c-in-' + f.id, onchange: e => { const x = e.target.files[0]; e.target.value = ''; if (x) pickFile(f, x); }});
+    return el('li', {id: 'c-li-' + f.id}, el('div', {}, el('b', {}, f.title), el('span', {class: 'cname'}), el('span', {class: 'cstate', role: 'status'})),
+      el('button', {type: 'button', 'aria-label': f.title + ' dosyasını seç', onclick: () => input.click()}, 'Dosya seç'), input);
+  }));
+  drawAdd(); $('addcard').showModal(); $('c-files').querySelector('button:not([hidden])').focus();
+}
+async function pickFile(f, file) {
+  const me = adding, slot = me.files[f.id] = {name: file.name, state: 'Okunuyor…'};
+  me.overwrite = false; say('c-msg'); drawAdd();
   try {
-    const body = {card: $('c-card').value.trim(), schematic: await readJson($('c-sch').files[0]), testseq: await readJson($('c-seq').files[0])};
-    try { await api('/api/card', body); }
-    catch (x) { if (!x.exists || !confirm(x.message + '\nÜzerine yazılsın mı?')) throw x; await api('/api/card', {...body, overwrite: true}); }
-    card = body.card; treeOf = ''; e.target.reset(); await refresh(); say('c-msg', 'Kart eklendi.', 'good');
-  } catch (x) { say('c-msg', x.message, 'err'); }
+    let data;
+    try { data = JSON.parse((await file.text()).replace(/^\uFEFF/, '')); } catch { throw new Error('Dosya okunamadı: geçerli JSON değil.'); }
+    if (!Array.isArray(data?.[f.need]) || !data[f.need].length) {
+      const other = CARD_FILES.find(o => o !== f && Array.isArray(data?.[o.need]));
+      throw new Error(other ? 'Bu dosya ' + other.title.toLocaleLowerCase('tr') + ' dosyası. ' + f.title + ' dosyasını seçin.' : 'Bu bir ' + f.title.toLocaleLowerCase('tr') + ' dosyası değil.');
+    }
+    Object.assign(slot, {data, ok: true, state: f.what(data[f.need].length)});
+  } catch (e) { slot.state = e.message; }
+  if (adding !== me || me.files[f.id] !== slot) return;    // bu arada baska dosya secildi
+  const guess = slot.ok && cardFromName(file.name), box = $('c-card');
+  if (guess && !me.fix && (!box.value.trim() || box.value === me.auto)) box.value = me.auto = guess;   // elle yazilan numara degismez
+  drawAdd();
+}
+function drawAdd() {
+  const names = CARD_FILES.map(f => adding.files[f.id]?.ok && cardFromName(adding.files[f.id].name)).filter(Boolean);
+  if (adding.fix) names.push(adding.fix);
+  for (const f of CARD_FILES) {
+    const li = $('c-li-' + f.id), s = adding.files[f.id], have = !!adding.fix && f.id === 'testseq';
+    li.className = s?.ok || have ? 'ok' : s && s.state !== 'Okunuyor…' ? 'bad' : '';
+    li.querySelector('.cname').textContent = have ? 'Zaten ekli' : s?.name || f.hint;
+    li.querySelector('.cstate').textContent = have ? '' : s?.state || '';
+    const b = li.querySelector('button'); b.hidden = have; b.textContent = s ? 'Değiştir' : 'Dosya seç';
+  }
+  if (new Set(names).size > 1) say('c-msg', 'Dosya adlarındaki kart numaraları farklı: ' + [...new Set(names)].join(' ve ') + '. Aynı karta ait olduklarını kontrol edin.', 'err');
+  $('c-save').textContent = adding.overwrite ? 'Üzerine yaz' : 'Kartı ekle';
+  $('c-save').disabled = !!adding.busy || !$('c-card').value.trim() || !CARD_FILES.every(f => adding.files[f.id]?.ok || (adding.fix && f.id === 'testseq'));
+}
+$('add').addEventListener('click', () => openAdd());
+$('c-cancel').addEventListener('click', () => $('addcard').close());
+$('c-card').addEventListener('input', () => { adding.overwrite = false; say('c-msg'); drawAdd(); });
+$('cardform').addEventListener('submit', async e => {
+  e.preventDefault(); if ($('c-save').disabled) return;
+  const me = adding, body = {card: $('c-card').value.trim(), overwrite: me.overwrite};
+  for (const f of CARD_FILES) if (me.files[f.id]) body[f.id] = me.files[f.id].data;
+  me.busy = true; say('c-msg'); drawAdd();
+  try {
+    await api('/api/card', body);
+    card = body.card; treeOf = '';
+    if (adding === me) $('addcard').close();
+    await refresh(); say('c-ok', 'Kart ' + body.card + ' eklendi ve seçildi.', 'good');
+  } catch (x) {
+    if (adding !== me) return;
+    me.busy = false; me.overwrite = !!x.exists; drawAdd();
+    say('c-msg', x.exists ? x.message + '. Üzerine yazarsanız eski dosya silinir.' : x.message, 'err');
+  }
 });
 
 // ---------------------------------------------------------------- modeller

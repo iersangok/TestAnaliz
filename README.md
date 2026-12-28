@@ -401,7 +401,8 @@ internet gerekmez; uygulama yalnız bu bilgisayardan açılır.
 
 - **Modeller:** sunucu adresini ve anahtarı bir kez girin, model listesi sunucudan gelir. Ana model,
   blok kontrolcü ve son kontrolcü ayrı seçilebilir. "Dene" araç çağrısını ve düşünme ayarını sınar.
-- **Yeni analiz:** kart dosyalarını ekleyin, varsa Karta Özel Bilgiler'i yazın, testleri seçin, başlatın. "Demoyu izle" sahte modelle çalışır,
+- **Yeni analiz:** kartı listeden seçin veya "Yeni kart ekle" ile şematik analiz ve test akışı (`full.json`) dosyalarını
+  tek tek seçin; analiz yalnız bu ikisini okur, dosyalar `data/` altına kopyalanır. Kart numarası dosya adından gelir. Sonra varsa Karta Özel Bilgiler'i yazın, testleri seçin, başlatın. "Demoyu izle" sahte modelle çalışır,
   çıktısını `output/agent/demo/` altına yazar.
 - **Canlı:** aşamalar, paralel kanallar ve altta üç sekme: Testler, Model terminali, Olaylar. Bir kanala
   veya grafikteki bir işe tıklayınca o ajanın yazdığı metin açılır; son biten işlerin metni de okunur. Kanal içindeki iz modelin yazma hızıdır; model susarsa düzleşir. Grafik sola sağa sürüklenerek

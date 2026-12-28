@@ -289,8 +289,8 @@ def add_card(d):
         obj = d.get(field)
         if obj is None:
             continue
-        if not isinstance(obj, dict) or not isinstance(obj.get(need), list):
-            raise Bad('%s dosyasında "%s" listesi yok; doğru dosya mı?' % (
+        if not isinstance(obj, dict) or not isinstance(obj.get(need), list) or not obj[need]:
+            raise Bad('%s dosyasında "%s" listesi yok veya boş; doğru dosya mı?' % (
                 'Şematik analiz' if field == 'schematic' else 'Test akışı', need))
         files[os.path.join(DATA, folder, name)] = obj
     if not files:

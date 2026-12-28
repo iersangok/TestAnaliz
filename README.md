@@ -418,8 +418,8 @@ Analiz ayrı süreçte koşar, olaylar `output/agent/runs/<koşu>/events.jsonl` 
 
 ### Zaman aşımı
 
-Sınır, modelin yeni bir şey yazmadığı süredir; yazmaya devam eden cevap kesilmez. Ara sunucunun "bağlı kal"
-satırları ve içi boş parçalar süreyi uzatmaz. Akış kapalıysa (`WORKER_STREAM=0`) cevabın tamamı için geçerlidir.
+Sınır, modelin hiç veri göndermediği süredir; yazmaya devam eden cevap kesilmez. Akış kapalıysa
+(`WORKER_STREAM=0`) cevabın tamamı için geçerlidir.
 
 | Katman | İlk deneme | Zaman aşımında |
 |---|---|---|

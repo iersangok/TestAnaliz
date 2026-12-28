@@ -696,7 +696,7 @@ function detail(d, names) {
   const a = d.analysis || {}, f = [['Limit', d.limit], ['Ağ', list(d.nets).join(', ')], ['Cihaz', d.instrument], ['Tur', d.rounds], ['Araç sorgusu', d.tools]].filter(x => x[1]);
   const sec = (t, v) => txt(v) ? [el('h3', {}, t), el('p', {}, T(txt(v)))] : [];
   const why = d.reasons?.length ? d.reasons : [], issues = list(d.issues).filter(i => /critical|major/i.test(i.severity));
-  return el('div', {class: 'doc'}, el('h2', {}, label(d.key) + ' ', T(d.description)), el('p', {class: 'muted'}, d.sequence || ''),
+  return el('div', {class: 'doc'}, el('h2', {}, label(d.key) + ' ' + (d.description || '')), el('p', {class: 'muted'}, d.sequence || ''),
     el('div', {class: 'facts'}, f.map(([t, v]) => el('div', {}, el('span', {}, t), el('b', {}, t === 'Ağ' ? T(v) : String(v))))),
     why.length || issues.length ? el('div', {class: 'warn'}, el('b', {}, d.incomplete ? 'Düzeltme sürüyor' : 'İncelenmeli'), el('ul', {}, [...why, ...issues.map(i => txt(i.message))].map(x => el('li', {}, T(x))))) : null,
     a.error ? sec('Analiz üretilemedi', a.error) : null, sec('Testte yapılan', a.q1), sec('Şematikteki karşılığı', a.q2), sec('Amaç ve özet', a.q3),

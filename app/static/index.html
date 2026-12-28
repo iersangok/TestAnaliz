@@ -25,17 +25,9 @@
 <main id="view-setup" class="view setup" hidden>
   <section class="panel">
     <h2>Kart</h2>
+    <button id="add" type="button"><span aria-hidden="true">+</span> Yeni kart ekle</button>
+    <p class="msg" id="c-ok" role="status"></p>
     <div id="cards" class="cards" role="radiogroup" aria-label="Kart"></div>
-    <details id="addcard">
-      <summary>Kart ekle</summary>
-      <form id="cardform">
-        <label>Kart numarası<input id="c-card" required pattern="[\w.\-]+" autocomplete="off"></label>
-        <label>Şematik analiz (JSON)<input id="c-sch" type="file" accept=".json"></label>
-        <label>Test akışı, full.json<input id="c-seq" type="file" accept=".json"></label>
-        <button>Ekle</button>
-        <p class="msg" id="c-msg" role="status"></p>
-      </form>
-    </details>
   </section>
   <div class="mid">
   <section class="panel" id="info" aria-labelledby="i-head">
@@ -144,6 +136,19 @@
   <textarea id="n-text" rows="5" maxlength="8000" aria-labelledby="n-head" aria-describedby="n-help"></textarea>
   <p id="n-refs" class="muted"></p><p id="n-warn" class="muted"></p>
   <div class="nfoot"><span id="n-state" class="msg" role="status"></span><button id="n-close" class="primary">Tamam</button></div>
+</dialog>
+<dialog id="addcard" class="note" aria-labelledby="c-head">
+  <h2 id="c-head">Yeni kart ekle</h2>
+  <p class="muted">Analiz için bu iki dosya gerekir. Dosyaların adı önemli değil, içeriklerine bakılır.</p>
+  <form id="cardform" novalidate>
+    <ol id="c-files" class="cfiles"></ol>
+    <label>Kart numarası<input id="c-card" autocomplete="off" spellcheck="false" maxlength="100" aria-describedby="c-from"></label>
+    <p id="c-from" class="muted"></p>
+    <ul id="c-warn" class="cwarn" role="status"></ul>
+    <p id="c-dest" class="muted"></p>
+    <p class="msg" id="c-msg" role="status"></p>
+    <div class="nfoot"><button type="button" id="c-cancel">Vazgeç</button><button id="c-save" class="primary">Kartı ekle</button></div>
+  </form>
 </dialog>
 <dialog id="drawer" aria-label="Test ayrıntısı"><button id="d-close" class="link">Kapat</button>
   <div class="dbar"><button id="d-again" class="primary"></button><button id="d-note"></button></div><p id="d-state" class="muted"></p><p id="d-msg" class="msg" role="status"></p>

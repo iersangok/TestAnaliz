@@ -67,11 +67,12 @@ class AnCard:
 
     GND_CAND = ('GROUND', '/GND', 'GND', '/PWR_RTN', '/AGND')
 
-    def __init__(self, card):
+    def __init__(self, card, an=None, full=None):
+        """an ve full verilirse dosya okunmaz (yeni kart eklenirken icerik denetimi)."""
         self.card = card
-        self.an = json.load(io.open(
+        self.an = an if an is not None else json.load(io.open(
             schematic_path(card), encoding='utf-8'))
-        self.full = json.load(io.open(
+        self.full = full if full is not None else json.load(io.open(
             os.path.join(ROOT, 'data', 'testseqs',
                          '%s_full.json' % card), encoding='utf-8'))
         self.comp = {}

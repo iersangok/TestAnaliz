@@ -148,3 +148,19 @@ def test_card_summary_is_asked_again_after_broken_json(monkeypatch, data):
     monkeypatch.setattr(runner, 'chat', chat)
     assert agentic.synthesize(DEMO, {}, force=True)['working_logic_md'] == 'tamam'
     assert len(seen) == 2 and 'kullanilamadi' in seen[1]
+
+
+def test_transistor_named_q1_is_not_an_abbreviation():
+    a = agentic.normalize_analysis({'q1': "Q1 transistörü; Q2'deki bilgi; Q1-Q6"}, '90000002')
+    assert a['q1'].startswith('Q1 transistörü; ölçülen blok') and a['q1'].endswith('test analizi')
+    b = agentic.normalize_analysis({'q1': 'Q1 bölümü; Q1-Q6'}, DEMO)
+    assert 'Q1' not in b['q1']
+
+
+def test_finished_loop_does_not_repeat_later_tests():
+    loops = evidence.condition_card('90000002', '7005')['flow']['loops']
+    assert loops and all(x['contains_test'] is False for x in loops)
+    rows = [{'tip': 'NI_Flow_For', 'order': 1}, {'tip': 'NI_Flow_If', 'order': 2}, {'tip': 'x', 'order': 3},
+            {'tip': 'NI_Flow_End'}, {'tip': 'NI_Flow_End'}]
+    assert evidence._loops_around(rows, rows[2])[0]['contains_test'] is True
+    assert 'contains_test' not in evidence._loops_around(rows[:3], rows[2])[0]

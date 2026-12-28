@@ -991,6 +991,36 @@ def flow_summary(card):
     }
 
 
+def _loops_around(rows, step):
+    """Sekanstaki donguler; `contains_test` testin dongunun icinde olup olmadigini soyler."""
+    if not any(s.get('tip') == 'NI_Flow_End' for s in rows):       # bitis adimi yoksa icerik bilinemez
+        return [{'order': s.get('order'), 'expr': s.get('aciklama_metni') or _desc(s)}
+                for s in rows if s.get('tip') in _FLOW_LOOPS]
+    loops, stack = [], []
+    for s in rows:
+        if s is step:
+            for loop in stack:
+                if loop is not None:
+                    loop['contains_test'] = True
+        kind = str(s.get('tip') or '')
+        if kind == 'NI_Flow_End':
+            loop = stack.pop() if stack else None
+            if loop is not None:
+                loop.setdefault('contains_test', False)
+        elif kind.startswith('NI_Flow_') and kind not in _FLOW_NO_END:
+            is_loop = kind in _FLOW_LOOPS
+            loop = {'order': s.get('order'), 'expr': s.get('aciklama_metni') or _desc(s)} if is_loop else None
+            stack.append(loop)
+            if is_loop:
+                loops.append(loop)
+    return loops
+
+
+_FLOW_LOOPS = ('NI_Flow_For', 'NI_Flow_ForEach', 'NI_Flow_While', 'NI_Flow_DoWhile')
+# Kendi bitis adimi olmayan akis adimlari
+_FLOW_NO_END = ('NI_Flow_Else', 'NI_Flow_ElseIf', 'NI_Flow_Break', 'NI_Flow_Continue', 'NI_Flow_Goto')
+
+
 def test_flow_context(card, step):
     steps = full_steps(card)
     seq = _seq(step)
@@ -1006,8 +1036,7 @@ def test_flow_context(card, step):
         if _precond_expr(s):
             pre_seq.append({'order': s.get('order'), 'description': _desc(s),
                             'precond': _resolve_precond(card, s)})
-    loops = [{'order': s.get('order'), 'expr': s.get('aciklama_metni') or _desc(s)}
-             for s in same if s.get('tip') == 'NI_Flow_For']
+    loops = _loops_around(same, step)
     return {
         'sequence': seq,
         'top_group': tg,

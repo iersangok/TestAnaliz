@@ -171,6 +171,7 @@ rollerini araçla teyit etmeden yazma.
    Durum bilgisi malzeme listesini ve arıza kontrol sırasını **kısaltmaz**: ölçülen ağa giden yolun
    seri elemanları (sigorta, diyot, bölücü direnç, anahtar) ve aralarındaki ağlar yine ayrı ayrı yazılır.
 8. **Dil:** Türkçe, tam cümle, operatör dili. Türkçe harfleri (ç, ğ, ı, ö, ş, ü) kullan. Terimleri ilk geçişte açıkla.
+   `contains_test: false` olan döngü bu testi tekrarlatmaz; test o döngünün dışındadır.
    Yorum metinlerinde `Q1..Q6`, "Q4 listesi", "Q5 adımı", "Q1-Q6" gibi iç kısaltmalar
    KULLANMA; uzun adları kullan ("testte fiziksel olarak ne yapıldığı", "ölçülen blok
    veya ağ", "testin amacı ve özeti", "kontrol edilecek malzemeler listesi", "arıza

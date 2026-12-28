@@ -244,7 +244,7 @@ def _dossier(card, keys):
             if isinstance(r, dict):
                 q4.append('%s(%s): %s' % (
                     r.get('ref'), _short(r.get('pin'), 18), _short(r.get('reason'), 65)))
-        minors = [_short(agentic._op_text(i.get('message')), 90)
+        minors = [_short(agentic._op_for(card)(i.get('message')), 90)
                   for i in (d.get('verifier') or {}).get('issues') or []
                   if str(i.get('severity') or '').lower() == 'minor'][:2]
         prior = []

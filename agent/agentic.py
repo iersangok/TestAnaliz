@@ -318,42 +318,43 @@ def _term_fix(s):
     return s
 
 
-def normalize_analysis(a):
+def normalize_analysis(a, card=None):
     """Turkce teknik terim + operator dili normalizasyonu (uydurma metin uretmez)."""
     if not isinstance(a, dict):
         return a
+    op = _op_for(card)
     for k in ('q1', 'q2', 'q3', 'q6', 'q6_prev', 'q6_next'):
         if isinstance(a.get(k), str):
-            a[k] = _op_text(_term_fix(a[k]))
+            a[k] = op(_term_fix(a[k]))
     if isinstance(a.get('q5'), list):
-        a['q5'] = [_op_text(_term_fix(x)) for x in a['q5']]
+        a['q5'] = [op(_term_fix(x)) for x in a['q5']]
     if isinstance(a.get('q4'), list):
         for r in a['q4']:
             if isinstance(r, dict):
                 for k in ('reason', 'pin', 'role', 'note'):
                     if isinstance(r.get(k), str):
-                        r[k] = _op_text(_term_fix(r[k]))
+                        r[k] = op(_term_fix(r[k]))
             elif isinstance(r, str):
                 pass
-        a['q4'] = [_op_text(x) if isinstance(x, str) else x for x in a['q4']]
+        a['q4'] = [op(x) if isinstance(x, str) else x for x in a['q4']]
     for k in ('open_questions', 'flags'):
         if isinstance(a.get(k), list):
-            a[k] = [_op_text(x) if isinstance(x, str) else x for x in a[k]]
+            a[k] = [op(x) if isinstance(x, str) else x for x in a[k]]
     if isinstance(a.get('conditional'), list):
         for c in a['conditional']:
             if isinstance(c, dict) and isinstance(c.get('then'), str):
-                c['then'] = _op_text(c['then'])
+                c['then'] = op(c['then'])
     if isinstance(a.get('claims'), list):
         for c in a['claims']:
             if isinstance(c, dict) and isinstance(c.get('text'), str):
-                c['text'] = _op_text(c['text'])
+                c['text'] = op(c['text'])
     f = a.get('facts')
     if isinstance(f, dict):
         for k in ('source', 'value_text', 'measurement'):
             if isinstance(f.get(k), str):
-                f[k] = _op_text(_term_fix(f[k]))
+                f[k] = op(_term_fix(f[k]))
         if isinstance(f.get('probe_points'), list):
-            f['probe_points'] = [_op_text(x) if isinstance(x, str) else x
+            f['probe_points'] = [op(x) if isinstance(x, str) else x
                                  for x in f['probe_points']]
     if not a.get('q6') and (a.get('q6_prev') or a.get('q6_next')):
         a['q6'] = ' '.join(x for x in (a.get('q6_prev'), a.get('q6_next')) if x).strip()
@@ -438,7 +439,7 @@ def _analyst(card, test, occurrence, cfg, feedback, previous, thinking):
         analysis = {'error': 'JSON alinamadi', 'raw': (content or '')[:2000]}
     if not isinstance(analysis, dict):
         analysis = {'error': 'JSON obje degil', 'raw': str(analysis)[:2000]}
-    analysis = normalize_analysis(analysis)
+    analysis = normalize_analysis(analysis, card)
     analysis['_meta'] = {'card': str(card), 'test': str(test),
                          'occurrence': cc.get('occurrence'), 'at': time.strftime('%Y-%m-%d %H:%M:%S')}
     return analysis, cc, ledger
@@ -845,13 +846,14 @@ def _ai_verify(card, test, cc, analysis, cfg, ledger, thinking, det):
     ver.setdefault('issues', [])
     ver.setdefault('corrections', [])
     ver.setdefault('det_reviews', [])
+    op = _op_for(card)
     # Operator metninde Q1..Q6/uid gibi ic kisaltmalar kalmasin (depolanan verdict dahil).
     for i in ver.get('issues') or []:
         if isinstance(i, dict):
             for k in ('message', 'correction'):
                 if isinstance(i.get(k), str):
-                    i[k] = _op_text(i[k])
-    ver['corrections'] = [_op_text(c) if isinstance(c, str) else c
+                    i[k] = op(i[k])
+    ver['corrections'] = [op(c) if isinstance(c, str) else c
                           for c in (ver.get('corrections') or [])]
     # pass yalniz issue siddetinden hesaplanir (modelin celiskili pass beyani gecersiz).
     ver['model_pass'] = bool(ver.get('pass'))
@@ -1365,16 +1367,26 @@ def _q_phrase(n, suf=''):
     return long
 
 
-def _op_text(s):
-    """Operatör metninden Q1..Q6 / uid / ic occurrence anahtari sizintisini temizler."""
+def _op_for(card):
+    """Kartin kendi malzemesi olan Q1..Q6 (transistor) adlarini koruyan metin temizleyici."""
+    comp = evidence.card_obj(card).comp if card else {}
+    refs = tuple(n for n in '123456' if 'Q' + n in comp)
+    return lambda s: _op_text(s, refs)
+
+
+def _op_text(s, refs=()):
+    """Operatör metninden Q1..Q6 / uid / ic occurrence anahtari sizintisini temizler.
+
+    refs: kartta ayni adla malzeme bulunan numaralar; bunlar oldugu gibi kalir."""
     t = str(s or '')
     if not t:
         return t
     for a, b in _OP_TERMS:
         t = t.replace(a, b)
-    t = re.sub(r'\bQ([1-6])\s*[-–—/]\s*Q([1-6])\b', 'test analizi', t)
+    t = re.sub(r'\bQ([1-6])\s*[-–—/]\s*Q([1-6])\b',
+               lambda m: m.group(0) if m.group(1) in refs and m.group(2) in refs else 'test analizi', t)
     t = re.sub(r"\bQ([1-6])(?:['’]([A-Za-zÇĞİÖŞÜçğıöşü]+))?",
-               lambda m: _q_phrase(m.group(1), (m.group(2) or '')), t)
+               lambda m: m.group(0) if m.group(1) in refs else _q_phrase(m.group(1), (m.group(2) or '')), t)
     # ic occurrence anahtari (step_id__hash) gorunurse yalniz step_id'yi birak
     t = re.sub(r'\b(\d{3,9})__[0-9a-f]{6,12}\b', r'\1', t)
     # uid ic terimi operatore/ajana yorum metninde gosterilmez
@@ -1388,26 +1400,27 @@ def _op_area(a):
 
 
 def render(card, syn, results, validation=None):
+    op = _op_for(card)
     lines = ['# %s — Agentic Test Analizi (AI API worker)' % card, '']
     lines.append('**Kaynaklar:** analyzedschems + test programı (full.json); '
                  'test analizi AI API worker tarafından, kanıt paketi + akıllı verifier ile üretildi.')
     lines.append('')
     lines.append('## 1. Temel Kavramlar — Kartın Çalışma Mantığı')
-    lines.append(_op_text(syn.get('working_logic_md')) or '_uretilmedi_')
+    lines.append(op(syn.get('working_logic_md')) or '_uretilmedi_')
     lines.append('')
     lines.append('## 2. Güç')
-    lines.append(_op_text(syn.get('power_md')) or '_uretilmedi_')
+    lines.append(op(syn.get('power_md')) or '_uretilmedi_')
     lines.append('')
     lines.append('## 3. Sinyal Zinciri')
-    lines.append(_op_text(syn.get('signal_md')) or '_uretilmedi_')
+    lines.append(op(syn.get('signal_md')) or '_uretilmedi_')
     lines.append('')
     lines.append('## 4. Test Akışının Genel Resmi')
-    lines.append(_op_text(syn.get('test_flow_md')) or '_uretilmedi_')
+    lines.append(op(syn.get('test_flow_md')) or '_uretilmedi_')
     lines.append('')
     if syn.get('power_rails'):
         lines.append('### Güç Rayları')
         for r in syn['power_rails']:
-            lines.append(_op_text('- **%s** (%s): kaynak %s; giriş %s; kontrol %s; yükler %s; sıra %s' % (
+            lines.append(op('- **%s** (%s): kaynak %s; giriş %s; kontrol %s; yükler %s; sıra %s' % (
                 r.get('rail'), r.get('kind'), r.get('source'), r.get('input'),
                 r.get('control'), ', '.join(r.get('loads') or []), r.get('sequence'))))
         lines.append('')
@@ -1423,42 +1436,42 @@ def render(card, syn, results, validation=None):
         occ = cc.get('occurrence') or {}
         if id_counts.get(str(res.get('test')), 0) > 1 or res.get('occurrence_key') not in (None, str(res.get('test'))):
             if occ.get('sequence'):
-                lines.append('_Sekans: %s (sıra %s)_' % (_op_text(occ.get('sequence')), occ.get('order')))
+                lines.append('_Sekans: %s (sıra %s)_' % (op(occ.get('sequence')), occ.get('order')))
         for why in res.get('review_reasons') or []:
-            lines.append('**İnceleme gerekli:** %s' % _op_text(why))
+            lines.append('**İnceleme gerekli:** %s' % op(why))
         lines.append('')
         if a.get('error'):
             lines.append('_Analiz alınamadı: %s_' % a['error'])
             continue
         lines.append('**Testte fiziksel olarak ne yapılır**')
-        lines.append(_op_text(a.get('q1') or ''))
+        lines.append(op(a.get('q1') or ''))
         lines.append('')
         lines.append('**Şemanın hangi bloğu / ağı ölçülür**')
-        lines.append(_op_text(a.get('q2') or ''))
+        lines.append(op(a.get('q2') or ''))
         lines.append('')
         lines.append('**Testin amacı ve özeti**')
-        lines.append(_op_text(a.get('q3') or ''))
+        lines.append(op(a.get('q3') or ''))
         lines.append('')
         lines.append('**Kontrol edilecek malzemeler**')
         for r in (a.get('q4') or []):
             if isinstance(r, dict):
                 lines.append('- %s%s: %s' % (r.get('ref'), (' ' + str(r.get('pin'))) if r.get('pin') else '',
-                                             _op_text(r.get('reason') or '')))
+                                             op(r.get('reason') or '')))
             else:
-                lines.append('- %s' % _op_text(r))
+                lines.append('- %s' % op(r))
         lines.append('')
         lines.append('**Test kalırsa hangi malzeme hangi sırada kontrol edilmeli**')
         for i, step in enumerate(a.get('q5') or [], 1):
-            lines.append('%d. %s' % (i, _op_text(step)))
+            lines.append('%d. %s' % (i, op(step)))
         lines.append('')
         lines.append('**Önceki ve sonraki testlerin etkisi**')
         prev = a.get('q6_prev') or a.get('q6') or ''
         nxt = a.get('q6_next') or ''
         lines.append('**Önceki testler ile bağlam:**')
-        lines.append(_op_text(prev) if prev else 'Önceki bağımsız kanıt yok.')
+        lines.append(op(prev) if prev else 'Önceki bağımsız kanıt yok.')
         lines.append('')
         lines.append('**Sonraki testler ile bağlam:**')
-        lines.append(_op_text(nxt) if nxt else 'Sonraki testlerle doğrudan bağlam yok.')
+        lines.append(op(nxt) if nxt else 'Sonraki testlerle doğrudan bağlam yok.')
         lines.append('')
         f = a.get('facts') or {}
         lines.append('_Olgular: limit %s; birim %s; mod %s; kaynak %s._' % (
@@ -1479,23 +1492,23 @@ def render(card, syn, results, validation=None):
             lines.append('**Denetçi bulguları (major/kritik):**')
             for i in list(det) + hard:
                 lines.append('- [%s:%s] %s%s' % (
-                    i.get('severity'), _op_area(i.get('area')), _op_text(i.get('message')),
-                    (' (öneri: %s)' % _op_text(i.get('correction'))) if i.get('correction') else ''))
+                    i.get('severity'), _op_area(i.get('area')), op(i.get('message')),
+                    (' (öneri: %s)' % op(i.get('correction'))) if i.get('correction') else ''))
         if det_fp:
             lines.append('')
             lines.append('**Verifier tarafından elenen det bulguları (false positive):**')
             for x in det_fp:
                 i = x.get('issue') or {}
                 lines.append('- [%s:%s] %s (gerekçe: %s)' % (
-                    i.get('severity'), _op_area(i.get('area')), _op_text(i.get('message')),
-                    _op_text(x.get('verifier_reason') or '')))
+                    i.get('severity'), _op_area(i.get('area')), op(i.get('message')),
+                    op(x.get('verifier_reason') or '')))
         if minors:
             lines.append('')
             lines.append('**Denetçi notları (minor):**')
             for i in minors:
                 lines.append('- [%s] %s%s' % (
-                    _op_area(i.get('area')), _op_text(i.get('message')),
-                    (' (öneri: %s)' % _op_text(i.get('correction'))) if i.get('correction') else ''))
+                    _op_area(i.get('area')), op(i.get('message')),
+                    (' (öneri: %s)' % op(i.get('correction'))) if i.get('correction') else ''))
         lines.append('')
     if validation:
         lines.append('## 6. Doğrulama Özeti')

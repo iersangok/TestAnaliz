@@ -120,7 +120,7 @@ form{display:flex;flex-direction:column;gap:10px}details>form,details>label{marg
 .mout{display:grid;grid-template-columns:300px minmax(0,1fr);gap:18px}.mout>div{height:440px;overflow:auto;display:flex;flex-direction:column}
 .st-list h3{font-size:14px;font-weight:500;color:var(--soft);margin:10px 0 4px}
 .st-list button{display:flex;gap:8px;flex:none;text-align:left;background:none;border:0;border-left:4px solid transparent;border-radius:0;padding:4px 10px;min-height:30px;white-space:nowrap}.st-list button:hover{background:var(--raise)}.st-list [aria-pressed=true]{background:var(--hover)}
-.st-list b{font-weight:600;overflow:hidden;text-overflow:ellipsis}.st-list span{color:var(--soft)}.st-list .num{margin-left:auto}
+.st-list b{font-weight:600;overflow:hidden;text-overflow:ellipsis}.st-list span{color:var(--soft);flex:none}.st-list .num{margin-left:auto}
 #st-text{flex:1;overflow:auto;margin-top:6px;padding:12px 14px;background:var(--screen);color:var(--on);border-radius:5px;white-space:pre-wrap;font-size:14px;line-height:1.55;overflow-wrap:anywhere}
 #l-find{width:280px}#log{height:390px;overflow:auto}#pane-log .phead{align-items:center}
 #matrix section+section{margin-top:12px}#matrix h3{font-weight:500;font-size:15px;color:var(--soft);margin-bottom:5px}

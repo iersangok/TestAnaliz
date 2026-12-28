@@ -296,7 +296,7 @@ function cell(t, big, aud) {
   if (big) return el('button', {class: 'cell ' + t.st + rc + (aud ? ' aud' : ''), 'data-key': t.key, title: label(t.key) + ' ' + (again(t) ? 'yeniden başlayacak' : CELL[t.st]) + (busy && t.round > 1 ? ', ' + t.round + '. tur' : '') + (aud ? ', blok kontrolcüde' : '') + (r ? ', ' + BACK[r] : '') + '\n' + t.desc + (t.limit ? '\nLimit: ' + t.limit : '')},
     (r === 'open' ? '← ' : '') + label(t.key) + (again(t) ? ' ↻' : r === 'fixed' ? ' ✓' : r === 'caught' || t.st === 'review' || t.st === 'error' ? ' !' : ''));
   return el('button', {class: 'cell ' + t.st + rc + (aud ? ' aud' : ''), title: t.desc + (t.limit ? '\nLimit: ' + t.limit : ''), 'data-key': t.key},
-    el('b', {}, label(t.key)), el('small', {}, again(t) ? 'yeniden sırada ↻' : r === 'caught' ? 'hata bulundu !' : r === 'fixed' ? 'düzeldi ✓' : (r === 'open' ? '← ' : '') + CELL[t.st] + (busy && t.round > 1 ? ' T' + t.round : t.st === 'ok' && t.cached ? ', kayıtlı' : '')));
+    el('b', {}, label(t.key)), el('small', {}, again(t) ? 'sırada ↻' : r === 'caught' ? 'hata bulundu !' : r === 'fixed' ? 'düzeldi ✓' : (r === 'open' ? '← ' : '') + CELL[t.st] + (busy && t.round > 1 ? ' T' + t.round : t.st === 'ok' && t.cached ? ', kayıtlı' : '')));
 }
 function render() {
   if (!S) { $('h-main').textContent = 'Süren analiz yok'; $('h-sub').textContent = 'Yeni analiz ekranından başlatın.';
@@ -653,7 +653,7 @@ function drawBar() {
   b.disabled = wait || box.busy; b.textContent = wait ? 'Yeniden başlatma sırada' : t.st === 'wait' && !S.end ? 'Hemen başlat' : 'Yeniden başlat';
   if (!n.firstChild) { n.innerHTML = NOTE_ICON; n.append(el('span')); }
   n.disabled = box.note == null; n.classList.toggle('has', !!box.note); n.title = box.note || ''; n.lastChild.textContent = box.note ? 'Teste özel bilgi var' : 'Teste özel bilgi ekle';
-  $('d-state').textContent = (t.error ? (t.st === 'error' ? 'Analiz edilemedi: ' : 'Son yeniden başlatma başarısız, eski sonuç duruyor: ') + t.error + ' ' : '') + (wait ? (['son', 'rapor', 'on_analiz'].includes(S.stage) ? 'Süren aşama bitince başlayacak.' : 'Boş kanal bekleniyor.') : (box.changed ? 'Özel bilgi değişti; kullanılması için testi yeniden başlatın. ' : '') + restartNote(t));
+  $('d-state').textContent = (t.error ? (t.st === 'error' ? 'Analiz edilemedi: ' : 'Son yeniden başlatma başarısız, eski sonuç duruyor: ') + t.error.replace('API hatasi (tum denemeler)', 'model sunucusu bütün denemelerde hata verdi') + '. ' : '') + (wait ? (['son', 'rapor', 'on_analiz'].includes(S.stage) ? 'Süren aşama bitince başlayacak.' : 'Boş kanal bekleniyor.') : (box.changed ? 'Özel bilgi değişti; kullanılması için testi yeniden başlatın. ' : '') + restartNote(t));
   if (box.ver !== (t.ver || 0)) loadBox(box, t);
 }
 $('d-note').addEventListener('click', () => { const t = S.tests.get(box.key); if (t) showNote(t, S.run.card, box.note); });

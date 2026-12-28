@@ -100,10 +100,10 @@ def _compact_tool(name, res):
             return {'input': res.get('input'), 'resolved_as': 'component',
                     'ref': comp.get('ref'), 'type': comp.get('type'),
                     'block_id': comp.get('block_id'), 'nets': comp.get('nets'),
-                    'pins': comp.get('pins')}
+                    'pins': comp.get('pins'), 'normal_gerilim': comp.get('normal_gerilim')}
         ctx = res.get('context') or {}
         return {'input': res.get('input'), 'net': res.get('net'),
-                'count': ctx.get('count'),
+                'count': ctx.get('count'), 'normal_gerilim': res.get('normal_gerilim'),
                 'members': [(m.get('ref'), m.get('pin'))
                             for m in (ctx.get('members') or [])][:20],
                 'related_rails': (res.get('related_rails') or [])[:10],
@@ -112,7 +112,7 @@ def _compact_tool(name, res):
     if name in ('get_component', 'resolve_ref'):
         return {k: res.get(k) for k in (
             'ref', 'type', 'value', 'block_id', 'block_name', 'nets', 'pins',
-            'test_point', 'error', 'candidates')}
+            'normal_gerilim', 'test_point', 'error', 'candidates')}
     if name == 'get_block':
         return {'block_id': res.get('block_id'), 'name': res.get('name'),
                 'kind': res.get('kind'),
@@ -145,6 +145,7 @@ def _tools(card):
         if not resolved:
             return {'input': raw, 'error': 'net bulunamadi', 'candidates': cands}
         return {'input': raw, 'net': resolved,
+                'normal_gerilim': evidence.expected_dc(card, resolved),
                 'context': evidence.net_context(card, resolved),
                 'related': evidence.related_context(card, resolved),
                 'related_rails': sorted(evidence.related_nets(card, [resolved]))}
@@ -159,6 +160,7 @@ def _tools(card):
         return {'ref': cc.get('ref'), 'type': cc.get('type'), 'value': cc.get('value'),
                 'block_id': cc.get('block_id'), 'block_name': cc.get('block_name'),
                 'nets': cc.get('nets'), 'pins': cc.get('pins'),
+                'normal_gerilim': cc.get('normal_gerilim'),
                 'test_point': cc.get('test_point'), 'neighbor_refs': cc.get('neighbor_refs')}
 
     def get_block(block_id):
@@ -446,10 +448,13 @@ def _analyst(card, test, occurrence, cfg, feedback, previous, thinking):
 
 
 _PIN_RE = re.compile(r'\b([A-Z]{1,4}\d+)(?:\.(\w+))?\b|\b[Pp]in\s+(\w+)')
-_DIFFERS = re.compile(r'farkli|\bdegil\b|iki (?:deger|okuma) ayni|yalniz(?:ca)?\b')
+# Ayni agdaki malzemelerden birini tek tek olcerek secen adim.
+_PICKS = re.compile(r'(?:dusuk|farkli)(?: \w+)? (?:veren|gosteren|okunan|cikan) \w+|tek tek|ayri ayri'
+                    r'|her birin|hangisi')
+_DIFFERS = re.compile(r'farkli|\bdegil\b|iki (?:deger|okuma) ayni|yalniz(?:ca)?\b(?=.*\bpin\b)')
 # Ayni dugum oldugunu soyleyen veya hat/lehim kopuklugu arayan adim gecerlidir.
 _SAME_NODE_OK = re.compile(r'ayrilamaz|ayirt edilemez|ayni (?:dugum|ag|net|hat)|kopuk|acik devre'
-                           r'|lehim|sureklilik|iletim|temas|prob')
+                           r'|lehim(?! pad)|sureklilik|iletim|temas|prob|mili.?ohm|dort (?:uclu|telli)')
 
 
 def same_node_issues(card, steps):
@@ -462,16 +467,19 @@ def same_node_issues(card, steps):
             continue
         parts = re.split(r'(?<=[.;])\s+', step)
         for i, part in enumerate(parts):
-            if not _DIFFERS.search(evidence._ascii_up(part).lower()):
+            low = evidence._ascii_up(part).lower()
+            if not (_DIFFERS.search(low) or (_PICKS.search(low) and 'olc' in evidence._ascii_up(step).lower())):
                 continue
-            nets, ref = {}, None
+            nets, refs, pinned = {}, [], False
             for m in _PIN_RE.finditer(' '.join(parts[max(0, i - 1):i + 1])):
-                if m.group(1):
-                    ref = m.group(1)
+                if m.group(1):       # "C1, C2 ve C3 icin pin 1": pin butun listeye aittir
+                    refs, pinned = ([] if pinned or m.group(2) else refs) + [m.group(1)], False
                 pin = m.group(2) or m.group(3)
-                net = ((comp.get(ref) or {}).get('pins') or {}).get(pin) if pin else None
-                if net and not evidence._is_ground_net(net):
-                    nets.setdefault(net, {})[ref] = pin
+                pinned = pinned or bool(pin)
+                for ref in refs if pin else []:
+                    net = ((comp.get(ref) or {}).get('pins') or {}).get(pin)
+                    if net and not evidence._is_ground_net(net):
+                        nets.setdefault(net, {})[ref] = pin
             hit = next(((n, r) for n, r in nets.items() if len(r) > 1), None)
             if hit:
                 names = ' ve '.join('%s pin %s' % x for x in sorted(hit[1].items()))

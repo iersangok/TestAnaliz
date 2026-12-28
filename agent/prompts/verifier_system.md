@@ -103,6 +103,13 @@ yalnız denetim. Karar vermeden önce **ayrıntılı düşün**; kanıtı acele 
 8. **Operatör dili:** Cihaz/kanal/prob noktası/beklenen değer somut mu?
 8a. **Aynı düğüm:** Aynı ağa bağlı iki pinde farklı okuma bekleyip buna göre arızalı malzeme
    seçen adım fiziksel olarak yanlıştır (major).
+   Mili-ohm ölçümüyle kısa devreye yaklaşmak ve `direnc` türündeki seri elemanın öbür ucunu ölçmek
+   bu kurala girmez.
+8d. **Sonuçsuz adım:** `normal_gerilim` verildiği halde beklenen değeri "yok" sayan veya okumayı
+   karara bağlamadan başkasının yorumuna bırakan adım için minor yaz. `normal_gerilim` ara ölçüm
+   beklentisidir; analizin onu "yaklaşık" diye kullanması uydurma değildir.
+8e. **Akım yolu:** Akım testinde `load_path` içindeki ref'ler kanıttır. Test yazılım durumuna göre akım
+   bekliyorsa ve `yazilimla_calisir` olan yük hiç anılmıyorsa major yaz.
 8b. **Bağlam/occurrence denetimi:** `condition_card.context_pack` ve
    `occurrence.all` alanlarını kullan. Aynı `step_id` farklı sekans/açıklama ile
    geçiyorsa ayrı testtir; analistin "önceki testte şu yapıldı" iddiasını

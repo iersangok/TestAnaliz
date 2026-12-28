@@ -29,7 +29,8 @@ def _times(key):
 
 def _analysis(cc):
     nets, f = ', '.join(cc.get('nets') or []) or 'ilgili ağ', cc.get('facts') or {}
-    refs = list(dict.fromkeys((cc.get('facts_key_refs') or []) + (cc.get('namesake_refs') or [])))
+    refs = list(dict.fromkeys((cc.get('facts_key_refs') or []) + (cc.get('namesake_refs') or []) +
+                              ((cc.get('load_path') or {}).get('zincir') or [])))
     refs = refs or (cc.get('card_known_refs') or [])[:1]
     desc, limit = (cc.get('execution_step') or {}).get('description') or '', f.get('limit_text') or ''
     return {

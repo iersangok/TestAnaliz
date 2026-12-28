@@ -66,7 +66,8 @@ def good_analysis(card, test):
     ref = next((r for r in cc['facts_key_refs']), cc['card_known_refs'][0])
     return {'q1': 'Ölçüm yapılır.', 'q2': 'Net: %s' % ', '.join(cc['nets']), 'q3': 'Amaç.',
             'q4': [{'ref': r, 'pin': '1', 'reason': 'bağlı'}
-                   for r in [ref] + [x for x in cc['namesake_refs'] if x != ref]],
+                   for r in dict.fromkeys([ref] + cc['namesake_refs'] +
+                                          (cc.get('load_path') or {}).get('zincir', []))],
             'q5': ['%s ölçülür.' % ref], 'q6_prev': '', 'q6_next': '',
             'facts': {'value_text': cc['facts']['limit_text'], 'unit': cc['facts']['unit'],
                       'mode': cc['mode']}}

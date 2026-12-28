@@ -446,7 +446,8 @@ def _joined(card, nets):
 _PIN_RE = re.compile(r'\b([A-Z]{1,4}\d+)(?:\.(\w+))?\b|\b[Pp]in\s+(\w+)')
 # Ayni agdaki malzemelerden birini tek tek olcerek secen adim.
 _PICKS = re.compile(r'(?:dusuk|farkli)(?: \w+)? (?:veren|gosteren|okunan|cikan) \w+|tek tek|ayri ayri'
-                    r'|her birin|hangisi')
+                    r'|her birin|hangisi|en dusuk (?:okuma|deger)')
+_PICKS_OK = re.compile(r'ayrilamaz|ayirt edilemez|tek dugum|ayni (?:dugum|ag|net|hat)|mili.?ohm|dort (?:uclu|telli)')
 _DIFFERS = re.compile(r'farkli|\bdegil\b|iki (?:deger|okuma) ayni|yalniz(?:ca)?\b(?=.*\bpin\b)')
 # Ayni dugum oldugunu soyleyen veya hat/lehim kopuklugu arayan adim gecerlidir.
 _SAME_NODE_OK = re.compile(r'ayrilamaz|ayirt edilemez|ayni (?:dugum|ag|net|hat)|kopuk|acik devre'
@@ -460,12 +461,15 @@ def same_node_issues(card, steps):
     out = []
     for step in steps if isinstance(steps, list) else []:
         step = str(step)
-        if _SAME_NODE_OK.search(evidence._ascii_up(step).lower()):
+        flat = evidence._ascii_up(step).lower()
+        picks = 'olc' in flat and not _PICKS_OK.search(flat)
+        if _SAME_NODE_OK.search(flat) and not picks:
             continue
         parts = re.split(r'(?<=[.;])\s+', step)
         for i, part in enumerate(parts):
             low = evidence._ascii_up(part).lower()
-            if not (_DIFFERS.search(low) or (_PICKS.search(low) and 'olc' in evidence._ascii_up(step).lower())):
+            if not ((_DIFFERS.search(low) and not _SAME_NODE_OK.search(flat))
+                    or (_PICKS.search(low) and picks)):
                 continue
             nets, refs, pinned = {}, [], False
             for m in _PIN_RE.finditer(' '.join(parts[max(0, i - 1):i + 1])):
@@ -488,6 +492,26 @@ def same_node_issues(card, steps):
                                           'ayrilamayacagini yaz.'})
                 break
     return out
+
+
+def path_issues(cc, analysis, q4refs):
+    """Kontrol edilecek malzemeler olculen yolun yalniz ucunda kaldiysa bildirir."""
+    out, told = [], card_info.facts(cc['card'])['refs']      # muhendisin degistirdigi malzeme aranmaz
+    need = [r for r in (cc.get('load_path') or {}).get('zincir') or [] if r not in told]
+    missing = [r for r in need if r not in q4refs]
+    if missing:
+        out.append(('akim yolundaki %s kontrol edilecek malzemelerde yok' % ', '.join(missing),
+                    'Akim sirayla %s uzerinden akar; eksik olanlari gerekceleriyle ekle.'
+                    % ', '.join(need)))
+    hops = [h for h in cc.get('signal_path') or [] if not {h['ref'], h['uzerinden']} & told]
+    text = json.dumps([analysis.get('q4'), analysis.get('q5')], ensure_ascii=False)
+    if hops and not any(h['ref'] in q4refs or re.search(re.escape(h['ag'].strip('/')) + r'(?!\w)', text)
+                        for h in hops):
+        near = ', '.join(dict.fromkeys('%s (%s)' % (h['ref'], h['ag']) for h in hops[:6]))
+        out.append(('ariza kontrolu olculen agda bitiyor; onceki veya sonraki kademeye bakilmiyor: ' + near,
+                    'Sinyalin geldigi kademeden bu testle ilgili olani kontrol edilecek malzemelere ve '
+                    'ariza kontrol sirasina ekle; sinyali kaynaktan olcum noktasina dogru izlet.'))
+    return [{'severity': 'major', 'area': 'topology', 'message': m, 'correction': c} for m, c in out]
 
 
 def _foreign_context(cc, analysis, q4refs):
@@ -720,6 +744,7 @@ def deterministic_issues(cc, analysis):
                        'message': 'ezber "Oncelik: en ucuz..." cumlesi',
                        'correction': 'Test-spesifik, gerekceli bir oncelik sirasi yaz.'})
     issues += same_node_issues(cc.get('card'), analysis.get('q5'))
+    issues += path_issues(cc, analysis, q4refs)
     return issues
 
 

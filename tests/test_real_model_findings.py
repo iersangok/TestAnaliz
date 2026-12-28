@@ -214,3 +214,25 @@ def test_short_nodes_tell_what_can_be_separated():
     kinds = {x['ref']: x['tur'] for x in node['seri']}
     assert kinds['FB1'] == kinds['L2'] == 'dc_kisa' and kinds['R5'] == 'direnc' and 'C6' not in kinds
     assert 'short_nodes' not in evidence.condition_card('90000002', '5001')
+
+
+def test_coverage_of_the_measured_path(monkeypatch):
+    def bad(test, refs, q5=''):
+        cc = evidence.condition_card('90000002', test)
+        return [i['message'] for i in agentic.path_issues(
+            cc, {'q4': [{'ref': r} for r in refs], 'q5': [q5]}, set(refs))]
+    assert 'D1, U1' in bad('2002', ['J1', 'F1'])[0]
+    assert bad('2002', ['F1', 'D1', 'U1']) == []
+    assert '/TX_TTL' in bad('5001', ['U5', 'U2', 'J2'])[0]
+    assert bad('5001', ['U5', 'U4']) == [] and bad('5001', ['U5'], '/TX_TTL ağını ölç.') == []
+    assert '/AIN_DIV' in bad('6001', ['U6', 'U7'])[0]
+    assert bad('2003', ['U1']) == [] and bad('1003', ['U2']) == []
+    monkeypatch.setitem(agentic.card_info._RUN, '90000002', 'D1 yerine tel takıldı, U5 kullanılmıyor.')
+    assert 'U1' in bad('2002', ['F1'])[0] and 'D1' not in bad('2002', ['F1'])[0]
+    assert bad('5001', ['J2']) == []
+
+
+def test_probe_words_do_not_hide_a_same_node_pick():
+    step = ('En düşük okumayı bulmak için tek tek ölçüm yapın: C1 pin 1 ile GND, C2 pin 1 ile GND. '
+            'D2 her iki prob yönünde okunmalıdır.')
+    assert agentic.same_node_issues('90000002', [step])

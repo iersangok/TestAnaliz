@@ -766,6 +766,9 @@ function drawBar() {
   show('d-edit', result, stuck || !box.d || !!d.locked); $('d-edit').title = $('d-approve').title = lock;
   show('d-approve', t.st === 'review' && !wait || m.approved, stuck || (!m.approved && (!box.d || !!d.locked))); $('d-approve').textContent = m.approved ? 'Onayı geri al' : 'Onayla';
   show('d-check', S.end && d.recheck, box.busy); show('d-restore', S.end && m.edited, box.busy); show('d-again', wait || why, wait || box.busy);
+  // mavi yalniz yapilacak asil is buysa: test hatali, yarim kalmis veya modeli susmus
+  const silent = open().some(k => k.key === t.key && nowT() - k.seen > 60);
+  $('d-again').classList.toggle('primary', !wait && (t.st === 'error' || silent || !!S.end && !result));
   $('d-again').textContent = wait ? 'Yeniden başlatma sırada' : t.st === 'wait' && !S.end ? 'Hemen başlat' : why;
   if (!n.firstChild) { n.innerHTML = NOTE_ICON; n.append(el('span')); }
   n.disabled = box.note == null; n.classList.toggle('has', !!box.note); n.title = box.note || ''; n.lastChild.textContent = box.note ? 'Özel bilgi var' : 'Bilgi ekle';

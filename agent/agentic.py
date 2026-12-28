@@ -503,7 +503,9 @@ def path_issues(cc, analysis, q4refs):
         out.append(('akim yolundaki %s kontrol edilecek malzemelerde yok' % ', '.join(missing),
                     'Akim sirayla %s uzerinden akar; eksik olanlari gerekceleriyle ekle.'
                     % ', '.join(need)))
-    hops = [h for h in cc.get('signal_path') or [] if not {h['ref'], h['uzerinden']} & told]
+    hops = cc.get('signal_path') or []
+    if any({h['ref'], h['uzerinden']} & told for h in hops):
+        hops = []            # sinyal yolunu muhendis degistirmis; sematikteki kademe gecerli olmayabilir
     text = json.dumps([analysis.get('q4'), analysis.get('q5')], ensure_ascii=False)
     if hops and not any(h['ref'] in q4refs or re.search(re.escape(h['ag'].strip('/')) + r'(?!\w)', text)
                         for h in hops):

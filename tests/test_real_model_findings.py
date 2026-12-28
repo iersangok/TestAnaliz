@@ -230,6 +230,8 @@ def test_coverage_of_the_measured_path(monkeypatch):
     monkeypatch.setitem(agentic.card_info._RUN, '90000002', 'D1 yerine tel takıldı, U5 kullanılmıyor.')
     assert 'U1' in bad('2002', ['F1'])[0] and 'D1' not in bad('2002', ['F1'])[0]
     assert bad('5001', ['J2']) == []
+    monkeypatch.setitem(agentic.card_info._RUN, '90000002', 'U6 pin 3 ve 4 lehimli.')
+    assert bad('6001', ['U7']) == []
 
 
 def test_probe_words_do_not_hide_a_same_node_pick():

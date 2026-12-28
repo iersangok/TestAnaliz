@@ -474,7 +474,9 @@ Metin kalitesi için `agent/golden/90000001.json` gerçek modelle koşuda otomat
 - **Karta Özel Bilgiler** (Yeni analiz ekranı, isteğe bağlı): şematikte görünmeyen gerçekler serbest metinle
   yazılır (dizilmeyen malzeme, dışarıdan verilen sinyal, yerine lehim, FPGA test kodunun işlevi). Metin ön analiz
   (kart özeti), analist, verifier, blok kontrolcü ve son kontrolcüye verilir; şematikle çelişirse metin geçerlidir.
-  Limit ve birim yine test programından okunur. Metin değişince kartın kayıtlı analizleri yeniden yapılır; süren
+  Limit ve birim yine test programından okunur. Test satırındaki not simgesiyle **teste özel bilgi** de yazılır; o
+  testi değerlendiren analist, verifier, blok kontrolcü ve son kontrolcüye gider, değişince yalnız o test yeniden
+  analiz edilir. Kart metni değişince kartın kayıtlı analizleri yeniden yapılır; süren
   koşu başladığı metinle biter. `data/card_info/<kart>.json` içinde tutulur ve git'e eklenmez. Eski
   `agent/card_notes.json` varsa, kart için yeni kayıt yapılana kadar okunur.
 - `agent/net_aliases.json` test sinyal adı → şema neti eşlemesi tutar.

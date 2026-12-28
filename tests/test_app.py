@@ -268,3 +268,14 @@ def test_card_info_is_saved_per_card_and_names_are_recognised(ui, tmp_path, monk
     assert ui('/api/card_info?card=90000001')[1]['text'] == 'U1 dizilmiyor, yerine U99 var.'
     assert ui('/api/card_info', {'card': 'yok', 'text': 'x'})[0] == 404
     assert ui('/api/card_info', {'card': '90000001', 'text': 'x' * 8001})[0] == 400
+
+
+def test_test_note_is_saved_next_to_card_info(ui, tmp_path, monkeypatch):
+    monkeypatch.setattr(server.card_info, '_path', lambda card: str(tmp_path / 'info' / (card + '.json')))
+    ui('/api/card_info', {'card': '90000001', 'text': 'kart metni'})
+    code, r = ui('/api/card_info', {'card': '90000001', 'test': '2003', 'text': 'U1 dizilmiyor'})
+    assert code == 200 and r['text'] == 'U1 dizilmiyor' and [f['ref'] for f in r['found']] == ['U1']
+    r = ui('/api/card_info?card=90000001')[1]
+    assert r['text'] == 'kart metni' and r['tests'] == {'2003': 'U1 dizilmiyor'}
+    assert ui('/api/card_info', {'card': '90000001', 'test': 'yok', 'text': 'x'})[0] == 404
+    assert ui('/api/card_info', {'card': '90000001', 'test': '2003', 'text': ''})[1]['tests'] == {}

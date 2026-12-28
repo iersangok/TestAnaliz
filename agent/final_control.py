@@ -40,6 +40,9 @@ def _sig(card, results):
     body = [(r.get('occurrence_key'), r.get('analysis')) for r in results]
     if card_info.text(card):
         body.append(card_info.signature(card))
+    told = {k: card_info.signature(card, k) for k, _a in body[:len(results)] if k and card_info.text(card, k)}
+    if told:
+        body.append(told)
     return hashlib.sha256(json.dumps(body, ensure_ascii=False, sort_keys=True)
                           .encode('utf-8')).hexdigest()[:16]
 
@@ -94,7 +97,7 @@ def _review_chunk(card, cfg, idx, results):
     with live.task('son', tests=[r['key'] for r in rows], thinking=True) as tk:
         content = runner.run_tool_loop(
             agent_decide.role_cfg(cfg, 'final'), agentic.system_prompt('final_control_system.md'),
-            card_info.prompt(card) + 'TESTLER:\n' + json.dumps(rows, ensure_ascii=False), [], {}, max_rounds=1,
+            card_info.prompt(card, [r['key'] for r in rows]) + 'TESTLER:\n' + json.dumps(rows, ensure_ascii=False), [], {}, max_rounds=1,
             log_path=os.path.join(agentic.WORK, str(card), '_final_control_%02d.jsonl' % idx),
             max_tokens=32000, thinking=True)
         out = runner.extract_json(content)

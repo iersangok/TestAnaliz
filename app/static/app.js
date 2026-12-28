@@ -59,7 +59,7 @@ function apply(e) {
   S.last = e.t; S.dirty = true;
   const T = e.key != null ? S.tests.get(e.key) : null, k = S.tasks.get(e.id);
   switch (e.type) {
-    case 'run': S.info = e; if (e.card_info) log(e, 'Karta Özel Bilgiler bütün ajanlara verildi'); e.tests.forEach(t => S.tests.set(t.key, {...t, st: 'wait', round: 1})); break;
+    case 'run': S.info = e; if (e.card_info) log(e, 'Karta Özel Bilgiler bütün ajanlara verildi'); { const n = e.tests.filter(t => t.info).map(t => label(t.key)); if (n.length) log(e, 'Teste özel bilgi kullanılan testler: ' + n.join(', ')); } e.tests.forEach(t => S.tests.set(t.key, {...t, st: 'wait', round: 1})); break;
     case 'stage': {
       if (S.stageT[S.stage]) S.stageT[S.stage].t1 = e.t;
       S.stage = e.name; S.stageT[e.name] = {t0: e.t};
@@ -339,9 +339,12 @@ async function saveInfo() {
     if (info === of) { say('i-state', $('i-text').value.trim() === of.saved ? 'Kaydedildi' : '', 'good'); drawInfo(); } }
   catch (e) { if (info === of) say('i-state', 'Kaydedilemedi: ' + e.message, 'err'); throw e; }
 }
-function drawInfo() {
+function drawRefs(id, d) {
   const names = (t, l) => l?.length ? [t, el('b', {}, l.join(', ')), '. '] : [];
-  $('i-refs').replaceChildren(...names('Şematikte bulunan: ', info.found?.map(f => f.type ? f.ref + ' (' + f.type + ')' : f.ref)), ...names('Şematikte olmayan: ', info.unknown));
+  $(id).replaceChildren(...names('Şematikte bulunan: ', d.found?.map(f => f.type ? f.ref + ' (' + f.type + ')' : f.ref)), ...names('Şematikte olmayan: ', d.unknown));
+}
+function drawInfo() {
+  drawRefs('i-refs', info); drawNotes();
   const changed = info.saved !== info.first, live = app.run?.alive && app.run.card === info.card;
   $('i-warn').textContent = !changed ? '' : live ? 'Süren analiz önceki bilgiyi kullanıyor. Yeni bilgi sonraki analizde geçerli olur.'
     : tree?.card === info.card && tree.tests.some(t => t.done) ? 'Bilgi değiştiği için bu kartın kayıtlı analizleri kullanılmaz; seçilen testler baştan analiz edilir.' : '';
@@ -353,18 +356,57 @@ $('i-chips').replaceChildren(...EXAMPLES.map(([name, line]) => el('button', {typ
   t.focus(); t.setRangeText((at ? '\n' : '') + line, at ? at - 1 : 0, t.value.length, 'end');
   const gap = at + line.indexOf('…'); t.setSelectionRange(gap, gap + 1); t.dispatchEvent(new Event('input'));
 }}, '+ ' + name)));
-let treeOf = ''; const opened = new Set();
+/* ---- Teste ozel bilgi: satirdaki simge acar, yazdikca kaydedilir */
+let note = null, noteTimer = 0;
+function drawNotes() {
+  const has = info.tests || {}, keys = new Set(tree?.tests.map(t => t.key)), n = Object.keys(has).filter(k => keys.has(k)).length;
+  document.querySelectorAll('#testtree [data-note]').forEach(b => { const t = has[b.dataset.note]; b.classList.toggle('has', !!t);
+    b.title = t || 'Teste özel bilgi ekle'; b.setAttribute('aria-label', label(b.dataset.note) + (t ? ' testine özel bilgi var, aç' : ' testine özel bilgi ekle')); });
+  document.querySelectorAll('#testtree [data-gn]').forEach(s => { const c = tree.tests.filter(t => (t.sequence || 'Diğer') === s.dataset.gn && has[t.key]).length; s.textContent = c ? c + ' testte özel bilgi' : ''; });
+  const lost = tree?.card === info.card ? Object.keys(has).filter(k => !keys.has(k)) : [];
+  $('t-notes').textContent = [n && n + ' testte özel bilgi var', lost.length && 'Kartta artık olmayan testin bilgisi: ' + lost.map(label).join(', ')].filter(Boolean).join('. ');
+  $('t-notes').title = lost.map(k => label(k) + ': ' + has[k]).join('\n');
+}
+async function openNote(t) {
+  if (info.card !== card || $('i-text').disabled) return;
+  const me = note = {card, key: t.key, saved: info.tests?.[t.key] || '', done: t.done}; me.first = me.saved;
+  $('n-head').textContent = label(t.key) + ' ' + t.desc; $('n-text').value = me.saved; say('n-state'); drawRefs('n-refs', {}); $('n-warn').textContent = '';
+  $('note').showModal(); $('n-text').focus();
+  if (me.saved) try { const d = await api('/api/card_info?card=' + encodeURIComponent(me.card) + '&test=' + encodeURIComponent(me.key)); if (note === me && $('n-text').value.trim() === d.text) drawRefs('n-refs', d); } catch { /* taninan malzeme listesi olmadan da yazilir */ }
+}
+async function saveNote() {
+  clearTimeout(noteTimer); const of = note, text = $('n-text').value;
+  if (!of || text.trim() === of.saved) return;
+  try { const d = await api('/api/card_info', {card: of.card, test: of.key, text}); of.saved = d.text;
+    if (info.card === of.card) { info.tests = d.tests; drawNotes(); }
+    if (note === of) { say('n-state', $('n-text').value.trim() === of.saved ? 'Kaydedildi' : '', 'good'); drawRefs('n-refs', d);
+      $('n-warn').textContent = of.saved === of.first ? '' : app.run?.alive && app.run.card === of.card ? 'Süren analiz önceki bilgiyi kullanıyor. Yeni bilgi sonraki analizde geçerli olur.' : of.done ? 'Bilgi değiştiği için bu testin kayıtlı analizi kullanılmaz; test yeniden analiz edilir.' : ''; } }
+  catch (e) { if (note === of) say('n-state', 'Kaydedilemedi: ' + e.message, 'err'); throw e; }
+}
+/* Kaydedilemeyen metin kaybolmasin: pencere yalniz kayit bitince kapanir. */
+const closeNote = () => saveNote().then(() => $('note').close()).catch(() => {});
+$('n-text').addEventListener('input', () => { say('n-state'); clearTimeout(noteTimer); noteTimer = setTimeout(() => saveNote().catch(() => {}), 700); });
+$('n-close').addEventListener('click', closeNote); $('note').addEventListener('cancel', e => { e.preventDefault(); closeNote(); });
+$('note').addEventListener('pointerdown', e => { if (e.target === $('note')) { const r = $('note').getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) closeNote(); } });
+function noteButton(t) {
+  const b = el('button', {type: 'button', class: 'nbtn', 'data-note': t.key, onclick: () => openNote(t)});
+  b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4.5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-8.5L7 20.5v-4H4a1 1 0 0 1-1-1v-10a1 1 0 0 1 1-1z"/><path d="M7.5 9h9M7.5 12.5h6"/></svg>';
+  return b;
+}
+let treeOf = ''; const opened = new Set(); let known = new Set();
 async function loadTree() {
   if (!card) { $('testtree').replaceChildren(); return; }
   const want = card;
   try { const t = await api('/api/tests?card=' + encodeURIComponent(card)); if (want !== card) return; tree = t; }
   catch (e) { $('testtree').textContent = e.message; tree = null; return; }
+  if (treeOf === card) for (const t of tree.tests) if (!known.has(t.key)) picked.add(t.key);   // sonradan gelen test de secili baslar
+  known = new Set(tree.tests.map(t => t.key));
   if (treeOf !== card) { treeOf = card; opened.clear(); picked = new Set(tree.tests.map(t => t.key)); }
   const big = tree.tests.length > BIG;
   $('testtree').replaceChildren(...[...grouped(tree.tests)].map(([s, ts]) => {
     const all = el('input', {type: 'checkbox', 'aria-label': s + ' testlerinin tümü', 'data-g': s, onchange: e => { ts.forEach(t => picked[e.target.checked ? 'add' : 'delete'](t.key)); marks(); }});
-    const ul = el('ul', {}, ts.map(t => el('li', {}, el('label', {}, el('input', {type: 'checkbox', 'data-k': t.key, onchange: e => { picked[e.target.checked ? 'add' : 'delete'](t.key); marks(); }}), el('b', {}, label(t.key)), el('span', {}, t.desc, t.done ? el('span', {class: 'muted'}, ' (kayıtlı)') : null)))));
-    return el('section', {class: 'tgroup'}, all, el('details', {open: !big || opened.has(s), ontoggle: e => opened[e.target.open ? 'add' : 'delete'](s)}, el('summary', {}, s, el('span', {class: 'muted num', 'data-n': s})), ul));
+    const ul = el('ul', {}, ts.map(t => el('li', {}, el('label', {}, el('input', {type: 'checkbox', 'data-k': t.key, onchange: e => { picked[e.target.checked ? 'add' : 'delete'](t.key); marks(); }}), el('b', {}, label(t.key)), el('span', {}, t.desc, t.done ? el('span', {class: 'muted'}, ' (kayıtlı)') : null)), noteButton(t))));
+    return el('section', {class: 'tgroup'}, all, el('details', {open: !big || opened.has(s), ontoggle: e => opened[e.target.open ? 'add' : 'delete'](s)}, el('summary', {}, s, el('span', {class: 'muted num', 'data-n': s}), el('span', {class: 'muted', 'data-gn': s})), ul));
   }));
   marks(); drawInfo();
 }

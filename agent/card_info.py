@@ -2,17 +2,20 @@
 """Karta Ozel Bilgiler: test tasarim muhendisinin analizden once yazdigi serbest metin.
 
 Sematikte gorunmeyen gercekleri tasir (dizilmeyen malzeme, disaridan verilen sinyal, yerine lehim).
-Butun ajanlara ayni metinle verilir ve sematikten ustundur. Metin yoksa hicbir girdi degismez.
+Kartin metni butun ajanlara, testin metni yalniz o testi degerlendiren ajanlara verilir; ikisi de
+sematikten ustundur. Metin yoksa hicbir girdi degismez.
 Gizli kart bilgisi icerebilir: data/card_info/ git'e eklenmez.
 """
 import json
 import os
 import re
+import threading
 
 import evidence
 
 MAX_CHARS = 8000
 MAX_PINS = 64         # daha buyuk malzemede (FPGA) yalniz bacagi yazilan aglar ilgili sayilir
+_LOCK = threading.Lock()
 _RUN = {}             # kosu boyunca ayni metin: kosu surerken yapilan degisiklik sonraki kosuda gecerli
 
 
@@ -29,42 +32,64 @@ def _load(path):
         return None
 
 
-def read(card):
-    """Diskteki guncel metin. Eski agent/card_notes.json yalniz yeni kayit yoksa okunur."""
+def read_all(card):
+    """Diskteki guncel kayit: {text, tests: {ic anahtar: metin}}. Eski agent/card_notes.json yalniz
+    yeni kayit yoksa okunur."""
     d = _load(_path(card))
     if d is None:
         old = _load(os.path.join(evidence.core.ROOT, 'agent', 'card_notes.json')) or {}
         d = {'text': old.get(str(card))}
-    return str(d.get('text') or '').strip()
+    tests = d.get('tests') if isinstance(d.get('tests'), dict) else {}
+    return {'text': str(d.get('text') or '').strip(),
+            'tests': {str(k): str(v).strip() for k, v in tests.items() if str(v or '').strip()}}
 
 
-def save(card, text):
-    path = _path(card)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path + '.tmp', 'w', encoding='utf-8') as f:
-        json.dump({'text': text.strip()}, f, ensure_ascii=False, indent=1)
-    os.replace(path + '.tmp', path)
+def read(card, key=''):
+    d = read_all(card)
+    return d['tests'].get(key, '') if key else d['text']
 
 
-def text(card):
-    """Bu kosuda kullanilan metin."""
+def save(card, text, key=''):
+    """key verilirse yalniz o testin metni, verilmezse kartin metni degisir."""
+    with _LOCK:
+        d, path = read_all(card), _path(card)
+        if key:
+            d['tests'][key] = text.strip()
+        else:
+            d['text'] = text.strip()
+        d['tests'] = {k: v for k, v in d['tests'].items() if v}
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path + '.tmp', 'w', encoding='utf-8') as f:
+            json.dump(d, f, ensure_ascii=False, indent=1)
+        os.replace(path + '.tmp', path)
+
+
+def text(card, key=''):
+    """Bu kosuda kullanilan metin: kartin metni veya key testinin metni."""
     card = str(card)
     if card not in _RUN:
-        _RUN[card] = read(card)
-    return _RUN[card]
+        _RUN[card] = read_all(card)
+    return _RUN[card]['tests'].get(key, '') if key else _RUN[card]['text']
 
 
-def signature(card):
+def key_of(cc):
+    """condition_card hangi teste ait? (ic anahtar)"""
+    pair = (str(cc.get('test') or ''), str((cc.get('occurrence') or {}).get('description') or ''))
+    return evidence._occ_index(str(cc['card']))['pair_to_key'].get(pair, '')
+
+
+def signature(card, key=''):
     """Parmak izine giren bicim; yalniz bosluk degisikligi analizi eskitmez."""
-    return re.sub(r'\s+', ' ', text(card))
+    return re.sub(r'\s+', ' ', text(card, key))
 
 
-def facts(card, body=None):
-    """Metinde gecen adlar: {named, refs, nets}.
+def facts(card, key='', body=None):
+    """Kartin (ve key testinin) metninde gecen adlar: {named, refs, nets}.
 
     named: malzeme adina benzeyen her ad (sematikte olmayabilir); refs: karttaki malzemeler;
     nets: metnin baglantisini degistirmis olabilecegi aglar (toprak haric)."""
-    body = text(card) if body is None else body
+    if body is None:
+        body = '\n'.join(t for t in (text(card), text(card, key) if key else '') if t)
     out = {'named': set(), 'refs': set(), 'nets': set()}
     if not body:
         return out
@@ -91,9 +116,13 @@ def facts(card, body=None):
     return out
 
 
-RULES = '''KARTA OZEL BILGILER (kart test tasarim muhendisi yazdi; bu kartin gercek durumudur):
+HEAD = '''KARTA OZEL BILGILER (kart test tasarim muhendisi yazdi; bu kartin gercek durumudur):
 %s
-
+'''
+TEST_HEAD = '''TESTE OZEL BILGILER (ayni muhendis yazdi; her metin yalniz kendi testi icin gecerlidir, o testte karta ozel bilgiden de ustundur, baska teste tasinmaz):
+%s
+'''
+RULES = '''
 KARTA OZEL BILGILERIN KULLANIMI (diger kurallardan ustundur):
 - Sematik, malzeme listesi, kart ozeti veya arac sonucu bu bilgiyle celisirse bu bilgi gecerlidir. Limit ve birim yine test programindan alinir.
 - Bu bilgiye uyan ifade, sematikle celisse de hata degildir; bu nedenle bulgu yazma, analizi geri gonderme. Bu bilgiye aykiri ifade major hatadir.
@@ -104,16 +133,21 @@ KARTA OZEL BILGILERIN KULLANIMI (diger kurallardan ustundur):
 '''
 
 
-def prompt(card):
-    """Ajan isteginin basina eklenen bolum; bilgi yoksa bos."""
-    body = text(card)
-    if not body:
+def prompt(card, keys=()):
+    """Ajan isteginin basina eklenen bolum; bilgi yoksa bos. keys: istekte degerlendirilen testler."""
+    body, tests = text(card), {k: text(card, k) for k in keys if k and text(card, k)}
+    if not body and not tests:
         return ''
+    refs = set(facts(card)['refs']).union(*(facts(card, k)['refs'] for k in tests))
     c, rows = evidence.card_obj(card), []
-    for ref in sorted(facts(card)['refs']):
+    for ref in sorted(refs):
         comp = c.comp[ref] or {}
         pins = comp.get('pins') or {}
         rows.append(json.dumps({'ref': ref, 'tip': comp.get('type'), 'deger': comp.get('value'),
                                 **({'bacaklar': pins} if len(pins) <= MAX_PINS else {})}, ensure_ascii=False))
-    return RULES % body + ('Bilgide gecen malzemelerin sematikteki baglantilari:\n%s\n' % '\n'.join(rows)
-                           if rows else '') + '\n'
+    # tek testte anahtar yazilmaz: ajan ic anahtari yorum metnine tasimasin
+    notes = list(tests.values()) if len(keys) == 1 else [
+        json.dumps({'key': k, 'bilgi': v}, ensure_ascii=False) for k, v in tests.items()]
+    return ((HEAD % body if body else '') + (TEST_HEAD % '\n'.join(notes) if notes else '') + RULES
+            + ('Bilgide gecen malzemelerin sematikteki baglantilari:\n%s\n' % '\n'.join(rows) if rows else '')
+            + '\n')

@@ -11,9 +11,7 @@ Kullanım:
 import argparse
 import json
 import os
-import queue
 import sys
-import threading
 import time
 
 import requests
@@ -141,93 +139,18 @@ def _is_timeout(e):
     return isinstance(e, requests.Timeout) or "timed out" in str(e).lower()
 
 
-class _Request:
-    """Istegi ayri is parcaciginda yurutur; bekleyen taraf sokete bagli kalmadan vazgecebilir.
-
-    Soketin kendi zaman asimi yetmez: ara sunucunun gonderdigi her bayt onu sifirlar."""
-
-    def __init__(self, work):
-        self._items, self._resp, self._dropped = queue.Queue(), None, False
-        threading.Thread(target=self._run, args=(work,), daemon=True, name="istek").start()
-
-    def _run(self, work):
-        try:
-            for item in work(self):
-                if self._dropped:
-                    return
-                self._items.put((item, None))
-            self._items.put((None, None))
-        except Exception as e:
-            self._items.put((None, e))
-        finally:
-            if self._resp is not None:
-                self._resp.close()
-
-    def opened(self, resp):
-        self._resp = resp
-
-    def get(self, wait):
-        """Siradaki parca; is bittiyse None. Sure dolarsa queue.Empty."""
-        item, error = self._items.get(timeout=max(0, wait))
-        if error is not None:
-            raise error
-        return item
-
-    def drop(self):
-        """Baglantiyi birakir. close() burada cagrilmaz: okuyan is parcacigini bekleyip kilitlenir."""
-        self._dropped = True
-        try:
-            self._resp.raw.shutdown()
-        except Exception:     # cevap gelmedi, bitti ya da eski urllib3: okuyan kendisi kapatir
-            pass
-
-
-def _lines(resp):
-    """Akistan gelen satirlar, geldikleri anda."""
-    if getattr(resp.raw, "chunked", False):
-        yield from resp.iter_lines()
-        return
-    line = bytearray()      # chunked degilse buyuk okuma, tampon dolana kadar gelen satiri bekletir
-    for c in resp.iter_content(1):
-        if c == b"\n":
-            yield bytes(line).rstrip(b"\r")
-            line.clear()
-        else:
-            line += c
-    if line:
-        yield bytes(line)
-
-
-def _has_news(part, tokens):
-    """Parca modelin ilerledigini gosteriyor mu? Ici bos parca gostermez."""
-    for ch in part.get("choices") or []:
-        d = ch.get("delta") or {}
-        if ch.get("finish_reason") or any(v for k, v in d.items() if k not in ("role", "tool_calls")):
-            return True
-        for tc in d.get("tool_calls") or []:
-            if any((tc.get("function") or {}).values()):
-                return True
-    return ((part.get("usage") or {}).get("completion_tokens") or 0) > tokens
-
-
-def _read_stream(req, limit):
+def _read_stream(resp, limit):
     """SSE parcalarini tek bir chat.completion cevabinda birlestirir.
 
-    Sure siniri modelin ilerlemedigi suredir: yazmaya devam eden cevap kesilmez; "bagli kal"
-    satirlari ve ici bos parcalar sureyi uzatmaz. Ilk parca, istegin siradan ciktigini gosterir."""
+    Sure siniri iki veri arasindaki sessizliktir: yazmaya devam eden cevap kesilmez."""
     text, think, args, think_key, calls, finish, usage = "", "", "", "reasoning_content", {}, None, None
-    done, started, tokens, idle, seen = False, False, 0, 0, time.monotonic()
-    while True:
-        try:
-            raw = req.get(seen + limit - time.monotonic())
-        except queue.Empty:
-            raise requests.Timeout("model %d sn boyunca yeni metin gondermedi; bu surede %d bos "
-                                   "satir veya parca geldi" % (limit, idle)) from None
-        if raw is None:
-            break
-        if not raw.startswith(b"data:"):
-            idle += 1
+    done, seen = False, time.monotonic()
+    for raw in resp.iter_lines():
+        if not raw.startswith(b"data:"):    # ara sunucunun "bagli kal" satiri veri sayilmaz
+            if time.monotonic() - seen > limit:
+                raise requests.Timeout("model sure sinirinda veri gondermedi")
             continue
+        seen = time.monotonic()
         raw = raw[5:].strip()
         if raw == b"[DONE]":
             done = True
@@ -235,12 +158,7 @@ def _read_stream(req, limit):
         part = json.loads(raw)
         if part.get("error"):
             raise RuntimeError("sunucu akista hata bildirdi: %s" % str(part["error"])[:300])
-        if not started or _has_news(part, tokens):
-            started, idle, seen = True, 0, time.monotonic()
-        else:
-            idle += 1
         usage = part.get("usage") or usage
-        tokens = (usage or {}).get("completion_tokens") or tokens
         for ch in (part.get("choices") or [])[:1]:
             d = ch.get("delta") or {}
             finish = ch.get("finish_reason") or finish
@@ -291,33 +209,21 @@ def _tools_broken(data):
 def _post(cfg, payload, limit, stream):
     if stream:
         payload = dict(payload, stream=True, stream_options={"include_usage": True})
-    kwargs = {"json": payload, "headers": {"Authorization": "Bearer " + cfg["api_key"]},
-              "timeout": limit, "verify": ssl_verify(cfg), "stream": True}
-
-    def work(req):
-        """Once akis olup olmadigini, sonra satirlari (akis) ya da cevabin tamamini verir."""
-        resp = requests.post(api_url(cfg, "/chat/completions"), **kwargs)
-        req.opened(resp)
+    resp = requests.post(api_url(cfg, "/chat/completions"), json=payload,
+                         headers={"Authorization": "Bearer " + cfg["api_key"]},
+                         timeout=limit, verify=ssl_verify(cfg), stream=stream)
+    try:
         if resp.status_code in (408, 429) or resp.status_code >= 500:
             raise RuntimeError("HTTP %s: %s" % (resp.status_code, resp.text[:300]))
         if resp.status_code >= 400:   # hatali istek yeniden denemekle duzelmez
             raise ValueError("API istegi reddetti, HTTP %s: %s" % (
                 resp.status_code, resp.text[:300]))
-        sse = stream and "event-stream" in resp.headers.get("Content-Type", "")
-        if not sse:
-            yield False, resp.json()
-            return
-        yield True, None
-        yield from _lines(resp)
-
-    req = _Request(work)
-    try:
-        sse, data = req.get(limit)
-        return _read_stream(req, limit) if sse else data
-    except queue.Empty:
-        raise requests.Timeout("model %d sn icinde cevap vermedi" % limit) from None
+        if stream and "event-stream" in resp.headers.get("Content-Type", ""):
+            return _read_stream(resp, limit)
+        return resp.json()
     finally:
-        req.drop()
+        if stream:
+            resp.close()
 
 
 def _timed_post(cfg, payload, limit, stream, attempt):

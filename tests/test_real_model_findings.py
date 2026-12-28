@@ -222,7 +222,7 @@ def test_coverage_of_the_current_path(monkeypatch):
         return [i['message'] for i in agentic.path_issues(evidence.condition_card('90000002', test), set(refs))]
     assert 'D1, U1' in bad('2002', ['J1', 'F1'])[0]
     assert bad('2002', ['F1', 'D1', 'U1']) == [] and bad('2003', ['U1']) == []
-    monkeypatch.setitem(agentic.card_info._RUN, '90000002', 'D1 yerine tel takıldı, U5 kullanılmıyor.')
+    monkeypatch.setitem(agentic.card_info._RUN, '90000002', {'text': 'D1 yerine tel takıldı, U5 kullanılmıyor.', 'tests': {}})
     assert 'U1' in bad('2002', ['F1'])[0] and 'D1' not in bad('2002', ['F1'])[0]
 
 

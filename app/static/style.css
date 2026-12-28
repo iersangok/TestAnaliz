@@ -64,7 +64,10 @@ form{display:flex;flex-direction:column;gap:10px}details>form,details>label{marg
 .testtree{display:grid;gap:8px}.tgroup{display:grid;grid-template-columns:auto minmax(0,1fr);gap:9px;align-items:start}.tgroup>input{margin-top:6px}
 .tgroup summary{font-weight:600}.tgroup summary span{font-weight:400;margin-left:10px}
 .testtree ul{margin:0;padding:0;list-style:none;columns:320px;column-gap:22px}
-.testtree li label{display:flex;gap:9px;padding:4px 0;break-inside:avoid;align-items:baseline}.testtree input{position:relative;top:3px}
+.testtree li{display:flex;gap:4px;align-items:start;break-inside:avoid}.testtree li label{display:flex;gap:9px;padding:4px 0;align-items:baseline;flex:1;min-width:0}
+.nbtn{flex:none;display:grid;place-items:center;width:32px;height:32px;min-height:0;padding:0;background:none;border:0;color:var(--dim)}.nbtn svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+.nbtn:hover{color:var(--ink)}.nbtn.has{color:var(--accent)}.nbtn.has svg path:first-child{fill:currentColor}.nbtn.has svg path+path{stroke:var(--panel)}
+.testtree input{position:relative;top:3px}
 .testtree b{font-weight:600;min-width:3.4em}
 .rolesum{display:grid;grid-template-columns:auto 1fr;gap:4px 14px}.rolesum dt{color:var(--soft)}.rolesum dd{font-weight:500;overflow-wrap:anywhere}
 .row{display:flex;align-items:center;gap:12px;justify-content:space-between}.row input{width:80px!important}
@@ -161,6 +164,8 @@ form{display:flex;flex-direction:column;gap:10px}details>form,details>label{marg
 .role .f{display:grid;grid-template-columns:1.1fr 1.4fr 130px auto;gap:10px;align-items:end}.role label{font-size:15px}
 .role .res{margin:8px 0 0}
 dialog{border:0;padding:20px 26px;width:min(720px,96vw);height:100vh;max-height:none;margin:0 0 0 auto;background:var(--panel);color:var(--ink)}
+.note{height:fit-content;max-height:90vh;margin:auto;width:min(600px,94vw);border-radius:9px;border:1px solid var(--edge)}.note>*+*{margin-top:12px}.note p:empty{display:none}.note b{color:var(--ink);font-weight:500}
+.nfoot{display:flex;align-items:center;gap:14px}.nfoot button{margin-left:auto;min-width:110px}
 dialog::backdrop{background:#0d0f1199}#d-close{float:right}
 @media(max-width:1120px){.setup,.results,.models{grid-template-columns:minmax(0,1fr)}
 .path{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.ret,.ret.r-son{grid-column:1/-1;height:auto;margin:0;border-width:0 0 0 3px;border-radius:0;padding:4px 0}.ret::before,.ret.open::after{display:none}.ret p{position:static;transform:none;flex-wrap:wrap;max-width:none}.node+.node::before{display:none}.node:nth-child(2){grid-column:1/-1;grid-row:1}

@@ -250,26 +250,31 @@ def card_tests(card):
         for k in order + [k for k in specs if k not in order]]}
 
 
-def card_details(card, text=None):
-    """Karta Ozel Bilgiler metni ve icinde taninan malzemeler (yazim hatasi gorunsun diye)."""
+def card_details(card, text=None, key=''):
+    """Karta (key verilirse o teste) ozel metin ve icinde taninan malzemeler (yazim hatasi gorunsun diye)."""
     if text is not None:
         if not isinstance(text, str) or len(text) > card_info.MAX_CHARS:
             raise Bad('Bilgi en çok %d karakter olabilir.' % card_info.MAX_CHARS)
         if card not in {c['card'] for c in cards()}:
             raise Bad('Kart bulunamadı.', 404)
-        card_info.save(card, text)
+        # metin silinebilir: test akisi degisince kartta kalmayan testin notu temizlenebilsin
+        if key and text.strip() and key not in {t['key'] for t in card_tests(card)['tests']}:
+            raise Bad('Test bulunamadı.', 404)
     try:
-        body = card_info.read(card)
+        if text is not None:
+            card_info.save(card, text, key)
+        saved = card_info.read_all(card)
     except (OSError, ValueError) as e:
-        raise Bad('Karta özel bilgiler okunamadı: %s' % str(e)[:200]) from None
+        raise Bad('Özel bilgiler okunamadı veya kaydedilemedi: %s' % str(e)[:200]) from None
+    body = saved['tests'].get(key, '') if key else saved['text']
     try:
         with _data_lock:
-            f, comp = card_info.facts(card, body), evidence.card_obj(card).comp
+            f, comp = card_info.facts(card, body=body), evidence.card_obj(card).comp
             found = [{'ref': r, 'type': comp[r].get('type') or ''} for r in sorted(f['refs'])]
             unknown = sorted(f['named'] - {str(r).upper() for r in f['refs']})
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         found, unknown = [], []         # sematik okunamasa da metin gorunur
-    return {'card': card, 'text': body, 'found': found, 'unknown': unknown}
+    return {'card': card, 'text': body, 'tests': saved['tests'], 'found': found, 'unknown': unknown}
 
 
 def add_card(d):
@@ -567,7 +572,7 @@ class Handler(BaseHTTPRequestHandler):
         if p == '/api/tests':
             return self._send(card_tests(safe(q.get('card'), 'kart numarası')))
         if p == '/api/card_info':
-            return self._send(card_details(safe(q.get('card'), 'kart numarası')))
+            return self._send(card_details(safe(q.get('card'), 'kart numarası'), key=q.get('test') or ''))
         if p == '/api/events':
             return self._send(events(safe(q.get('run'), 'koşu'), int(q.get('since') or 0)))
         if p == '/api/report':
@@ -611,7 +616,8 @@ class Handler(BaseHTTPRequestHandler):
               '/api/connection/delete': lambda: delete_connection(d.get('id')),
               '/api/models': lambda: models_of(d), '/api/probe': lambda: probe(d),
               '/api/card': lambda: add_card(d),
-              '/api/card_info': lambda: card_details(safe(d.get('card'), 'kart numarası'), d.get('text') or ''),
+              '/api/card_info': lambda: card_details(safe(d.get('card'), 'kart numarası'), d.get('text') or '',
+                                                     str(d.get('test') or '')),
               '/api/start': lambda: start_run(d, port),
               '/api/stop': lambda: stop_run(safe(d.get('id'), 'koşu'))}.get(self.path)
         if not fn:

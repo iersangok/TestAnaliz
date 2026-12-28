@@ -47,7 +47,7 @@
     <p id="i-warn" class="muted"></p>
   </section>
   <section class="panel">
-    <div class="phead"><h2>Testler</h2><span id="t-count" class="muted"></span>
+    <div class="phead"><h2>Testler</h2><span id="t-count" class="muted"></span><span id="t-notes" class="muted"></span>
       <button id="t-all" class="link">Tümünü seç</button><button id="t-none" class="link">Temizle</button></div>
     <div id="testtree" class="testtree"></div>
   </section>
@@ -137,6 +137,13 @@
   </section>
 </main>
 
+<dialog id="note" class="note" aria-labelledby="n-head">
+  <h2 id="n-head"></h2>
+  <p class="muted" id="n-help">Yalnız bu testi etkileyen bilgiyi yazın. Bu test değerlendirilirken ajanlara verilir; karta özel bilgiyle çelişirse burada yazan geçerlidir.</p>
+  <textarea id="n-text" rows="5" maxlength="8000" aria-labelledby="n-head" aria-describedby="n-help"></textarea>
+  <p id="n-refs" class="muted"></p><p id="n-warn" class="muted"></p>
+  <div class="nfoot"><span id="n-state" class="msg" role="status"></span><button id="n-close" class="primary">Tamam</button></div>
+</dialog>
 <dialog id="drawer" aria-label="Test ayrıntısı"><button id="d-close" class="link">Kapat</button><div id="d-body"></div></dialog>
 <script src="scope.js"></script>
 <script src="app.js"></script>

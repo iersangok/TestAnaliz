@@ -130,7 +130,7 @@ def _announce(card, tests, cfg, workers):
         rows.append({'key': t, 'test': sp.get('test') or t, 'sequence': sp.get('sequence') or '',
                      'desc': sp.get('description') or '', 'group': bool(sp.get('is_container')),
                      'limit': (cc.get('facts') or {}).get('limit_text') or '',
-                     'mode': cc.get('mode') or ''})
+                     'mode': cc.get('mode') or '', 'info': bool(card_info.text(card, t))})
     roles = {r: agent_decide.role_cfg(cfg, r) for r in ('main', 'block', 'final')}
     live.emit('run', card=str(card), tests=rows, workers=workers,
               block_workers=cfg.get('block_workers'),

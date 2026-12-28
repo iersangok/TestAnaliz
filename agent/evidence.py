@@ -1582,9 +1582,12 @@ def input_fingerprint(cc):
     body = {k: v for k, v in (cc or {}).items()
             if k != 'card_known_refs' and not (k == 'device_state' and not v)}
     import card_info         # evidence'i kullanir; dongusel import olmasin
-    info = card_info.signature(cc['card']) if (cc or {}).get('card') else ''
-    if info:
-        body['card_info'] = info
+    if (cc or {}).get('card'):
+        key = card_info.key_of(cc)
+        for name, info in (('card_info', card_info.signature(cc['card'])),
+                           ('test_info', card_info.signature(cc['card'], key) if key else '')):
+            if info:
+                body[name] = info
     return hashlib.sha256(json.dumps(body, ensure_ascii=False, sort_keys=True,
                                      default=str).encode('utf-8')).hexdigest()[:16]
 

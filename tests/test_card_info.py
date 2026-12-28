@@ -77,8 +77,8 @@ def test_soldered_pins_join_two_nets(buffer_card):
 def test_cut_track_may_read_differently_on_one_net(buffer_card):
     step5 = ['D3.1 ile R5.1 farklı okunuyorsa aradaki yolu kontrol et.']
     assert agentic.same_node_issues(buffer_card, step5)
-    tell(buffer_card, 'D3.1 ile R5 arasındaki yol kesik.')
-    assert agentic.same_node_issues(buffer_card, step5) == []
+    told = card_info.facts(buffer_card, body='D3.1 ile R5 arasındaki yol kesik.')['nets']
+    assert agentic.same_node_issues(buffer_card, step5, told) == []
 
 
 def test_part_known_only_to_the_engineer_is_accepted(buffer_card):
@@ -112,7 +112,7 @@ def test_limit_still_comes_from_the_test_program(buffer_card):
     ('SIG_OUT hattı kesik, SIG_OUTX değil', set(), {'/SIG_OUT'}),
     ('FPGA test kodu 19 kOhm sürer', set(), set())])
 def test_names_in_the_text(buffer_card, text, refs, nets):
-    f = card_info.facts(buffer_card, text)
+    f = card_info.facts(buffer_card, body=text)
     assert (f['refs'], f['nets']) == (refs, nets)
 
 
@@ -142,3 +142,68 @@ def test_old_note_file_is_read_until_saved(data):
     assert card_info.read(DEMO) == 'eski not'
     card_info.save(DEMO, '')
     assert card_info.read(DEMO) == ''
+
+
+def note(card, key, text):
+    card_info.save(card, text, key)
+    clear()
+
+
+def test_test_note_reaches_only_agents_judging_that_test(model):
+    keys = evidence.execution_order_keys(DEMO)
+    note(DEMO, '2003', 'Bu testte U1 çıkışı dışarıdan sürülüyor.')
+    agentic.synthesize(DEMO, {})
+    for k in keys:
+        model.calls.clear()
+        run(k)
+        told = ['dışarıdan sürülüyor' in c['user'] for c in model.calls]
+        assert len(told) == 2 and all(told) == any(told) == (k == '2003')
+    model.calls.clear()
+    block_controller.audit_card(DEMO, {})
+    asked = [c['user'] for c in model.calls if c['kind'] == 'blok']
+    assert sum('dışarıdan sürülüyor' in u for u in asked) == 1 and len(asked) > 1
+    final_control.finalize(DEMO, {}, lambda: run_agentic.load_results(DEMO), {})
+    assert '{"key": "2003", "bilgi": "Bu testte' in model.calls[-1]['user']
+
+
+def test_changed_test_note_renews_only_that_test(model):
+    for k in ('2001', '2003'):
+        run(k)
+    agentic.synthesize(DEMO, {})
+    n = len(model.calls)
+    note(DEMO, '2003', 'yeni bilgi')
+    assert agentic.load_synthesis(DEMO) is not None
+    run('2001')
+    assert len(model.calls) == n
+    run('2003')
+    assert len(model.calls) == n + 2
+    run('2003')
+    assert len(model.calls) == n + 2
+
+
+def test_test_note_relaxes_rules_only_for_its_test(buffer_card):
+    note(buffer_card, '10', NOTE)
+    assert issues(buffer_card, '/SIG_IN', ['U7'])
+    note(buffer_card, '10', '')
+    note(buffer_card, '11', NOTE)
+    assert issues(buffer_card, '/SIG_IN', ['R5', 'D3']) == []
+
+
+def test_same_number_in_two_tests_keeps_separate_notes(data):
+    keys = [k for k in evidence.execution_order_keys('DIG-B') if k.startswith('80')]
+    assert len(keys) == 2
+    cards = [evidence.condition_card('DIG-B', '80', k) for k in keys]
+    before = [evidence.input_fingerprint(cc) for cc in cards]
+    note('DIG-B', keys[1], 'LED takılı değil')
+    after = [evidence.input_fingerprint(cc) for cc in cards]
+    assert [a == b for a, b in zip(before, after)] == [True, False]
+    assert [card_info.key_of(cc) for cc in cards] == keys
+
+
+def test_card_and_test_texts_do_not_overwrite_each_other(data):
+    card_info.save(DEMO, 'kart')
+    card_info.save(DEMO, 'test', '2003')
+    card_info.save(DEMO, 'kart 2')
+    assert card_info.read_all(DEMO) == {'text': 'kart 2', 'tests': {'2003': 'test'}}
+    card_info.save(DEMO, ' ', '2003')
+    assert card_info.read_all(DEMO)['tests'] == {}

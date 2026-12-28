@@ -279,7 +279,7 @@ def _user_analyst(cc, feedback=None, previous=None, limit=None):
         'testlerin etkisi". uid degerinden, ic occurrence anahtarindan (step_id__hash) '
         've ic surec adlarindan soz etme.',
     ]
-    info = card_info.prompt(cc.get('card'))
+    info = card_info.prompt(cc.get('card'), [card_info.key_of(cc)])
     if info:
         parts.append(info)
     if cc.get('led_expected_off'):
@@ -414,7 +414,7 @@ def _analyst(card, test, occurrence, cfg, feedback, previous, thinking):
     logp = os.path.join(WORK, str(card), '%s.jsonl' % test)
     system = system_prompt('analyst_system.md') + card_context(card, cfg)
     limit = _card_limit(cfg, system, budget.tokens([previous or '', feedback or '']) +
-                        budget.tokens(card_info.prompt(card)))
+                        budget.tokens(card_info.prompt(card, [card_info.key_of(cc)])))
     user = _user_analyst(cc, feedback, previous, limit)
     content = runner.run_tool_loop(
         cfg, system, user,
@@ -440,9 +440,14 @@ def _analyst(card, test, occurrence, cfg, feedback, previous, thinking):
     return analysis, cc, ledger
 
 
-def _joined(card, nets):
+def _told(cc):
+    """Muhendisin kart ve bu test icin yazdiklarinda gecen adlar."""
+    return card_info.facts(cc['card'], card_info.key_of(cc))
+
+
+def _joined(cc, nets):
     """Muhendisin bilgisi olculen agin baglantisina deginiyorsa o bilgideki butun aglar."""
-    told = card_info.facts(card)['nets']
+    told = _told(cc)['nets']
     return told if told & set(nets) else set()
 
 
@@ -457,10 +462,11 @@ _SAME_NODE_OK = re.compile(r'ayrilamaz|ayirt edilemez|ayni (?:dugum|ag|net|hat)|
                            r'|lehim(?! pad)|sureklilik|iletim|temas|prob|mili.?ohm|dort (?:uclu|telli)')
 
 
-def same_node_issues(card, steps):
-    """Ayni aga bagli iki malzeme pininde farkli okuma bekleyen ariza adimlari."""
+def same_node_issues(card, steps, told=()):
+    """Ayni aga bagli iki malzeme pininde farkli okuma bekleyen ariza adimlari.
+
+    told: muhendisin baglantisini anlattigi aglar (or. kesik yol); bunlarda aranmaz."""
     comp = evidence.card_obj(card).comp if card else {}
-    told = card_info.facts(card)['nets'] if card else set()      # muhendis baglantiyi degistirmis olabilir (kesik yol)
     out = []
     for step in steps if isinstance(steps, list) else []:
         step = str(step)
@@ -508,7 +514,7 @@ def probe_issues(cc, analysis):
         net = ((pins.get(ref) or {}).get('pins') or {}).get(pin)
         if net and not evidence._is_ground_net(net):
             seen[point] = net
-    same = set(own) | _joined(card, own)
+    same = set(own) | _joined(cc, own)
     for net in own:                         # bobin, ferrit ve sigortanin iki ucu DC'de ayni okutur
         other = [evidence._series(c, net) for c in pins.values() if net in (c.get('pins') or {}).values()]
         same |= {s[0] for s in other if s and s[1] == 'dc_kisa'}
@@ -537,7 +543,7 @@ def letter_issues(analysis):
 
 def path_issues(cc, q4refs):
     """Akimin gectigi zincirden kontrol edilecek malzemelere alinmayanlari bildirir."""
-    told = card_info.facts(cc['card'])['refs']      # muhendisin degistirdigi malzeme aranmaz
+    told = _told(cc)['refs']      # muhendisin degistirdigi malzeme aranmaz
     need = [r for r in (cc.get('load_path') or {}).get('zincir') or [] if r not in told]
     missing = [r for r in need if r not in q4refs]
     if not missing:
@@ -561,7 +567,7 @@ def _foreign_context(cc, analysis, q4refs):
         flow, other = cc.get('flow') or {}, list(cc.get('context_nets') or [])
         for r in (flow.get('numbered_before') or []) + (flow.get('numbered_after') or []):
             other += evidence.infer_nets(card, {'order': r.get('order'), 'description': r.get('description')}, '')
-        allowed = set(own) | evidence.related_nets(card, own) | _joined(card, own)
+        allowed = set(own) | evidence.related_nets(card, own) | _joined(cc, own)
         wrong = [n for n in dict.fromkeys(other) if n not in allowed and named(n)]
         if wrong:
             issues.append({'severity': 'major', 'area': 'q2',
@@ -627,7 +633,7 @@ def deterministic_issues(cc, analysis):
                            'message': 'zorunlu bolum bos: %s' % name,
                            'correction': '%s bolumunu kanita dayanarak yaz.' % name})
     # muhendisin yazdigi malzeme ve baglanti, sematige dayanan kurallarda hata sayilmaz
-    told = card_info.facts(cc['card'])
+    told = _told(cc)
     known = set(cc.get('card_known_refs') or [])
     for r in (analysis.get('q4') or []):
         ref = str(r.get('ref') or '') if isinstance(r, dict) else ''
@@ -658,7 +664,7 @@ def deterministic_issues(cc, analysis):
             str((analysis.get('facts') or {}).get('source') or ''),
             ' '.join(str(x) for x in ((analysis.get('facts') or {}).get('probe_points') or [])),
         ])
-        joined = _joined(cc['card'], tp_nets)
+        joined = _joined(cc, tp_nets)
         if tp_nets and not any(n in mblob for n in set(tp_nets) | joined):
             issues.append({'severity': 'major', 'area': 'q2',
                            'message': 'olculen test noktasi neti analizde yok: %s' % ', '.join(tp_nets),
@@ -777,7 +783,7 @@ def deterministic_issues(cc, analysis):
         issues.append({'severity': 'major', 'area': 'style',
                        'message': 'ezber "Oncelik: en ucuz..." cumlesi',
                        'correction': 'Test-spesifik, gerekceli bir oncelik sirasi yaz.'})
-    issues += same_node_issues(cc.get('card'), analysis.get('q5'))
+    issues += same_node_issues(cc.get('card'), analysis.get('q5'), told['nets'])
     issues += path_issues(cc, q4refs)
     issues += letter_issues(analysis)
     issues += probe_issues(cc, analysis)
@@ -785,7 +791,7 @@ def deterministic_issues(cc, analysis):
 
 
 def _user_verifier(cc, analysis, ledger=None, det=None, limit=None):
-    head = card_info.prompt(cc.get('card'))
+    head = card_info.prompt(cc.get('card'), [card_info.key_of(cc)])
     card, context = _split_context(budget.prompt_card(cc, limit))
     parts = [head + 'Asagidaki kanit ve analizi denetle. Gerekirse tool kullan; '
              'sonunda yalniz JSON verdict dondur.\n'
@@ -888,7 +894,7 @@ def _ai_verify(card, test, cc, analysis, cfg, ledger, thinking, det):
     defs = [d for d in defs if (d.get('function') or {}).get('name') != 'submit_analysis']
     impls.pop('submit_analysis', None)
     limit = _card_limit(cfg, system_prompt('verifier_system.md'),
-                        budget.tokens(analysis) + budget.tokens(card_info.prompt(card)) +
+                        budget.tokens(analysis) + budget.tokens(card_info.prompt(card, [card_info.key_of(cc)])) +
                         budget.tokens(budget.ledger(ledger, budget.LEDGER_TOKENS)))
     user = _user_verifier(cc, analysis, ledger, det=det, limit=limit)
     content = runner.run_tool_loop(cfg, system_prompt('verifier_system.md'),
@@ -1037,7 +1043,8 @@ def load_cached(card, key, cc):
     fp = res.get('input_fingerprint')
     if fp:
         return res if fp == evidence.input_fingerprint(cc) else None
-    return res if not card_info.text(card) and _legacy_same(res.get('condition_card'), cc) else None
+    told = card_info.text(card) or card_info.text(card, card_info.key_of(cc))
+    return res if not told and _legacy_same(res.get('condition_card'), cc) else None
 
 
 def run_test(card, test, occurrence, cfg, force=False, max_repairs=2,

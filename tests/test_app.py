@@ -2,6 +2,7 @@
 """Canli olaylar, akisli cevap, zaman asimi ve yerel arayuz sunucusu."""
 import json
 import os
+import subprocess
 import sys
 import threading
 import time
@@ -43,10 +44,8 @@ def api():
                     if isinstance(part, (int, float)):
                         time.sleep(part)
                         continue
-                    if not isinstance(part, bytes):
-                        part = part if isinstance(part, str) else 'data: ' + json.dumps(part)
-                        part = (part + '\n\n').encode()
-                    self.wfile.write(part)
+                    text = part if isinstance(part, str) else 'data: ' + json.dumps(part)
+                    self.wfile.write((text + '\n\n').encode())
                     self.wfile.flush()
                 return
             code, obj = r
@@ -117,30 +116,6 @@ def test_limit_is_silence_not_total_time(api):
     cfg = dict(api['cfg'], timeout=.4)
     assert agent_decide.chat(cfg, [])['choices'][0]['message']['content'] == 'aaaaaa'
     assert len(api['seen']) == 1
-
-
-@pytest.mark.parametrize('idle', [': bagli kal', delta(content=''), delta(content=None, tool_calls=[]),
-                                  b'\n', b' '])
-def test_stalled_stream_is_retried_even_if_the_connection_stays_busy(api, monkeypatch, idle):
-    """Model susar ama sunucu bos veri gondermeyi surdurur: sinir yine islemeli."""
-    steps = []
-    monkeypatch.setattr(live, 'step', lambda type_, **d: steps.append((type_, d)))
-    api['replies'] = [[delta(reasoning_content='yarim')] + [.05, idle] * 60,
-                      [delta(content='tam'), end(), 'data: [DONE]']]
-    t0 = time.monotonic()
-    d = agent_decide.chat(dict(api['cfg'], timeout=.4, timeout_growth=2), [])
-    assert d['choices'][0]['message']['content'] == 'tam' and time.monotonic() - t0 < 2
-    assert [(t, s['attempt'], s['late'], s['limit']) for t, s in steps] == [('retry', 2, True, .8)]
-
-
-def test_progress_without_visible_text_keeps_the_answer(api):
-    """Sirada bekleme, ilk bos parca ve yalniz sayaci artan parcalar kesilme nedeni degildir."""
-    def count(n):
-        return {'choices': [{'delta': {'content': ''}}], 'usage': {'completion_tokens': n}}
-    api['replies'] = [[.3, delta(role='assistant', content=''), .3, count(1), .3, count(2), .3,
-                       call('', name='get_net'), .3, call('{}'), end('tool_calls')]]
-    d = agent_decide.chat(dict(api['cfg'], timeout=.5), [])
-    assert d['choices'][0]['message']['tool_calls'] and len(api['seen']) == 1
 
 
 @pytest.mark.parametrize('growth,limits', [(2, [900, 1800, 3600, 7200]), (1, [14400, 14400])])
@@ -284,6 +259,36 @@ def test_stop_ends_the_run(ui, monkeypatch):
         time.sleep(.2)
     d = ui('/api/events?run=%s&since=0' % rid)[1]
     assert not d['alive'] and d['events'][-1]['type'] == 'stopped'
+
+
+def test_stop_works_while_event_writing_is_stuck(tmp_path):
+    code = ('import sys, time; sys.path.insert(0, %r); import live; live.start(%r); live._lock.acquire(); '
+            'print("hazir", flush=True); time.sleep(20)' % (
+                os.path.join(agent_decide.PROJECT_ROOT, 'agent'), str(tmp_path / 'events.jsonl')))
+    p = subprocess.Popen([sys.executable, '-c', code], stdout=subprocess.PIPE)
+    try:
+        assert p.stdout.readline().strip() == b'hazir'
+        (tmp_path / 'stop').touch()
+        assert p.wait(8) == 3
+    finally:
+        p.kill()
+
+
+def test_run_can_be_stopped_after_the_server_restarts(ui, monkeypatch):
+    """Sunucu kapanip acilinca analizi o baslatmis olmaz; ekran surdurebilmeli ve durdurabilmeli."""
+    monkeypatch.setenv('TESTANALIZ_DEMO_SPEED', '1')
+    monkeypatch.setattr(server.demo_model, 'SPEED', 1)
+    rid = ui('/api/start', {'demo': True})[1]['id']
+    p = server._proc.pop(rid)
+    try:
+        t0 = time.time()
+        while not ui('/api/events?run=%s&since=0' % rid)[1]['events'] and time.time() - t0 < 10:
+            time.sleep(.1)
+        assert ui('/api/state')[1]['run']['alive']
+        assert ui('/api/stop', {'id': rid})[0] == 200 and p.wait(8) == 3
+        assert not ui('/api/state')[1]['run']['alive']
+    finally:
+        p.kill()
 
 
 def test_card_info_is_saved_per_card_and_names_are_recognised(ui, tmp_path, monkeypatch):

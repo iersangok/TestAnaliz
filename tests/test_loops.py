@@ -274,9 +274,6 @@ def test_probe_detects_ignored_thinking_setting(monkeypatch):
 def test_bad_request_is_not_retried(monkeypatch):
     class R:
         status_code, text = 400, 'context length exceeded'
-
-        def close(self):
-            pass
     n = []
     monkeypatch.setattr(agent_decide.requests, 'post', lambda *a, **k: n.append(1) or R())
     cfg = {'model': 'm', 'base_url': 'u', 'api_key': 'k', 'max_tokens': 1, 'timeout': 1,

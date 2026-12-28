@@ -405,6 +405,7 @@ internet gerekmez; uygulama yalnız bu bilgisayardan açılır.
   çıktısını `output/agent/demo/` altına yazar.
 - **Canlı:** aşamalar, paralel kanallar ve altta üç sekme: Testler, Modelin yazdığı, Olaylar. Bir kanala
   tıklayınca o ajanın yazdığı metin açılır; son biten işlerin metni de okunur. Kanal içindeki iz modelin yazma hızıdır; model susarsa düzleşir. Pencere kapansa da analiz sürer.
+  `baslat.bat` penceresi kapanırsa ekran bağlantının koptuğunu yazar; yeniden açılınca kaldığı yerden sürer.
 - **Sonuçlar:** rapor ve test ayrıntıları. "Kart Hata Bulma Asistanına aktar" yalnız bütün testler onaylı,
   blok kontrolcü ve son kontrol tamamlanmışsa açılır (`handoff` alanı). O uygulama henüz bağlı değildir.
 - **Durdur:** biten turlar kayıtlı kalır, yeniden başlatınca kaldığı yerden devam eder.
@@ -417,8 +418,8 @@ Analiz ayrı süreçte koşar, olaylar `output/agent/runs/<koşu>/events.jsonl` 
 
 ### Zaman aşımı
 
-Sınır, modelin yeni bir şey yazmadığı süredir; yazmaya devam eden cevap kesilmez. Ara sunucunun "bağlı kal"
-satırları ve içi boş parçalar süreyi uzatmaz. Akış kapalıysa (`WORKER_STREAM=0`) cevabın tamamı için geçerlidir.
+Sınır, modelin hiç veri göndermediği süredir; yazmaya devam eden cevap kesilmez. Akış kapalıysa
+(`WORKER_STREAM=0`) cevabın tamamı için geçerlidir.
 
 | Katman | İlk deneme | Zaman aşımında |
 |---|---|---|

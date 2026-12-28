@@ -164,3 +164,17 @@ def test_finished_loop_does_not_repeat_later_tests():
             {'tip': 'NI_Flow_End'}, {'tip': 'NI_Flow_End'}]
     assert evidence._loops_around(rows, rows[2])[0]['contains_test'] is True
     assert 'contains_test' not in evidence._loops_around(rows[:3], rows[2])[0]
+
+
+def test_final_control_sees_both_limits_of_a_conflict(monkeypatch):
+    seen = {}
+
+    def loop(cfg, system, user, *a, **k):
+        seen['rows'] = json.loads(user.split('TESTLER:\n', 1)[1])
+        return json.dumps({'issues': [], 'edits': []})
+    monkeypatch.setattr(runner, 'run_tool_loop', loop)
+    rows = [{'occurrence_key': t, 'test': t, 'analysis': {},
+             'condition_card': evidence.condition_card('90000002', t)} for t in ('6002', '6001')]
+    final_control._review_chunk('90000002', {}, 0, rows)
+    assert '2.2' in json.dumps(seen['rows'][0]['limit_celiskisi'])
+    assert 'limit_celiskisi' not in seen['rows'][1]

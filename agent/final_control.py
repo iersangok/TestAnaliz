@@ -82,6 +82,9 @@ def _review_chunk(card, cfg, idx, results):
                      'program_adimi': (cc.get('execution_step') or {}).get('aciklama'),
                      'cihaz': cc.get('instrument'),
                      'limit': (cc.get('facts') or {}).get('limit_text'), 'mode': cc.get('mode'),
+                     # metin ile sayisal alan celisiyorsa analizdeki ikinci sinir uydurma degildir
+                     **({'limit_celiskisi': cc['facts'].get('limit_field')}
+                        if (cc.get('facts') or {}).get('conflict') else {}),
                      'intent': cc.get('intent'), 'nets': cc.get('nets'),
                      'q4': [x.get('ref') for x in a.get('q4') or [] if isinstance(x, dict)],
                      **{k: a.get(k) for k in FIELDS}})

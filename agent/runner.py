@@ -6,6 +6,7 @@ import re
 import sys
 import threading
 import time
+import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'agent'))
@@ -48,6 +49,89 @@ def load_cfg():
 def chat(cfg, messages, max_tokens=None, temperature=0.0, extra=None, timeout=None):
     return ad.chat(cfg, messages, max_tokens=max_tokens, temperature=temperature,
                    extra=extra, timeout=timeout)
+
+
+class Room:
+    """Bir isin cevap siniri (token). Cevap sinirda kesilirse ilk sinirin yarisi kadar, en cok iki kez
+    artar ve isin sonraki cagrilarinda da oyle kalir. why: son cevap kesik kaldiysa nedeni."""
+
+    def __init__(self, limit, grow=True):
+        self.base = self.limit = limit
+        self.why = ''
+        self.closed = '' if grow and limit else 'bu istek için artırılmıyor'
+
+    def larger(self, cfg, used):
+        """(yeni sinir, ''), artirilamiyorsa (None, neden)"""
+        if self.closed:
+            return None, self.closed
+        if self.limit >= 2 * self.base:
+            return None, 'en yüksek sınıra ulaşıldı'
+        new = min(self.limit + self.base // 2, 2 * self.base)
+        window = ad.context_window(cfg)
+        if window:
+            new = min(new, window - used - WINDOW_SPARE)
+        if new < self.limit + self.base // 10:
+            return None, 'modelin penceresinde yer yok'
+        return new, ''
+
+
+WINDOW_SPARE = 2000
+
+
+def _number(n):
+    return format(n, ',').replace(',', '.')
+
+
+def _complete(msg):
+    """Sinirda bitmis olsa da cevap kullanilabilir mi?"""
+    calls = msg.get('tool_calls') or []
+    if not calls:
+        return isinstance(extract_json(msg.get('content')), dict)
+    try:
+        return all(isinstance(json.loads(c['function']['arguments']), dict) for c in calls)
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
+def _repeats(msg):
+    """Model ayni metni yazip durdu mu? Tekrar eden metin olaganustu iyi sikisir (normali 0,2-0,4)."""
+    calls = msg.get('tool_calls') or []
+    text = ((calls[-1].get('function') or {}).get('arguments') if calls else '') or \
+        msg.get('content') or ad.reasoning_of(msg)
+    raw = text[-20000:].encode('utf-8')
+    return len(raw) > 2000 and len(zlib.compress(raw)) < 0.06 * len(raw)
+
+
+def _ask(cfg, messages, room, log, rnd, **kw):
+    """Model cagrisi; cevap token sinirinda kesildiyse daha yuksek sinirla yeniden sorar."""
+    cut, room.why = None, ''
+    while True:
+        try:
+            data = chat(cfg, messages, max_tokens=room.limit, **kw)
+        except ValueError:      # istek reddedildi; neden artan sinir olabilir
+            if room.limit == room.base:
+                raise
+            tried, room.limit = room.limit, cut[1] if cut else room.base
+            room.closed = 'sunucu %s token sınırını kabul etmedi' % _number(tried)
+            live.step('limit_refused', limit=tried, back=room.limit)
+            if cut:
+                room.why = 'cevap %s token sınırında kesildi, %s' % (_number(room.limit), room.closed)
+                return cut[0]
+            continue
+        _count(messages[0]['content'], messages, data)
+        ch = (data.get('choices') or [{}])[0]
+        msg = ch.get('message') or {}
+        if ch.get('finish_reason') != 'length' or not room.limit or _complete(msg):
+            return data
+        used = (data.get('usage') or {}).get('prompt_tokens') or budget.tokens(messages)
+        new, why = (None, 'model aynı metni tekrarladı') if _repeats(msg) else room.larger(cfg, used)
+        live.step('cut', limit=room.limit, next=new, why=why)
+        if not new:
+            room.why = 'cevap %s token sınırında kesildi, %s' % (_number(room.limit), why)
+            return data
+        log.append({'round': rnd, 'message': msg, 'usage': data.get('usage'), 'finish': 'length',
+                    'max_tokens': room.limit})
+        cut, room.limit = (data, room.limit), new
 
 
 def extract_json(text):
@@ -116,6 +200,9 @@ def _digest(results, limit=14000):
 
 def run_tool_loop(cfg, system, user, tools, impls, max_rounds=6, log_path=None,
                   max_tokens=None, temperature=0.0, thinking=False):
+    """max_tokens: sayi veya Room. Room verilirse cagiran, artan siniri sonraki cagriya tasir ve
+    cevabin neden kesik kaldigini (room.why) okur."""
+    room = max_tokens if isinstance(max_tokens, Room) else Room(max_tokens)
     cap = int((cfg or {}).get('input_tokens') or 0)
     messages = [{'role': 'system', 'content': system},
                 {'role': 'user', 'content': user}]
@@ -130,16 +217,14 @@ def run_tool_loop(cfg, system, user, tools, impls, max_rounds=6, log_path=None,
             extra['tools'] = tools
             extra['tool_choice'] = 'auto'
         live.step('call', n=rnd + 1, max=max_rounds, thinking=bool(thinking))
-        data = chat(cfg, messages, extra=(extra or None), max_tokens=max_tokens,
-                    temperature=temperature)
-        _count(system, messages, data)
+        data = _ask(cfg, messages, room, log, rnd, extra=(extra or None), temperature=temperature)
         ch = (data.get('choices') or [{}])[0]
         msg = ch.get('message') or {}
         last_content = msg.get('content') or last_content
         log.append({'round': rnd, 'message': msg,
                     'usage': data.get('usage'), 'finish': ch.get('finish_reason')})
         calls = msg.get('tool_calls') or []
-        if not calls:
+        if not calls or room.why:       # yarim arac cagrisi calistirilmaz
             pending = False
             break
         pending = True
@@ -193,11 +278,9 @@ def run_tool_loop(cfg, system, user, tools, impls, max_rounds=6, log_path=None,
         extra = ad.thinking_params(cfg, thinking)
         live.step('call', n=max_rounds + 1, max=max_rounds + 1, thinking=bool(thinking))
         try:
-            data = chat(cfg, [{'role': 'system', 'content': system},
+            data = _ask(cfg, [{'role': 'system', 'content': system},
                               {'role': 'user', 'content': fin_user}],
-                        extra=(extra or None), max_tokens=max_tokens,
-                        temperature=temperature)
-            _count(system, [{'content': system}, {'content': fin_user}], data)
+                        room, log, max_rounds, extra=(extra or None), temperature=temperature)
             fin = (((data.get('choices') or [{}])[0].get('message') or {}).get('content')
                    or '')
         except live.Aborted:

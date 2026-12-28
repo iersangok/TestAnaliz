@@ -317,6 +317,27 @@ def list_models(cfg, timeout=15):
         raise RuntimeError(redact(cfg, e)) from None
 
 
+_WINDOWS = {}       # (adres, model) -> modelin toplam penceresi (token) veya None
+
+
+def context_window(cfg):
+    """Girdi + cevap icin toplam pencere; sunucu /v1/models'te bildirmiyorsa None."""
+    if not (cfg or {}).get("base_url"):
+        return None
+    server = (cfg["base_url"], cfg.get("model"))
+    if server not in _WINDOWS:
+        size = None
+        try:
+            r = requests.get(api_url(cfg, "/models"), timeout=10, verify=ssl_verify(cfg),
+                             headers={"Authorization": "Bearer " + cfg["api_key"]})
+            m = next((m for m in r.json().get("data") or [] if m.get("id") == cfg["model"]), {})
+            size = int(m.get("max_model_len") or m.get("context_length") or 0) or None
+        except (requests.RequestException, ValueError, TypeError, AttributeError):
+            pass
+        _WINDOWS[server] = size
+    return _WINDOWS[server]
+
+
 CALC_TOOL = {
     "type": "function",
     "function": {

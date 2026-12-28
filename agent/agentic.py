@@ -416,9 +416,10 @@ def _analyst(card, test, occurrence, cfg, feedback, previous, thinking):
     limit = _card_limit(cfg, system, budget.tokens([previous or '', feedback or '']) +
                         budget.tokens(card_info.prompt(card, [card_info.key_of(cc)])))
     user = _user_analyst(cc, feedback, previous, limit)
+    room = runner.Room(_out(cfg))
     content = runner.run_tool_loop(
         cfg, system, user,
-        defs, impls, max_rounds=8, log_path=logp, max_tokens=_out(cfg),
+        defs, impls, max_rounds=8, log_path=logp, max_tokens=room,
         thinking=thinking)
     analysis = runner.extract_json(content)
     if analysis is None:
@@ -427,11 +428,11 @@ def _analyst(card, test, occurrence, cfg, feedback, previous, thinking):
             cfg, system,
             user + '\nYALNIZ JSON dondur; aciklama yazma. Onceki cevabin gecerli JSON degildi (%s); '
             'parantez ve tirnaklari kontrol et.' % runner.json_error(content),
-            defs, impls, max_rounds=3, log_path=logp, max_tokens=_out(cfg),
+            defs, impls, max_rounds=3, log_path=logp, max_tokens=room,
             thinking=thinking)
         analysis = runner.extract_json(content2)
     if analysis is None:
-        analysis = {'error': 'JSON alinamadi', 'raw': (content or '')[:2000]}
+        analysis = {'error': room.why or 'JSON alinamadi', 'raw': (content or '')[:2000]}
     if not isinstance(analysis, dict):
         analysis = {'error': 'JSON obje degil', 'raw': str(analysis)[:2000]}
     analysis = normalize_analysis(analysis, card)
@@ -900,9 +901,10 @@ def _ai_verify(card, test, cc, analysis, cfg, ledger, thinking, det):
                         budget.tokens(analysis) + budget.tokens(card_info.prompt(card, [card_info.key_of(cc)])) +
                         budget.tokens(budget.ledger(ledger, budget.LEDGER_TOKENS)))
     user = _user_verifier(cc, analysis, ledger, det=det, limit=limit)
+    room = runner.Room(_out(cfg))
     content = runner.run_tool_loop(cfg, system_prompt('verifier_system.md'),
                                    user, defs, impls,
-                                   max_rounds=3, log_path=logp, max_tokens=_out(cfg),
+                                   max_rounds=3, log_path=logp, max_tokens=room,
                                    thinking=thinking)
     ver = runner.extract_json(content)
     if ver is None:
@@ -910,13 +912,13 @@ def _ai_verify(card, test, cc, analysis, cfg, ledger, thinking, det):
         content2 = runner.run_tool_loop(
             cfg, system_prompt('verifier_system.md'),
             user + '\nYALNIZ JSON verdict dondur; aciklama yazma.',
-            [], {}, max_rounds=1, log_path=logp, max_tokens=_out(cfg),
+            [], {}, max_rounds=1, log_path=logp, max_tokens=room,
             thinking=thinking)
         ver = runner.extract_json(content2)
     if ver is None:
         return {'pass': False, 'issues': [{
                     'severity': 'major', 'area': 'style',
-                    'message': 'verifier JSON verdict uretemedi',
+                    'message': 'verifier JSON verdict uretemedi' + (room.why and ': ' + room.why),
                     'correction': 'Verifier tekrar calistirilmali; analiz denetlenmedi.'}],
                 'corrections': ['Verifier gecerli JSON verdict donduremedi.'],
                 'note': 'verifier JSON alinamadi'}
@@ -1272,18 +1274,19 @@ def synthesize(card, cfg, force=False):
             'CARD_SUMMARY:\n' + json.dumps(cs, ensure_ascii=False))
     logp = os.path.join(WORK, str(card), '_card_synthesis.jsonl')
     ask, syn = user, None
+    room = runner.Room(int((cfg or {}).get('synthesis_tokens', SYNTHESIS_TOKENS)))
     for _ in range(2):       # ozet butun testlere gider; bozuk JSON icin bir kez daha sorulur
         with live.task('on_analiz'):
             content = runner.run_tool_loop(
                 cfg, system_prompt('card_synthesis_system.md'), ask, [], {}, max_rounds=1,
-                log_path=logp, max_tokens=int((cfg or {}).get('synthesis_tokens', SYNTHESIS_TOKENS)))
+                log_path=logp, max_tokens=room)
         syn = runner.extract_json(content)
         if isinstance(syn, dict) and syn.get('working_logic_md'):
             break
         ask = user + '\nOnceki cevabin kullanilamadi (%s). Yalniz istenen JSON alanlarini dondur.' % (
             runner.json_error(content) or 'working_logic_md yok')
     if not isinstance(syn, dict) or not syn.get('working_logic_md'):
-        print('  UYARI: kart ozeti uretilemedi; kaydedilmedi, sonraki kosuda denenecek')
+        print('  UYARI: kart ozeti uretilemedi%s; kaydedilmedi, sonraki kosuda denenecek' % (room.why and ' (%s)' % room.why))
         return {}
     syn['_meta'] = {'card': str(card), 'input_fingerprint': evidence.input_fingerprint(cs),
                     'at': time.strftime('%Y-%m-%d %H:%M:%S')}
@@ -1339,11 +1342,13 @@ def _ask_states(card, cfg, rows, names):
     user = ('Asagidaki adimlari yorumla. Yalniz JSON dondur.\nBILINEN_ADLAR: %s\nADIMLAR:\n%s' % (
         json.dumps(names, ensure_ascii=False),
         '\n'.join(json.dumps(dict({'id': n}, **r), ensure_ascii=False) for n, _s, r in rows)))
+    # kesilen cevap once daha az adimla sorulur; sinir ancak tek adim da sigmazsa artar
+    room = runner.Room(int((cfg or {}).get('synthesis_tokens', SYNTHESIS_TOKENS)), grow=len(rows) == 1)
     with live.task('on_analiz', thinking=True):
         content = runner.run_tool_loop(
             cfg, system_prompt('state_steps_system.md'), user, [], {}, max_rounds=1,
             log_path=os.path.join(WORK, str(card), '_state_steps.jsonl'),
-            max_tokens=int((cfg or {}).get('synthesis_tokens', SYNTHESIS_TOKENS)), thinking=True)
+            max_tokens=room, thinking=True)
     got = (runner.extract_json(content) or {})
     got = {str(r.get('id')): r for r in (got.get('steps') if isinstance(got, dict) else None) or []
            if isinstance(r, dict)}

@@ -82,6 +82,10 @@ function apply(e) {
     case 'tool': if (k) { mark(k, '[' + (e.name === 'submit_analysis' ? 'analizi teslim etti' : 'araç: ' + e.name + ' ' + e.args) + ']'); k.toolT.push(e.t); k.seen = e.t; k.doing = e.name === 'submit_analysis' ? 'analizi teslim etti' : 'araç: ' + e.name + ' ' + e.args; } break;
     case 'retry': if (k) { mark(k, '[' + e.attempt + '. deneme]'); k.seen = e.t; k.attempt = e.attempt; k.limit = e.limit; k.chars0 = 0; k.doing = 'cevap bekleniyor'; }
       log(e, (k ? k.label + ' ' + k.name + ': ' : '') + (e.late ? 'model süresinde cevap vermedi, ' + dur(e.limit) + ' sınırla ' : 'çağrı hata verdi, ') + e.attempt + '. deneme' + (e.late ? '.' : ': ' + e.error), true); break;
+    case 'cut': if (k) { mark(k, '[token sınırında kesildi]'); k.seen = e.t; k.chars0 = 0; k.attempt = 1; k.limit = k.base; if (e.next) k.doing = 'cevap bekleniyor'; }
+      log(e, (k ? k.label + ' ' + k.name + ': ' : '') + 'cevap ' + e.limit.toLocaleString('tr') + ' token sınırında kesildi, ' + (e.next ? e.next.toLocaleString('tr') + ' ile yeniden soruluyor.' : e.why + '.'), true); break;
+    case 'limit_refused': if (k) { k.seen = e.t; k.chars0 = 0; k.attempt = 1; k.limit = k.base; }
+      log(e, (k ? k.label + ' ' + k.name + ': ' : '') + 'sunucu ' + e.limit.toLocaleString('tr') + ' token sınırını kabul etmedi, sınır ' + e.back.toLocaleString('tr') + ' oldu.', true); break;
     case 'no_stream': if (k) k.doing = 'cevap topluca bekleniyor'; break;
     case 'progress': if (k) {
       const total = e.chars + e.think, prev = k.chars0 || 0, dt = Math.max(.2, e.t - k.seen);

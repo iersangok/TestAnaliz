@@ -24,6 +24,7 @@ import agentic  # noqa: E402
 import card_info  # noqa: E402
 import evidence  # noqa: E402
 import live  # noqa: E402
+import manual  # noqa: E402
 import restarts as restarts_mod  # noqa: E402
 import runner  # noqa: E402
 import validate  # noqa: E402
@@ -149,9 +150,9 @@ def _process(card, key, cfg, failed, force=False, restart=False):
     except live.Aborted:
         raise
     except Exception as e:
-        old = agentic._read_result(card, key) if restart else None
-        kept = None if not old or old.get('incomplete') else 'review' if agentic.needs_repair(
-            old.get('deterministic_issues'), old.get('verifier')) else 'ok'
+        old = agentic._read_result(card, key) or {}
+        kept = None if not (restart or old.get('edit')) or not old or old.get('incomplete') else (
+            'ok' if agentic.accepted(old) else 'review')
         if not kept:
             failed[key] = e
         live.emit('test_error', key=key, error=str(e)[:300], kept=kept)
@@ -218,6 +219,9 @@ def _main():
     ap.add_argument('--restart', default=None,
                     help='virgulle ic anahtarlar: yalniz bunlari bastan analiz et; --tests icindeki '
                          'diger testlerin kayitli sonucu kullanilir')
+    ap.add_argument('--manual', default=None,
+                    help='elle islem dosyasi {test, action, fields}: once uygulanir, sonra yalniz o testin '
+                         'denetimi ve raporu yenilenir (manual.py)')
     ap.add_argument('--workers', type=int, default=0,
                     help='ayni anda islenen test sayisi (varsayilan: TEST_WORKERS veya 6)')
     ap.add_argument('--no-card-context', action='store_true',
@@ -244,12 +248,23 @@ def _main():
         cfg['device_state'] = False
     if args.no_neighbors:
         cfg['neighbors'] = False
-    evidence.set_options(cfg)
+    opts = cfg
+    if args.render_only and args.manual:
+        try:
+            opts = runner.load_cfg()        # baglam secenekleri kosudakiyle ayni olsun; yoksa kayitlar eski gorunur
+        except (Exception, SystemExit):
+            opts = {}
+    evidence.set_options(opts)
     if args.no_card_context:
         cfg['card_context'] = 0
     all_val = []
     failures = 0
-    only = [k for k in (args.restart or '').split(',') if k]
+    only = redo = [k for k in (args.restart or '').split(',') if k]
+    if args.manual:
+        with open(args.manual, encoding='utf-8') as f:
+            m = json.load(f)
+        manual.apply(cards[0], m['test'], m['action'], m.get('fields'))
+        only, redo = [m['test']], []
     events = os.environ.get('TESTANALIZ_EVENTS')
     restarts = restarts_mod.Restarts(os.path.join(os.path.dirname(events), 'restart') if events else None)
     for card in cards:
@@ -280,7 +295,7 @@ def _main():
                     for job in jobs:
                         job.result()
             live.emit('stage', name='test')
-            todo = [k for k in only if k in tests]
+            todo = [k for k in redo if k in tests]
             for t in tests:
                 cc = evidence.condition_card(card, t.split('__')[0], t)
                 if cc.get('error'):
@@ -289,15 +304,19 @@ def _main():
                     print('  %-7s HATA %s' % (t, cc['error']))
                     continue
                 old = None if args.force else agentic.load_cached(card, t, cc)
+                mine = None if args.force else agentic._read_result(card, t)
+                if mine and mine.get('edit'):       # girdi degisse de duzenleme durur; son kontrol isaretler
+                    old = mine
+                    if (mine.get('verifier') or {}).get('pending') and t not in todo:
+                        todo.append(t)
                 if old is not None and not old.get('incomplete'):
                     live.emit('test', key=t, rounds=old.get('repair_rounds') or 0, cached=True,
-                              ok=not agentic.needs_repair(old.get('deterministic_issues'),
-                                                          old.get('verifier')))
+                              ok=agentic.accepted(old), **agentic.flags(old))
                 elif not only:
                     todo.append(t)
                 elif t not in only:
                     live.emit('skipped', key=t)
-                if t in only:
+                if t in redo:
                     live.emit('restart', key=t, running=False)
             print('  %d test kayitli, %d test islenecek (paralel %d)' % (
                 len(tests) - len(todo), len(todo), workers))
@@ -309,7 +328,7 @@ def _main():
                 return _process(card, key, cfg, failed, force=args.force, restart=restart)
             restarts.run = run
             asked = restarts.take()
-            _analyze(asked + [t for t in todo if t not in asked], asked + only, run, workers, restarts)
+            _analyze(asked + [t for t in todo if t not in asked], asked + redo, run, workers, restarts)
             # API hatasi alan testler, sunucuya zaman kazandirip bloktan once bir kez daha denenir
             lost = [k for k in tests if isinstance(failed.get(k), agent_decide.ApiError)]
             if lost:
@@ -380,7 +399,7 @@ def _main():
                           edits=len(fc['applied_edits']), rejected=len(fc['rejected_edits']),
                           errors=fc['errors'], reviewed=fc['reviewed'], handoff=doc['handoff'], paths=doc['paths'],
                           review={t['key']: t['review_reasons'] for t in doc['tests']
-                                  if t['review_reasons']},
+                                  if t['status'] == 'incele'},
                           accuracy=round(val['accuracy'] * 100, 1) if val else None)
                 print('  SON KONTROL: %s; %d test, %d incelenecek, %d eksik; %d duzeltme, %d ret%s' % (
                     doc['status'], doc['counts']['tests'], doc['counts']['needs_review'],

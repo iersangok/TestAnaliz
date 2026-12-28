@@ -443,3 +443,51 @@ def test_restart_joins_the_running_analysis_or_starts_a_small_one(ui):
     assert {e['key'] for e in rows if e['type'] == 'task' and e['kind'] == 'analist'} == {'2003'}
     assert len([e for e in rows if e['type'] == 'test' and e.get('cached')]) == len(keys)
     assert ui('/api/report?card=90000001&demo=1')[1]['handoff']['ready']
+
+
+def test_edit_and_approval_from_the_screen(ui):
+    """Kosu surerken kapali; bitince duzenleme denetlenir, onay hicbir kosu baslatmaz, yeniden analiz once sorar."""
+    me = {'card': '90000001', 'test': '2003', 'demo': True}
+    q = '/api/test?card=90000001&key=2003&demo=1'
+    rid = ui('/api/start', {'demo': True})[1]['id']
+    assert ui('/api/manual', dict(me, action='approve'))[0] == 409
+    rows = _follow(ui, rid)
+    me['tests'] = [t['key'] for t in next(e for e in rows if e['type'] == 'run')['tests']]
+    d = ui(q)[1]
+    assert d['locked'] == '' and d['manual'] is None and not d['new_info'] and not d['new_model']
+    assert ui('/api/manual', dict(me, action='edit', fields={'q1': d['analysis']['q1']}))[0] == 400
+    code, r = ui('/api/manual', dict(me, action='edit', fields={'q3': 'Benim metnim.'}))
+    assert code == 200 and r['started']
+    rows = _follow(ui, r['id'])
+    assert {e['kind'] for e in rows if e['type'] == 'task'} == {'verifier', 'blok', 'son'} and rows[-1]['code'] == 0
+    assert [e['tests'] for e in rows if e['type'] == 'task' and e.get('changed') == ['2003']]
+    new = ui(q)[1]
+    assert new['analysis']['q3'] == 'Benim metnim.' and new['original']['q3'] == d['analysis']['q3']
+    assert new['locked'] == '' and 'edited' in new['manual'] and not new['recheck']
+    assert ui('/api/manual', dict(me, action='approve')) == (200, {'status': 'onayli'})
+    assert ui('/api/state')[1]['run']['id'] == r['id'] and ui('/api/state')[1]['run']['alive'] is False
+    last = ui('/api/events?run=%s&since=0' % r['id'])[1]['events'][-1]
+    assert (last['type'], last['approved'], last['handoff']['ready']) == ('manual', True, True)
+    code, x = ui('/api/restart', me)
+    assert code == 409 and x['manual'] and ui('/api/start', {'demo': True})[1]['manual']
+    code, r = ui('/api/restart', dict(me, drop_manual=True))
+    assert code == 200
+    _follow(ui, r['id'])
+    assert ui(q)[1]['manual'] is None
+
+
+def test_screen_knows_when_a_result_used_other_info_or_model(ui, tmp_path, monkeypatch):
+    monkeypatch.setattr(server.card_info, '_path', lambda card: str(tmp_path / 'info' / (card + '.json')))
+    keystore.write_json('settings.json', {'roles': {'main': {'conn': 'x', 'model': 'yeni'}}})
+    meta = {'model': 'eski', 'test_info': server.card_info.mark('')}
+    p = tmp_path / 'out' / 'results' / '90000001' / '2003.json'
+    p.parent.mkdir(parents=True)
+
+    def look(m):
+        p.write_text(json.dumps({'test': '2003', 'analysis': {'q1': 'a', '_meta': m}}))
+        d = ui('/api/test?card=90000001&key=2003')[1]
+        return d['new_model'], d['new_info'], bool(d['locked'])
+    assert look(meta) == ('yeni', False, True)
+    server.card_info.save('90000001', 'U1 dizilmiyor', '2003')
+    assert look(dict(meta, model='yeni')) == ('', True, True)
+    assert look({}) == ('', False, True)            # eski kayit: bilinmiyor

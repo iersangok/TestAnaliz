@@ -436,7 +436,10 @@ def _analyst(card, test, occurrence, cfg, feedback, previous, thinking):
         analysis = {'error': 'JSON obje degil', 'raw': str(analysis)[:2000]}
     analysis = normalize_analysis(analysis, card)
     analysis['_meta'] = {'card': str(card), 'test': str(test),
-                         'occurrence': cc.get('occurrence'), 'at': time.strftime('%Y-%m-%d %H:%M:%S')}
+                         'occurrence': cc.get('occurrence'), 'at': time.strftime('%Y-%m-%d %H:%M:%S'),
+                         # ekran, sonucun eski modelle veya eski bilgiyle yazildigini buradan anlar
+                         'model': (cfg or {}).get('model'),
+                         'test_info': card_info.mark(card_info.text(card, card_info.key_of(cc)))}
     return analysis, cc, ledger
 
 
@@ -940,6 +943,16 @@ def needs_repair(det, ver):
     return not _severity_pass(det) or not (ver or {}).get('pass')
 
 
+def user_text(res):
+    """Metin kullanicinin mi? Elle duzenlenen veya onaylanan metni ajanlar degistirmez (manual.py)."""
+    return bool((res or {}).get('edit') or (res or {}).get('approved'))
+
+
+def accepted(res):
+    """Denetimden gecti ya da kullanici itirazlari okuyup onayladi."""
+    return bool(res.get('approved')) or not needs_repair(res.get('deterministic_issues'), res.get('verifier'))
+
+
 def _repair_feedback(det, ver):
     lines = []
     for i in det or []:
@@ -972,6 +985,8 @@ def _save_result(card, test, result, key=None, restart=0):
     old = _read_result(card, rk) or {}
     if restart or old.get('restarted_at'):
         result['restarted_at'] = restart or old['restarted_at']
+    if not restart and old.get('edited_at'):
+        result.setdefault('edited_at', old['edited_at'])
     keep = restart and old and not old.get('incomplete') and result.get('incomplete')
     for path in () if keep else (
             os.path.join(CACHE, str(card), '%s.json' % rk),
@@ -983,7 +998,12 @@ def _save_result(card, test, result, key=None, restart=0):
         os.replace(tmp, path)
     live.emit('test', key=rk, rounds=result.get('repair_rounds') or 0,
               incomplete=bool(result.get('incomplete')),
-              ok=not needs_repair(result.get('deterministic_issues'), result.get('verifier')))
+              ok=accepted(result), **flags(result))
+
+
+def flags(res):
+    """Olaylara eklenen elle isaretleri."""
+    return {name: True for name, k in (('edited', 'edit'), ('approved', 'approved')) if (res or {}).get(k)}
 
 
 def _result_obj(card, test, cc, analysis, det, ver, rounds, ledger,
@@ -1064,8 +1084,26 @@ def load_cached(card, key, cc):
 
 def run_test(card, test, occurrence, cfg, force=False, max_repairs=2,
              result_key=None):
+    old = None if force else _read_result(card, str(result_key or test))
+    if old and old.get('edit'):         # elle duzenlenen metin, girdi degisse de sorulmadan silinmez
+        return verify_edit(card, str(result_key or test), cfg)
     with live.context(key=str(result_key or test), round=1):
         return _run_test(card, test, occurrence, cfg, force, max_repairs, result_key)
+
+
+def verify_edit(card, key, cfg):
+    """Elle duzenlenen metni denetler; metne dokunmaz, bulgular kayitta itiraz olarak durur."""
+    res = _read_result(card, key)
+    if not (res.get('verifier') or {}).get('pending'):
+        return res
+    cc, analysis = res['condition_card'], res['analysis']
+    with live.context(key=key, round=1, manual=True):
+        det = deterministic_issues(cc, analysis)
+        ver = ai_verify(card, res['test'], cc, analysis, cfg, ledger=res.get('tool_evidence'), thinking=True, det=det)
+        res['deterministic_issues'], res['det_false_positives'] = _confirm_det(det, ver)
+        res['verifier'] = ver
+        _save_result(card, res['test'], res, key=key)
+    return res
 
 
 def restart_test(card, key, cfg):
@@ -1150,6 +1188,8 @@ def escalate_test(card, test, cfg, feedback='', source='block_controller',
         return None
     with open(rp, encoding='utf-8') as f:
         res = json.load(f)
+    if user_text(res):
+        return res
     cc = res.get('condition_card') or evidence.condition_card(card, test, occurrence)
     analysis = res.get('analysis') or {}
     ledger = res.get('tool_evidence') or []
@@ -1535,8 +1575,11 @@ def render(card, syn, results, validation=None):
         if id_counts.get(str(res.get('test')), 0) > 1 or res.get('occurrence_key') not in (None, str(res.get('test'))):
             if occ.get('sequence'):
                 lines.append('_Sekans: %s (sıra %s)_' % (op(occ.get('sequence')), occ.get('order')))
+        for k, name in (('edit', 'düzenlendi'), ('approved', 'onaylandı')):
+            if res.get(k):
+                lines.append('**Elle %s:** %s' % (name, res[k].get('at')))
         for why in res.get('review_reasons') or []:
-            lines.append('**İnceleme gerekli:** %s' % op(why))
+            lines.append('**%s:** %s' % ('Onaya rağmen duran itiraz' if res.get('approved') else 'İnceleme gerekli', op(why)))
         lines.append('')
         if a.get('error'):
             lines.append('_Analiz alınamadı: %s_' % a['error'])

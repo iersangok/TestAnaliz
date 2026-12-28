@@ -132,10 +132,11 @@
 
 <dialog id="note" class="note" aria-labelledby="n-head">
   <h2 id="n-head"></h2>
+  <p class="nwhen" id="n-when"></p>
   <p class="muted" id="n-help">Yalnız bu testi etkileyen bilgiyi yazın. Bu test değerlendirilirken ajanlara verilir; karta özel bilgiyle çelişirse burada yazan geçerlidir.</p>
-  <textarea id="n-text" rows="5" maxlength="8000" aria-labelledby="n-head" aria-describedby="n-help"></textarea>
-  <p id="n-refs" class="muted"></p><p id="n-warn" class="muted"></p>
-  <div class="nfoot"><span id="n-state" class="msg" role="status"></span><button id="n-close" class="primary">Tamam</button></div>
+  <textarea id="n-text" rows="5" maxlength="8000" aria-labelledby="n-head" aria-describedby="n-when n-help"></textarea>
+  <p id="n-refs" class="muted"></p>
+  <div class="nfoot"><span id="n-state" class="msg" role="status"></span><button id="n-close">Yalnız kaydet</button><button id="n-again" class="primary">Kaydet ve yeniden başlat</button></div>
 </dialog>
 <dialog id="addcard" class="note" aria-labelledby="c-head">
   <h2 id="c-head">Yeni kart ekle</h2>
@@ -151,7 +152,8 @@
   </form>
 </dialog>
 <dialog id="drawer" aria-label="Test ayrıntısı"><button id="d-close" class="link">Kapat</button>
-  <div class="dbar"><button id="d-again" class="primary"></button><button id="d-note"></button></div><p id="d-state" class="muted"></p><p id="d-msg" class="msg" role="status"></p>
+  <div class="dbar" id="d-bar"><button id="d-edit">Düzenle</button><button id="d-approve"></button><button id="d-check">Yeniden kontrol et</button><button id="d-again" class="primary"></button><button id="d-note"></button><button id="d-restore" class="link">Modelin özgün metnine dön</button></div>
+  <p id="d-lock" class="muted"></p><p id="d-state" class="muted"></p><p id="d-msg" class="msg" role="status"></p>
   <div id="d-body"></div></dialog>
 <script src="scope.js"></script>
 <script src="app.js"></script>

@@ -180,10 +180,14 @@ yönlendirmedir.
    işlenir. Aynı test 2 kez geri gönderildiyse eskalasyon `deferred_escalations`'a yazılır,
    bulgu `deferred_max_rounds`, kart durumu `needs_review` olur. Aggregate/container testlerine ait major bulgular
    tek ölçüm gibi ele alınmaz, `skipped_aggregate` olarak not edilir.
-7. **Kalıcılık:** mevcut chunk dosyaları tekrar koşuda cache'ten okunur; `force=True`
+   Elle düzenlenen veya onaylanan test geri gönderilmez: bulgu `user_text` olur ve uyarı olarak gösterilir.
+7. **Hızlı denetim:** denetimi bitmiş parçada en çok 3 test değiştiyse (yeniden analiz veya elle düzenleme) yalnız
+   eski ve yeni metin diğer testlerle karşılaştırılır (`prompts/block_change_system.md`, araçsız tek çağrı). Limit, hat
+   veya malzeme değiştiyse ya da model emin değilse parça baştan denetlenir. Eski hâl, parça dosyasındaki `snapshot`tır.
+8. **Kalıcılık:** mevcut chunk dosyaları tekrar koşuda cache'ten okunur; `force=True`
    yeniden denetler. Legacy (eski `layer_e`) dosyalar migration ile taşınır
    (`--legacy-scan`).
-8. **Kapanış kapısı ve özet:** tüm parçalar birleştirilip
+9. **Kapanış kapısı ve özet:** tüm parçalar birleştirilip
    `output/agent/block_controller/block_controller_summary_<kart>.json` yazılır.
    Özet; chunk dosyaları, bulgu durum sayıları, eskalasyon satırları ve sonuç
    kayıtlarındaki `block_controller` trigger'larının `eid`/`finding_ids` uzlaşmasını
@@ -200,6 +204,7 @@ Tüm testler ve Blok Denetleyici bittikten sonra çalışır:
   bir kez geri gönderir, dil hatalarını düzeltir. Sayı, birim, malzeme, ağ veya olumsuzluk
   değiştiren düzeltme uygulanmaz, `rejected_edits` altında raporlanır.
 - `docs/analysis/<kart>/agentic_<kart>.json` (arayüzün okuyacağı tek dosya) ve `.md` yazar.
+- Bir test değişince yalnız onun bulunduğu 20'lik bölüm yeniden okunur.
 - `--no-final-control` yalnız AI adımını atlar.
 
 ### Context Gates (`agent/context_gates.py`)
@@ -364,6 +369,7 @@ Not: Test 2004'ün `nets` alanında komşu testler nedeniyle ek netler görüneb
 │   ├── context_gates.py     # occurrence / bağlam kapıları
 │   ├── run_agentic.py       # CLI
 │   ├── validate.py          # golden karşılaştırma
+│   ├── manual.py            # elle düzenleme, özgüne dönme, onay
 │   ├── card_info.py         # Karta Özel Bilgiler: mühendisin karta dair yazdıkları
 │   ├── net_aliases.json     # test sinyal adı → şema neti eşlemesi
 │   ├── golden/              # beklenen cevap dosyaları (bu kopyada boş)
@@ -409,8 +415,21 @@ internet gerekmez; uygulama yalnız bu bilgisayardan açılır.
   veya grafikteki bir işe tıklayınca o ajanın yazdığı metin açılır; son biten işlerin metni de okunur. Kanal içindeki iz modelin yazma hızıdır; model susarsa düzleşir. Grafik sola sağa sürüklenerek
   (veya ◀ ▶ ile) geçmişe kaydırılır, "Şimdiye dön" canlı izlemeye döner. Pencere kapansa da analiz sürer.
   `baslat.bat` penceresi kapanırsa ekran bağlantının koptuğunu yazar; yeniden açılınca kaldığı yerden sürer.
-- **Yeniden başlat:** Testler sekmesinde bir teste basınca açılan pencerededir; analiz sürerken de çalışır. Yanındaki
-  düğmeyle teste özel bilgi yazılır ve yeni analizde kullanılır. Test o anda işleniyorsa çalışma kesilir ve baştan
+- **Test penceresi:** Testler sekmesinde bir teste basınca açılır. Düğmeler testin durumuna göre değişir:
+
+  | Durum | Düğmeler |
+  |---|---|
+  | Hatalı, duraksayan | Yeniden başlat, Bilgi ekle |
+  | İncele | Yeniden başlat, Bilgi ekle; rapor yazılınca Düzenle ve Onayla |
+  | Onaylı | Bilgi ekle; rapor yazılınca Düzenle. Ana model veya özel bilgi değiştiyse yeniden analiz |
+
+- **Düzenle:** bölümlerin metni değiştirilir, yapı (`q1`-`q6`) aynı kalır. Kaydedince verifier, blok kontrolcü ve son
+  kontrol yeni metni okur; değiştirmez, itirazı varsa test "incele" olur. Modelin özgün metni saklanır ve geri
+  alınabilir. Girdi değişse de düzenleme sorulmadan silinmez.
+- **Onayla:** kontrollerin itirazına rağmen testi onaylı sayar; hiçbir model çalışmaz. İtiraz ekranda ve JSON'da durur.
+  Test düzenlenir veya yeniden analiz edilirse onay düşer. JSON'da `tests[].manual`: `{"edited": ..., "approved": ...}`
+  (zaman) veya `null`; itirazlar `review_reasons` alanındadır, `status` onaylı testte `onayli` olur.
+- **Yeniden başlat:** analiz sürerken de çalışır. "Bilgi ekle" ile yazılan teste özel bilgi yeni analizde kullanılır. Test o anda işleniyorsa çalışma kesilir ve baştan
   başlar. Biten testin eski sonucu yenisi tamamlanana kadar durur. Bloğu yeni sonuçla yeniden denetlenir; son kontrol
   sırasında istenirse rapor da yenilenir. Analiz bittikten sonra yalnız o test işlenir.
 - **Sonuçlar:** rapor ve test ayrıntıları. Sonuç metninde kartın malzeme adları sarı, hat adları mor yazılır; adlar
@@ -464,7 +483,7 @@ python -X utf8 agent\run_agentic.py --cards 90000001 --render-only
 ```
 
 `run_agentic.py` seçenekleri: `--cards`, `--tests`, `--all`, `--all-numbered`,
-`--exact-keys`, `--restart`, `--no-headers`, `--no-info`, `--max-tests`, `--force`, `--no-synth`,
+`--exact-keys`, `--restart`, `--manual`, `--no-headers`, `--no-info`, `--max-tests`, `--force`, `--no-synth`,
 `--no-validate`, `--render-only`, `--no-render`, `--workers`, `--no-card-context`,
 `--no-block-controller` (Blok Denetleyici varsayılan açıktır).
 

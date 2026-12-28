@@ -38,7 +38,10 @@ def _read(path):
 
 
 def system_prompt(name):
-    return _read(os.path.join(ROOT, 'agent', 'prompts', name))
+    """Ajanin promptu; rol, okuyucu ve dil bolumu (_ortak.md) hepsinde aynidir."""
+    folder = os.path.join(ROOT, 'agent', 'prompts')
+    head, sep, rest = _read(os.path.join(folder, name)).partition('\n## ')
+    return head.rstrip() + '\n\n' + _read(os.path.join(folder, '_ortak.md')).rstrip() + '\n' + sep + rest
 
 
 def _norm(s):
@@ -494,6 +497,44 @@ def same_node_issues(card, steps):
     return out
 
 
+def probe_issues(cc, analysis):
+    """Gecme karari olculen agdan degil, seri elemanin obur ucundan mi veriliyor?"""
+    card = cc['card']
+    own = [n for n in cc.get('nets') or [] if not evidence._is_ground_net(n)]
+    pins = evidence.card_obj(card).comp
+    seen = {}
+    for point in (analysis.get('facts') or {}).get('probe_points') or []:
+        ref, _, pin = str(point).partition('.')
+        net = ((pins.get(ref) or {}).get('pins') or {}).get(pin)
+        if net and not evidence._is_ground_net(net):
+            seen[point] = net
+    same = set(own) | _joined(card, own)
+    for net in own:                         # bobin, ferrit ve sigortanin iki ucu DC'de ayni okutur
+        other = [evidence._series(c, net) for c in pins.values() if net in (c.get('pins') or {}).values()]
+        same |= {s[0] for s in other if s and s[1] == 'dc_kisa'}
+    if not own or not seen or set(seen.values()) & same:
+        return []
+    return [{'severity': 'major', 'area': 'topology',
+             'message': 'ana olcum olculen agda degil: %s' % ', '.join('%s (%s)' % x for x in seen.items()),
+             'correction': 'Gecme kararini %s aginin kendi pininden aldir; araya diyot, direnc veya '
+                           'anahtar giren nokta ayni degeri okutmaz.' % ', '.join(own)}]
+
+
+def letter_issues(analysis):
+    """Turkce harf hic kullanilmadan yazilmis uzun metinler."""
+    bad = []
+    for key, name in (('q1', 'testte fiziksel olarak ne yapildigi'), ('q2', 'olculen blok veya ag'),
+                      ('q3', 'testin amaci ve ozeti'), ('q5', 'ariza kontrol sirasi'),
+                      ('q6_prev', 'onceki testlerin etkisi'), ('q6_next', 'sonraki testlerin etkisi')):
+        value = analysis.get(key)
+        text = ' '.join(map(str, value)) if isinstance(value, list) else str(value or '')
+        if sum(c.isalpha() for c in text) >= 100 and not re.search('[çğıöşüÇĞİÖŞÜ]', text):
+            bad.append(name)
+    return [{'severity': 'major', 'area': 'style',
+             'message': 'Turkce harf kullanilmamis: ' + ', '.join(bad),
+             'correction': 'Icerigi degistirmeden metinleri ç, ğ, ı, ö, ş, ü harfleriyle yeniden yaz.'}] if bad else []
+
+
 def path_issues(cc, analysis, q4refs):
     """Kontrol edilecek malzemeler olculen yolun yalniz ucunda kaldiysa bildirir."""
     out, told = [], card_info.facts(cc['card'])['refs']      # muhendisin degistirdigi malzeme aranmaz
@@ -506,7 +547,8 @@ def path_issues(cc, analysis, q4refs):
     hops = cc.get('signal_path') or []
     if any({h['ref'], h['uzerinden']} & told for h in hops):
         hops = []            # sinyal yolunu muhendis degistirmis; sematikteki kademe gecerli olmayabilir
-    text = json.dumps([analysis.get('q4'), analysis.get('q5')], ensure_ascii=False)
+    # agin adini yalniz malzeme gerekcesinde anmak yetmez; bir kontrol adimi o aga bakmalidir
+    text = ' '.join(str(x) for x in analysis.get('q5') or [])
     if hops and not any(h['ref'] in q4refs or re.search(re.escape(h['ag'].strip('/')) + r'(?!\w)', text)
                         for h in hops):
         near = ', '.join(dict.fromkeys('%s (%s)' % (h['ref'], h['ag']) for h in hops[:6]))
@@ -747,6 +789,8 @@ def deterministic_issues(cc, analysis):
                        'correction': 'Test-spesifik, gerekceli bir oncelik sirasi yaz.'})
     issues += same_node_issues(cc.get('card'), analysis.get('q5'))
     issues += path_issues(cc, analysis, q4refs)
+    issues += letter_issues(analysis)
+    issues += probe_issues(cc, analysis)
     return issues
 
 

@@ -110,6 +110,9 @@ yalnız denetim. Karar vermeden önce **ayrıntılı düşün**; kanıtı acele 
    beklentisidir; analizin onu "yaklaşık" diye kullanması uydurma değildir.
 8e. **Akım yolu:** Akım testinde `load_path` içindeki ref'ler kanıttır. Test yazılım durumuna göre akım
    bekliyorsa ve `yazilimla_calisir` olan yük hiç anılmıyorsa major yaz.
+8f. **Yanlış geçme:** Kart enerjiliyken yapılan testte sıfıra yakın okuma veya yanmayan LED geçme
+   sayılıyorsa ve arıza kontrol sırası, sonucu kabul etmeden önce kartın enerjili olduğunu bir besleme
+   rayından doğrulatmıyorsa major yaz. Enerjisiz testte bu kural uygulanmaz.
 8b. **Bağlam/occurrence denetimi:** `condition_card.context_pack` ve
    `occurrence.all` alanlarını kullan. Aynı `step_id` farklı sekans/açıklama ile
    geçiyorsa ayrı testtir; analistin "önceki testte şu yapıldı" iddiasını

@@ -544,7 +544,7 @@ $('cardform').addEventListener('submit', async e => {
   me.busy = true; say('c-msg'); drawAdd();
   try {
     await api('/api/card', body);
-    card = body.card; treeOf = '';
+    card = body.card; treeOf = ''; nameCache.delete(card);
     if (adding === me) $('addcard').close();
     await refresh(); say('c-ok', 'Kart ' + body.card + ' eklendi ve seçildi.', 'good');
   } catch (x) {
@@ -658,31 +658,53 @@ function drawList() {
     shown.length ? '' : el('p', {class: 'muted'}, 'Eşleşen test yok.'));
   $('r-list').scrollTop = top;
 }
-function overview() {
-  R.key = ''; drawList(); const o = R.doc.card_overview;
+async function overview() {
+  R.key = ''; drawList(); const me = R, o = R.doc.card_overview, names = await namesOf(R.card); if (me !== R || R.key) return;
   const sec = [['Çalışma mantığı', 'working_logic_md'], ['Güç mimarisi', 'power_md'], ['Sinyal zinciri', 'signal_md'], ['Test akışı', 'test_flow_md']].filter(([, k]) => o[k]);
-  $('r-detail').replaceChildren(el('div', {class: 'doc'}, el('h2', {}, 'Kart ' + R.card), sec.length ? sec.map(([t, k]) => [el('h3', {}, t), el('p', {}, String(o[k]))]) : el('p', {class: 'muted'}, 'Kart özeti üretilmemiş.')));
+  $('r-detail').replaceChildren(el('div', {class: 'doc'}, el('h2', {}, 'Kart ' + R.card), sec.length ? sec.map(([t, k]) => [el('h3', {}, t), el('p', {}, tint(o[k], names))]) : el('p', {class: 'muted'}, 'Kart özeti üretilmemiş.')));
 }
 async function pick(key) {
-  R.key = key; drawList(); const t = R.doc.tests.find(x => x.key === key); let d = {};
+  R.key = key; drawList(); const me = R, t = R.doc.tests.find(x => x.key === key), names = namesOf(R.card); let d = {};
   try { d = await api('/api/test?card=' + encodeURIComponent(R.card) + '&key=' + encodeURIComponent(key) + (R.demo ? '&demo=1' : '')); } catch { /* rapor tek basina yeter */ }
-  $('r-detail').replaceChildren(detail({...d, test: t.test, key, description: t.description, sequence: t.sequence, limit: t.limit.limit_text, nets: t.nets, instrument: t.instrument, analysis: t.analysis, reasons: t.review_reasons, rounds: (t.repair_rounds || 0) + 1}));
+  const known = await names; if (me !== R || R.key !== key) return;    // bu arada baska test secilmis olabilir
+  $('r-detail').replaceChildren(detail({...d, test: t.test, key, description: t.description, sequence: t.sequence, limit: t.limit.limit_text, nets: t.nets, instrument: t.instrument, analysis: t.analysis, reasons: t.review_reasons, rounds: (t.repair_rounds || 0) + 1}, known));
+}
+/* Metinde gecen malzeme ve hat adlari renklenir. Adlar kartin sematiginden gelir: baska kelime boyanmaz. */
+const nameCache = new Map();
+function namesOf(c) {
+  if (!nameCache.has(c)) nameCache.set(c, api('/api/names?card=' + encodeURIComponent(c)).then(namePattern).catch(() => { nameCache.delete(c); return null; }));
+  return nameCache.get(c);
+}
+function namePattern({refs, nets}) {
+  const kind = new Map();
+  for (const n of nets) { kind.set(n, 'net');
+    const bare = n.replace(/^\//, ''); if (bare.length > 2 && !/^[+-]?\d+V$/.test(bare)) kind.set(bare, 'net'); }   // "5V" hat adi da olabilir, deger de: boyanmaz
+  for (const n of refs) kind.set(n, 'ref');
+  const all = [...kind.keys()].sort((a, b) => b.length - a.length).map(n => n.replace(/[\\^$.*+?()[\]{}|\/]/g, '\\$&'));
+  return all.length ? {kind, re: new RegExp('(?<![\\p{L}\\p{N}_])(?:' + all.join('|') + ')(?![\\p{L}\\p{N}_])', 'gu')} : null;
+}
+function tint(text, names) {
+  text = String(text ?? ''); if (!names) return [text];
+  const out = []; let at = 0;
+  for (const m of text.matchAll(names.re)) { out.push(text.slice(at, m.index), el('span', {class: names.kind.get(m[0])}, m[0])); at = m.index + m[0].length; }
+  return [...out, text.slice(at)];
 }
 const list = v => Array.isArray(v) ? v : v ? [v] : [];
 const txt = v => typeof v === 'string' ? v : v == null ? '' : v.text || v.message || v.claim || JSON.stringify(v);
-function detail(d) {
+function detail(d, names) {
+  const T = v => tint(v, names);
   const a = d.analysis || {}, f = [['Limit', d.limit], ['Ağ', list(d.nets).join(', ')], ['Cihaz', d.instrument], ['Tur', d.rounds], ['Araç sorgusu', d.tools]].filter(x => x[1]);
-  const sec = (t, v) => txt(v) ? [el('h3', {}, t), el('p', {}, txt(v))] : [];
+  const sec = (t, v) => txt(v) ? [el('h3', {}, t), el('p', {}, T(txt(v)))] : [];
   const why = d.reasons?.length ? d.reasons : [], issues = list(d.issues).filter(i => /critical|major/i.test(i.severity));
-  return el('div', {class: 'doc'}, el('h2', {}, label(d.key) + ' ' + (d.description || '')), el('p', {class: 'muted'}, d.sequence || ''),
-    el('div', {class: 'facts'}, f.map(([t, v]) => el('div', {}, el('span', {}, t), el('b', {}, String(v))))),
-    why.length || issues.length ? el('div', {class: 'warn'}, el('b', {}, d.incomplete ? 'Düzeltme sürüyor' : 'İncelenmeli'), el('ul', {}, [...why, ...issues.map(i => txt(i.message))].map(x => el('li', {}, x)))) : null,
+  return el('div', {class: 'doc'}, el('h2', {}, label(d.key) + ' ', T(d.description)), el('p', {class: 'muted'}, d.sequence || ''),
+    el('div', {class: 'facts'}, f.map(([t, v]) => el('div', {}, el('span', {}, t), el('b', {}, t === 'Ağ' ? T(v) : String(v))))),
+    why.length || issues.length ? el('div', {class: 'warn'}, el('b', {}, d.incomplete ? 'Düzeltme sürüyor' : 'İncelenmeli'), el('ul', {}, [...why, ...issues.map(i => txt(i.message))].map(x => el('li', {}, T(x))))) : null,
     a.error ? sec('Analiz üretilemedi', a.error) : null, sec('Testte yapılan', a.q1), sec('Şematikteki karşılığı', a.q2), sec('Amaç ve özet', a.q3),
-    list(a.q4).length ? [el('h3', {}, 'Kontrol edilen malzemeler'), el('table', {}, el('tbody', {}, list(a.q4).map(r => el('tr', {}, el('td', {}, r.ref || ''), el('td', {}, r.pin ? 'bacak ' + r.pin : ''), el('td', {}, r.reason || '')))))] : null,
-    list(a.q5).length ? [el('h3', {}, 'Test kalırsa kontrol sırası'), el('ol', {}, list(a.q5).map(x => el('li', {}, txt(x))))] : null,
+    list(a.q4).length ? [el('h3', {}, 'Kontrol edilen malzemeler'), el('table', {}, el('tbody', {}, list(a.q4).map(r => el('tr', {}, el('td', {}, T(r.ref)), el('td', {}, r.pin ? 'bacak ' + r.pin : ''), el('td', {}, T(r.reason))))))] : null,
+    list(a.q5).length ? [el('h3', {}, 'Test kalırsa kontrol sırası'), el('ol', {}, list(a.q5).map(x => el('li', {}, T(txt(x)))))] : null,
     sec('Önceki testlerin etkisi', a.q6_prev), sec('Sonraki testlere etkisi', a.q6_next),
-    list(a.open_questions).length ? [el('h3', {}, 'Açık sorular'), el('ul', {}, list(a.open_questions).map(x => el('li', {}, txt(x))))] : null,
-    list(d.triggers).length ? [el('h3', {}, 'Geri gönderilme nedeni'), el('ul', {}, d.triggers.map(t => el('li', {}, (SOURCE[t.source] || t.source) + ': ' + (t.feedback || '').replace(/^\[[^\]]*\]\s*/, ''))))] : null);
+    list(a.open_questions).length ? [el('h3', {}, 'Açık sorular'), el('ul', {}, list(a.open_questions).map(x => el('li', {}, T(txt(x)))))] : null,
+    list(d.triggers).length ? [el('h3', {}, 'Geri gönderilme nedeni'), el('ul', {}, d.triggers.map(t => el('li', {}, (SOURCE[t.source] || t.source) + ': ', T((t.feedback || '').replace(/^\[[^\]]*\]\s*/, '')))))] : null);
 }
 /* Canli ekranda teste basinca acilan pencere: sonuc, yeniden baslatma ve teste ozel bilgi. */
 let box = null;
@@ -696,7 +718,7 @@ $('matrix').addEventListener('click', e => {
 async function loadBox(me, t) {
   me.ver = t.ver || 0;
   const head = [el('h2', {}, label(t.key) + ' ' + t.desc), el('p', {class: 'muted'}, t.limit ? 'Limit ' + t.limit : '')]; let kids;
-  try { kids = [detail(await api('/api/test?card=' + encodeURIComponent(S.run.card) + '&key=' + encodeURIComponent(t.key) + (S.run.demo ? '&demo=1' : '')))]; }
+  try { kids = [detail(await api('/api/test?card=' + encodeURIComponent(S.run.card) + '&key=' + encodeURIComponent(t.key) + (S.run.demo ? '&demo=1' : '')), await namesOf(S.run.card))]; }
   catch (x) { kids = [...head, el('p', {}, x.message)]; }
   if (me === box) $('d-body').replaceChildren(...kids);
 }

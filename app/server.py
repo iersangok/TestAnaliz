@@ -281,6 +281,16 @@ def card_details(card, text=None, key=''):
     return {'card': card, 'text': body, 'tests': saved['tests'], 'found': found, 'unknown': unknown}
 
 
+def card_names(card):
+    """Kartin malzeme ve hat adlari: arayuz bunlari sonuc metninde renklendirir."""
+    try:
+        with _data_lock:
+            c = evidence.card_obj(card)
+            return {'refs': sorted(map(str, c.comp)), 'nets': sorted(map(str, c.nets))}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+        raise Bad('Kart okunamadı: %s' % str(e)[:200]) from None
+
+
 CARD_FILES = {'schematic': ('analyzedschems', '_analyzedschems.json'), 'testseq': ('testseqs', '_full.json')}
 
 
@@ -611,6 +621,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(card_tests(safe(q.get('card'), 'kart numarası')))
         if p == '/api/card_info':
             return self._send(card_details(safe(q.get('card'), 'kart numarası'), key=q.get('test') or ''))
+        if p == '/api/names':
+            return self._send(card_names(safe(q.get('card'), 'kart numarası')))
         if p == '/api/events':
             return self._send(events(safe(q.get('run'), 'koşu'), int(q.get('since') or 0)))
         if p == '/api/report':

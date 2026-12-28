@@ -413,7 +413,8 @@ internet gerekmez; uygulama yalnız bu bilgisayardan açılır.
   düğmeyle teste özel bilgi yazılır ve yeni analizde kullanılır. Test o anda işleniyorsa çalışma kesilir ve baştan
   başlar. Biten testin eski sonucu yenisi tamamlanana kadar durur. Bloğu yeni sonuçla yeniden denetlenir; son kontrol
   sırasında istenirse rapor da yenilenir. Analiz bittikten sonra yalnız o test işlenir.
-- **Sonuçlar:** rapor ve test ayrıntıları. "Kart Hata Bulma Asistanına aktar" yalnız bütün testler onaylı,
+- **Sonuçlar:** rapor ve test ayrıntıları. Sonuç metninde kartın malzeme adları sarı, hat adları mor yazılır; adlar
+  şematik analizden alınır. "Kart Hata Bulma Asistanına aktar" yalnız bütün testler onaylı,
   blok kontrolcü ve son kontrol tamamlanmışsa açılır (`handoff` alanı). O uygulama henüz bağlı değildir.
 - **Durdur:** biten turlar kayıtlı kalır, yeniden başlatınca kaldığı yerden devam eder.
 

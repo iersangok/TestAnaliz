@@ -352,6 +352,12 @@ def test_card_number_and_errors_come_from_the_content(ui):
         assert check(testseq=bad)['files']['testseq']['error'], bad
 
 
+def test_card_names_come_from_the_schematic(ui):
+    code, r = ui('/api/names?card=90000001')
+    assert code == 200 and {'FB1', 'D1'} <= set(r['refs']) and {'/VIN', '/VIN_FILT'} <= set(r['nets'])
+    assert ui('/api/names?card=yok')[0] == 400
+
+
 def test_test_note_is_saved_next_to_card_info(ui, tmp_path, monkeypatch):
     monkeypatch.setattr(server.card_info, '_path', lambda card: str(tmp_path / 'info' / (card + '.json')))
     ui('/api/card_info', {'card': '90000001', 'text': 'kart metni'})

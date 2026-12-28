@@ -9,6 +9,7 @@ import json
 import os
 import re
 import sys
+import threading
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'docs', 'analysis'))
@@ -18,6 +19,7 @@ import limits  # noqa: E402
 from limits import fmt_num, limit_text, normalize_unit  # noqa: E402,F401
 
 _CARDS = {}
+_CARD_LOCK = threading.Lock()
 # Baglam bilgileri ayri ayri kapatilabilir (DEVICE_STATE=0, NEIGHBOR_TESTS=0); etkileri olculebilsin
 OPTIONS = {'device_state': True, 'neighbors': True}
 
@@ -29,8 +31,11 @@ def set_options(cfg):
 
 
 def card_obj(card):
+    # Yurutme sirasi ve durum listesi adim nesnelerine bagli: es zamanli ilk yuklemede tek nesne kalmali
     if card not in _CARDS:
-        _CARDS[card] = core.AnCard(str(card))
+        with _CARD_LOCK:
+            if card not in _CARDS:
+                _CARDS[card] = core.AnCard(str(card))
     return _CARDS[card]
 
 
@@ -388,11 +393,12 @@ def mode_of(test, step, seq):
     if 'FREKANS' in d:
         return 'freq'
     # Olcum tipi (enstruman fiili) baskin: 'Kisa Devre Testi' DC gerilim olcebilir.
-    if 'MEASURE DC VOLTAGE' in ack or 'MEASURE AC VOLTAGE' in ack:
+    verb = ack.replace(' ', '')     # 'Measure DC Voltage' ve 'MeasureDCVoltage' aynidir
+    if 'MEASUREDCVOLTAGE' in verb or 'MEASUREACVOLTAGE' in verb:
         return 'voltage'
-    if 'MEASURE RESISTANCE' in ack:
+    if 'MEASURERESISTANCE' in verb:
         return 'unpowered_resistance'
-    if 'MEASURE FREQUENCY' in ack:
+    if 'MEASUREFREQUENCY' in verb:
         return 'freq'
     if any(k in d for k in ('ACIK DEVRE', 'KISA DEVRE', 'DIRENC')):
         return 'unpowered_resistance'
@@ -402,13 +408,15 @@ def mode_of(test, step, seq):
         return 'voltage'
     # 'Read Output in PSx.seq' hem gerilim hem akim okumasi icin kullanilir;
     # aciklamasi gerilim/voltaj olanlar yukarida yakalandigi icin burada akim kalir.
-    if 'READ OUTPUT' in ack:
+    if 'READOUTPUT' in verb:
         return 'current'
     if any(k in d for k in ('RISE', 'FALL', 'PEAK', 'ADC')):
         return 'timing_adc'
     if 'SICAKLIK' in d or 'TMP' in d:
         return 'temp'
-    return 'other'
+    # Ad ve cagri tur soylemiyorsa limit birimi soyler.
+    info = limits.unit_info(((step or {}).get('limit') or {}).get('birim')) or {}
+    return {'V': 'voltage', 'A': 'current', 'Hz': 'freq', 'C': 'temp'}.get(info.get('base'), 'other')
 
 
 _NET_RE_CACHE = {}
@@ -983,6 +991,36 @@ def flow_summary(card):
     }
 
 
+def _loops_around(rows, step):
+    """Sekanstaki donguler; `contains_test` testin dongunun icinde olup olmadigini soyler."""
+    if not any(s.get('tip') == 'NI_Flow_End' for s in rows):       # bitis adimi yoksa icerik bilinemez
+        return [{'order': s.get('order'), 'expr': s.get('aciklama_metni') or _desc(s)}
+                for s in rows if s.get('tip') in _FLOW_LOOPS]
+    loops, stack = [], []
+    for s in rows:
+        if s is step:
+            for loop in stack:
+                if loop is not None:
+                    loop['contains_test'] = True
+        kind = str(s.get('tip') or '')
+        if kind == 'NI_Flow_End':
+            loop = stack.pop() if stack else None
+            if loop is not None:
+                loop.setdefault('contains_test', False)
+        elif kind.startswith('NI_Flow_') and kind not in _FLOW_NO_END:
+            is_loop = kind in _FLOW_LOOPS
+            loop = {'order': s.get('order'), 'expr': s.get('aciklama_metni') or _desc(s)} if is_loop else None
+            stack.append(loop)
+            if is_loop:
+                loops.append(loop)
+    return loops
+
+
+_FLOW_LOOPS = ('NI_Flow_For', 'NI_Flow_ForEach', 'NI_Flow_While', 'NI_Flow_DoWhile')
+# Kendi bitis adimi olmayan akis adimlari
+_FLOW_NO_END = ('NI_Flow_Else', 'NI_Flow_ElseIf', 'NI_Flow_Break', 'NI_Flow_Continue', 'NI_Flow_Goto')
+
+
 def test_flow_context(card, step):
     steps = full_steps(card)
     seq = _seq(step)
@@ -998,8 +1036,7 @@ def test_flow_context(card, step):
         if _precond_expr(s):
             pre_seq.append({'order': s.get('order'), 'description': _desc(s),
                             'precond': _resolve_precond(card, s)})
-    loops = [{'order': s.get('order'), 'expr': s.get('aciklama_metni') or _desc(s)}
-             for s in same if s.get('tip') == 'NI_Flow_For']
+    loops = _loops_around(same, step)
     return {
         'sequence': seq,
         'top_group': tg,
@@ -1608,7 +1645,8 @@ def condition_card(card, test, occurrence=None):
         'facts': {
             'limit_text': limit_text(facts),
             'unit': facts.get('unit'),
-            'mode': facts.get('mode'),
+            # sinirin turu (band, min, ...); testin modu ust duzeydeki `mode` alanidir
+            'limit_kind': facts.get('mode'),
             'lo': facts.get('lo'),
             'hi': facts.get('hi'),
             'source': facts.get('source'),

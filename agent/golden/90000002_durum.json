@@ -1,0 +1,1190 @@
+{
+ "1000": {
+  "fpga_yazilimi": "yok",
+  "guc": {},
+  "roleler": {},
+  "sinyal": {},
+  "dio": {},
+  "yuk": {},
+  "anahtar": {
+   "SW1": "bilinmiyor"
+  },
+  "belirsiz": []
+ },
+ "1001": {
+  "fpga_yazilimi": "yok",
+  "guc": {},
+  "roleler": {},
+  "sinyal": {},
+  "dio": {},
+  "yuk": {},
+  "anahtar": {
+   "SW1": "bilinmiyor"
+  },
+  "belirsiz": []
+ },
+ "1002": {
+  "fpga_yazilimi": "yok",
+  "guc": {},
+  "roleler": {},
+  "sinyal": {},
+  "dio": {},
+  "yuk": {},
+  "anahtar": {
+   "SW1": "bilinmiyor"
+  },
+  "belirsiz": []
+ },
+ "1003": {
+  "fpga_yazilimi": "yok",
+  "guc": {},
+  "roleler": {},
+  "sinyal": {},
+  "dio": {},
+  "yuk": {},
+  "anahtar": {
+   "SW1": "bilinmiyor"
+  },
+  "belirsiz": []
+ },
+ "1004": {
+  "fpga_yazilimi": "yok",
+  "guc": {},
+  "roleler": {},
+  "sinyal": {},
+  "dio": {},
+  "yuk": {},
+  "anahtar": {
+   "SW1": "bilinmiyor"
+  },
+  "belirsiz": []
+ },
+ "2000": {
+  "fpga_yazilimi": "yok",
+  "guc": {},
+  "roleler": {},
+  "sinyal": {},
+  "dio": {},
+  "yuk": {},
+  "anahtar": {
+   "SW1": "bilinmiyor"
+  },
+  "belirsiz": []
+ },
+ "2001": {
+  "fpga_yazilimi": "yok",
+  "guc": {
+   "PS1": "28 V, 2 A sınır, açık"
+  },
+  "roleler": {
+   "K1": "bağlı",
+   "K7": "bağlı",
+   "K8": "belirsiz"
+  },
+  "sinyal": {
+   "AWG1": "100 Hz 1 Vpp kare, açık"
+  },
+  "dio": {},
+  "yuk": {},
+  "anahtar": {
+   "SW1": "bilinmiyor"
+  },
+  "belirsiz": [
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)"
+  ]
+ },
+ "2002": {
+  "fpga_yazilimi": "yok",
+  "guc": {
+   "PS1": "28 V, 2 A sınır, açık"
+  },
+  "roleler": {
+   "K1": "bağlı",
+   "K7": "bağlı",
+   "K8": "belirsiz"
+  },
+  "sinyal": {
+   "AWG1": "100 Hz 1 Vpp kare, açık"
+  },
+  "dio": {},
+  "yuk": {},
+  "anahtar": {
+   "SW1": "bilinmiyor"
+  },
+  "belirsiz": [
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)"
+  ]
+ },
+ "2003": {
+  "fpga_yazilimi": "yok",
+  "guc": {
+   "PS1": "28 V, 2 A sınır, açık"
+  },
+  "roleler": {
+   "K1": "bağlı",
+   "K7": "bağlı",
+   "K8": "belirsiz"
+  },
+  "sinyal": {
+   "AWG1": "100 Hz 1 Vpp kare, açık"
+  },
+  "dio": {},
+  "yuk": {},
+  "anahtar": {
+   "SW1": "bilinmiyor"
+  },
+  "belirsiz": [
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)"
+  ]
+ },
+ "2004": {
+  "fpga_yazilimi": "yok",
+  "guc": {
+   "PS1": "28 V, 2 A sınır, açık"
+  },
+  "roleler": {
+   "K1": "bağlı",
+   "K7": "bağlı",
+   "K8": "belirsiz"
+  },
+  "sinyal": {
+   "AWG1": "100 Hz 1 Vpp kare, açık"
+  },
+  "dio": {},
+  "yuk": {},
+  "anahtar": {
+   "SW1": "bilinmiyor"
+  },
+  "belirsiz": [
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)"
+  ]
+ },
+ "2008": {
+  "fpga_yazilimi": "yok",
+  "guc": {
+   "PS1": "28 V, 2 A sınır, açık"
+  },
+  "roleler": {
+   "K1": "bağlı",
+   "K7": "bağlı",
+   "K8": "belirsiz"
+  },
+  "sinyal": {
+   "AWG1": "100 Hz 1 Vpp kare, açık"
+  },
+  "dio": {},
+  "yuk": {},
+  "anahtar": {
+   "SW1": "bilinmiyor"
+  },
+  "belirsiz": [
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)"
+  ]
+ },
+ "2005": {
+  "fpga_yazilimi": "yok",
+  "guc": {
+   "PS1": "28 V, 2 A sınır, açık"
+  },
+  "roleler": {
+   "K1": "bağlı",
+   "K7": "bağlı",
+   "K8": "belirsiz"
+  },
+  "sinyal": {
+   "AWG1": "100 Hz 1 Vpp kare, açık"
+  },
+  "dio": {},
+  "yuk": {},
+  "anahtar": {
+   "SW1": "bilinmiyor"
+  },
+  "belirsiz": [
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)"
+  ]
+ },
+ "2006": {
+  "fpga_yazilimi": "yok",
+  "guc": {
+   "PS1": "28 V, 2 A sınır, açık"
+  },
+  "roleler": {
+   "K1": "bağlı",
+   "K7": "bağlı",
+   "K8": "belirsiz"
+  },
+  "sinyal": {
+   "AWG1": "100 Hz 1 Vpp kare, açık"
+  },
+  "dio": {},
+  "yuk": {},
+  "anahtar": {
+   "SW1": "bilinmiyor"
+  },
+  "belirsiz": [
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)"
+  ]
+ },
+ "2007": {
+  "fpga_yazilimi": "yok",
+  "guc": {
+   "PS1": "28 V, 2 A sınır, açık"
+  },
+  "roleler": {
+   "K1": "bağlı",
+   "K7": "bağlı",
+   "K8": "belirsiz"
+  },
+  "sinyal": {
+   "AWG1": "100 Hz 1 Vpp kare, açık"
+  },
+  "dio": {},
+  "yuk": {},
+  "anahtar": {
+   "SW1": "bilinmiyor"
+  },
+  "belirsiz": [
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)"
+  ]
+ },
+ "3000": {
+  "fpga_yazilimi": "yok",
+  "guc": {
+   "PS1": "28 V, 2 A sınır, açık"
+  },
+  "roleler": {
+   "K1": "bağlı",
+   "K7": "bağlı",
+   "K8": "belirsiz"
+  },
+  "sinyal": {
+   "AWG1": "100 Hz 1 Vpp kare, açık"
+  },
+  "dio": {},
+  "yuk": {},
+  "anahtar": {
+   "SW1": "bilinmiyor"
+  },
+  "belirsiz": [
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)"
+  ]
+ },
+ "3001": {
+  "fpga_yazilimi": "yok",
+  "guc": {
+   "PS1": "28 V, 2 A sınır, açık"
+  },
+  "roleler": {
+   "K1": "bağlı",
+   "K7": "bağlı",
+   "K8": "belirsiz"
+  },
+  "sinyal": {
+   "AWG1": "100 Hz 1 Vpp kare, açık"
+  },
+  "dio": {},
+  "yuk": {},
+  "anahtar": {
+   "SW1": "bilinmiyor"
+  },
+  "belirsiz": [
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)"
+  ]
+ },
+ "3002": {
+  "fpga_yazilimi": "yok",
+  "guc": {
+   "PS1": "28 V, 2 A sınır, açık"
+  },
+  "roleler": {
+   "K1": "bağlı",
+   "K7": "bağlı",
+   "K8": "belirsiz"
+  },
+  "sinyal": {
+   "AWG1": "100 Hz 1 Vpp kare, açık"
+  },
+  "dio": {},
+  "yuk": {},
+  "anahtar": {
+   "SW1": "bilinmiyor"
+  },
+  "belirsiz": [
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)"
+  ]
+ },
+ "4000": {
+  "fpga_yazilimi": "yok",
+  "guc": {
+   "PS1": "28 V, 2 A sınır, açık"
+  },
+  "roleler": {
+   "K1": "bağlı",
+   "K7": "bağlı",
+   "K8": "belirsiz"
+  },
+  "sinyal": {
+   "AWG1": "100 Hz 1 Vpp kare, açık"
+  },
+  "dio": {},
+  "yuk": {},
+  "anahtar": {
+   "SW1": "bilinmiyor"
+  },
+  "belirsiz": [
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)"
+  ]
+ },
+ "4001": {
+  "fpga_yazilimi": "TEST_FW",
+  "guc": {
+   "PS1": "28 V, 2 A sınır, açık"
+  },
+  "roleler": {
+   "K1": "bağlı",
+   "K7": "bağlı",
+   "K8": "belirsiz"
+  },
+  "sinyal": {
+   "AWG1": "100 Hz 1 Vpp kare, açık"
+  },
+  "dio": {},
+  "yuk": {},
+  "anahtar": {
+   "SW1": "bilinmiyor"
+  },
+  "belirsiz": [
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)"
+  ]
+ },
+ "4002": {
+  "fpga_yazilimi": "TEST_FW",
+  "guc": {
+   "PS1": "28 V, 2 A sınır, açık"
+  },
+  "roleler": {
+   "K1": "bağlı",
+   "K7": "bağlı",
+   "K8": "belirsiz"
+  },
+  "sinyal": {
+   "AWG1": "100 Hz 1 Vpp kare, açık"
+  },
+  "dio": {},
+  "yuk": {},
+  "anahtar": {
+   "SW1": "bilinmiyor"
+  },
+  "belirsiz": [
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)"
+  ]
+ },
+ "4003": {
+  "fpga_yazilimi": "TEST_FW",
+  "guc": {
+   "PS1": "28 V, 2 A sınır, açık"
+  },
+  "roleler": {
+   "K1": "bağlı",
+   "K7": "bağlı",
+   "K8": "belirsiz"
+  },
+  "sinyal": {
+   "AWG1": "100 Hz 1 Vpp kare, açık"
+  },
+  "dio": {},
+  "yuk": {},
+  "anahtar": {
+   "SW1": "bilinmiyor"
+  },
+  "belirsiz": [
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)"
+  ]
+ },
+ "4004": {
+  "fpga_yazilimi": "yok",
+  "guc": {
+   "PS1": "28 V, 2 A sınır, açık"
+  },
+  "roleler": {
+   "K1": "bağlı",
+   "K7": "bağlı",
+   "K8": "belirsiz"
+  },
+  "sinyal": {
+   "AWG1": "100 Hz 1 Vpp kare, açık"
+  },
+  "dio": {},
+  "yuk": {},
+  "anahtar": {
+   "SW1": "bilinmiyor"
+  },
+  "belirsiz": [
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)"
+  ]
+ },
+ "5000": {
+  "fpga_yazilimi": "TEST_FW",
+  "guc": {
+   "PS1": "28 V, 2 A sınır, açık"
+  },
+  "roleler": {
+   "K1": "bağlı",
+   "K7": "bağlı",
+   "K8": "belirsiz"
+  },
+  "sinyal": {
+   "AWG1": "100 Hz 1 Vpp kare, açık"
+  },
+  "dio": {},
+  "yuk": {},
+  "anahtar": {
+   "SW1": "bilinmiyor"
+  },
+  "belirsiz": [
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)"
+  ]
+ },
+ "5001": {
+  "fpga_yazilimi": "TEST_FW",
+  "guc": {
+   "PS1": "28 V, 2 A sınır, açık"
+  },
+  "roleler": {
+   "K1": "bağlı",
+   "K7": "bağlı",
+   "K8": "belirsiz"
+  },
+  "sinyal": {
+   "AWG1": "100 Hz 1 Vpp kare, açık"
+  },
+  "dio": {},
+  "yuk": {},
+  "anahtar": {
+   "SW1": "bilinmiyor"
+  },
+  "belirsiz": [
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)"
+  ]
+ },
+ "5002": {
+  "fpga_yazilimi": "TEST_FW",
+  "guc": {
+   "PS1": "28 V, 2 A sınır, açık"
+  },
+  "roleler": {
+   "K1": "bağlı",
+   "K7": "bağlı",
+   "K8": "belirsiz",
+   "K2": "bağlı"
+  },
+  "sinyal": {
+   "AWG1": "100 Hz 1 Vpp kare, açık"
+  },
+  "dio": {},
+  "yuk": {},
+  "anahtar": {
+   "SW1": "bilinmiyor"
+  },
+  "belirsiz": [
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)"
+  ]
+ },
+ "5003": {
+  "fpga_yazilimi": "TEST_FW",
+  "guc": {
+   "PS1": "28 V, 2 A sınır, açık"
+  },
+  "roleler": {
+   "K1": "bağlı",
+   "K7": "bağlı",
+   "K8": "belirsiz",
+   "K2": "ayrık"
+  },
+  "sinyal": {
+   "AWG1": "100 Hz 1 Vpp kare, açık"
+  },
+  "dio": {},
+  "yuk": {},
+  "anahtar": {
+   "SW1": "bilinmiyor"
+  },
+  "belirsiz": [
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)"
+  ]
+ },
+ "5004": {
+  "fpga_yazilimi": "TEST_FW",
+  "guc": {
+   "PS1": "28 V, 2 A sınır, açık"
+  },
+  "roleler": {
+   "K1": "bağlı",
+   "K7": "bağlı",
+   "K8": "belirsiz",
+   "K2": "ayrık",
+   "K4": "bağlı"
+  },
+  "sinyal": {
+   "AWG1": "100 Hz 1 Vpp kare, açık"
+  },
+  "dio": {},
+  "yuk": {},
+  "anahtar": {
+   "SW1": "bilinmiyor"
+  },
+  "belirsiz": [
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)"
+  ]
+ },
+ "6000": {
+  "fpga_yazilimi": "TEST_FW",
+  "guc": {
+   "PS1": "24 V, 2 A sınır, açık"
+  },
+  "roleler": {
+   "K1": "bağlı",
+   "K7": "bağlı",
+   "K8": "belirsiz",
+   "K2": "ayrık",
+   "K4": "ayrık"
+  },
+  "sinyal": {
+   "AWG1": "100 Hz 1 Vpp kare, açık"
+  },
+  "dio": {},
+  "yuk": {},
+  "anahtar": {
+   "SW1": "bilinmiyor"
+  },
+  "belirsiz": [
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)"
+  ]
+ },
+ "6001": {
+  "fpga_yazilimi": "TEST_FW",
+  "guc": {
+   "PS1": "24 V, 2 A sınır, açık"
+  },
+  "roleler": {
+   "K1": "bağlı",
+   "K7": "bağlı",
+   "K8": "belirsiz",
+   "K2": "ayrık",
+   "K4": "ayrık",
+   "K3": "bağlı"
+  },
+  "sinyal": {
+   "AWG1": "100 Hz 1 Vpp kare, açık",
+   "SG1": "1 kHz 2 Vpp sinüs, açık"
+  },
+  "dio": {},
+  "yuk": {},
+  "anahtar": {
+   "SW1": "bilinmiyor"
+  },
+  "belirsiz": [
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)"
+  ]
+ },
+ "6003": {
+  "fpga_yazilimi": "TEST_FW",
+  "guc": {
+   "PS1": "24 V, 2 A sınır, açık"
+  },
+  "roleler": {
+   "K1": "bağlı",
+   "K7": "bağlı",
+   "K8": "belirsiz",
+   "K2": "ayrık",
+   "K4": "ayrık",
+   "K3": "ayrık"
+  },
+  "sinyal": {
+   "AWG1": "100 Hz 1 Vpp kare, açık",
+   "SG1": "1 kHz 2 Vpp sinüs, açık"
+  },
+  "dio": {},
+  "yuk": {},
+  "anahtar": {
+   "SW1": "bilinmiyor"
+  },
+  "belirsiz": [
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)"
+  ]
+ },
+ "6002": {
+  "fpga_yazilimi": "TEST_FW",
+  "guc": {
+   "PS1": "24 V, 2 A sınır, açık",
+   "PS2": "4 V, 0.1 A sınır, açık"
+  },
+  "roleler": {
+   "K1": "bağlı",
+   "K7": "bağlı",
+   "K8": "belirsiz",
+   "K2": "ayrık",
+   "K4": "ayrık",
+   "K3": "bağlı"
+  },
+  "sinyal": {
+   "AWG1": "100 Hz 1 Vpp kare, açık",
+   "SG1": "kapalı"
+  },
+  "dio": {},
+  "yuk": {},
+  "anahtar": {
+   "SW1": "bilinmiyor"
+  },
+  "belirsiz": [
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)"
+  ]
+ },
+ "7000": {
+  "fpga_yazilimi": "TEST_FW",
+  "guc": {
+   "PS1": "24 V, 2 A sınır, açık",
+   "PS2": "kapalı"
+  },
+  "roleler": {
+   "K1": "bağlı",
+   "K7": "bağlı",
+   "K8": "belirsiz",
+   "K2": "ayrık",
+   "K4": "ayrık",
+   "K3": "ayrık"
+  },
+  "sinyal": {
+   "AWG1": "100 Hz 1 Vpp kare, açık",
+   "SG1": "kapalı"
+  },
+  "dio": {},
+  "yuk": {},
+  "anahtar": {
+   "SW1": "bilinmiyor"
+  },
+  "belirsiz": [
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)"
+  ]
+ },
+ "7001": {
+  "fpga_yazilimi": "TEST_FW",
+  "guc": {
+   "PS1": "24 V, 2 A sınır, açık",
+   "PS2": "kapalı"
+  },
+  "roleler": {
+   "K1": "bağlı",
+   "K7": "bağlı",
+   "K8": "belirsiz",
+   "K2": "ayrık",
+   "K4": "ayrık",
+   "K3": "ayrık"
+  },
+  "sinyal": {
+   "AWG1": "100 Hz 1 Vpp kare, açık",
+   "SG1": "kapalı"
+  },
+  "dio": {
+   "DIO1.0 (/DIN1_EXT)": "LOW"
+  },
+  "yuk": {},
+  "anahtar": {
+   "SW1": "bilinmiyor"
+  },
+  "belirsiz": [
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)",
+   "DIN tarama rölesi: numara Locals.Role[Locals.i] ile çalışırken seçilir; döngü sonunda ayrıktır",
+   "Hazırlık 17 (HELPER.seq, DoStep17): hangi cihazı değiştirdiği akıştan anlaşılmaz"
+  ]
+ },
+ "7002": {
+  "fpga_yazilimi": "TEST_FW",
+  "guc": {
+   "PS1": "24 V, 2 A sınır, açık",
+   "PS2": "kapalı"
+  },
+  "roleler": {
+   "K1": "bağlı",
+   "K7": "bağlı",
+   "K8": "belirsiz",
+   "K2": "ayrık",
+   "K4": "ayrık",
+   "K3": "ayrık"
+  },
+  "sinyal": {
+   "AWG1": "100 Hz 1 Vpp kare, açık",
+   "SG1": "kapalı"
+  },
+  "dio": {
+   "DIO1.0 (/DIN1_EXT)": "HIGH"
+  },
+  "yuk": {},
+  "anahtar": {
+   "SW1": "bilinmiyor"
+  },
+  "belirsiz": [
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)",
+   "DIN tarama rölesi: numara Locals.Role[Locals.i] ile çalışırken seçilir; döngü sonunda ayrıktır",
+   "Hazırlık 17 (HELPER.seq, DoStep17): hangi cihazı değiştirdiği akıştan anlaşılmaz"
+  ]
+ },
+ "7005": {
+  "fpga_yazilimi": "TEST_FW",
+  "guc": {
+   "PS1": "24 V, 2 A sınır, açık",
+   "PS2": "kapalı"
+  },
+  "roleler": {
+   "K1": "bağlı",
+   "K7": "bağlı",
+   "K8": "belirsiz",
+   "K2": "ayrık",
+   "K4": "ayrık",
+   "K3": "ayrık"
+  },
+  "sinyal": {
+   "AWG1": "100 Hz 1 Vpp kare, açık",
+   "SG1": "kapalı"
+  },
+  "dio": {
+   "DIO1.0 (/DIN1_EXT)": "HIGH",
+   "DIO1.1 (/DIN2_EXT)": "LOW"
+  },
+  "yuk": {},
+  "anahtar": {
+   "SW1": "bilinmiyor"
+  },
+  "belirsiz": [
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)",
+   "DIN tarama rölesi: numara Locals.Role[Locals.i] ile çalışırken seçilir; döngü sonunda ayrıktır",
+   "Hazırlık 17 (HELPER.seq, DoStep17): hangi cihazı değiştirdiği akıştan anlaşılmaz"
+  ]
+ },
+ "7003": {
+  "fpga_yazilimi": "TEST_FW",
+  "guc": {
+   "PS1": "24 V, 2 A sınır, açık",
+   "PS2": "kapalı"
+  },
+  "roleler": {
+   "K1": "bağlı",
+   "K7": "bağlı",
+   "K8": "belirsiz",
+   "K2": "ayrık",
+   "K4": "ayrık",
+   "K3": "ayrık"
+  },
+  "sinyal": {
+   "AWG1": "100 Hz 1 Vpp kare, açık",
+   "SG1": "kapalı"
+  },
+  "dio": {
+   "DIO1.0 (/DIN1_EXT)": "HIGH",
+   "DIO1.1 (/DIN2_EXT)": "LOW"
+  },
+  "yuk": {},
+  "anahtar": {
+   "SW1": "ON"
+  },
+  "belirsiz": [
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)",
+   "DIN tarama rölesi: numara Locals.Role[Locals.i] ile çalışırken seçilir; döngü sonunda ayrıktır",
+   "Hazırlık 17 (HELPER.seq, DoStep17): hangi cihazı değiştirdiği akıştan anlaşılmaz",
+   "\"Röleyi Bağla\" adımı: röle numarası Locals.SecilenRole ile çalışırken belirlenir"
+  ]
+ },
+ "7004": {
+  "fpga_yazilimi": "TEST_FW",
+  "guc": {
+   "PS1": "24 V, 2 A sınır, açık",
+   "PS2": "kapalı"
+  },
+  "roleler": {
+   "K1": "bağlı",
+   "K7": "bağlı",
+   "K8": "belirsiz",
+   "K2": "ayrık",
+   "K4": "ayrık",
+   "K3": "ayrık"
+  },
+  "sinyal": {
+   "AWG1": "100 Hz 1 Vpp kare, açık",
+   "SG1": "kapalı"
+  },
+  "dio": {
+   "DIO1.0 (/DIN1_EXT)": "HIGH",
+   "DIO1.1 (/DIN2_EXT)": "LOW"
+  },
+  "yuk": {},
+  "anahtar": {
+   "SW1": "OFF"
+  },
+  "belirsiz": [
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)",
+   "DIN tarama rölesi: numara Locals.Role[Locals.i] ile çalışırken seçilir; döngü sonunda ayrıktır",
+   "Hazırlık 17 (HELPER.seq, DoStep17): hangi cihazı değiştirdiği akıştan anlaşılmaz",
+   "\"Röleyi Bağla\" adımı: röle numarası Locals.SecilenRole ile çalışırken belirlenir"
+  ]
+ },
+ "8000": {
+  "fpga_yazilimi": "TEST_FW",
+  "guc": {
+   "PS1": "24 V, 2 A sınır, açık",
+   "PS2": "kapalı"
+  },
+  "roleler": {
+   "K1": "bağlı",
+   "K7": "bağlı",
+   "K8": "belirsiz",
+   "K2": "ayrık",
+   "K4": "ayrık",
+   "K3": "ayrık"
+  },
+  "sinyal": {
+   "AWG1": "100 Hz 1 Vpp kare, açık",
+   "SG1": "kapalı"
+  },
+  "dio": {
+   "DIO1.0 (/DIN1_EXT)": "HIGH",
+   "DIO1.1 (/DIN2_EXT)": "LOW"
+  },
+  "yuk": {},
+  "anahtar": {
+   "SW1": "OFF"
+  },
+  "belirsiz": [
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)",
+   "DIN tarama rölesi: numara Locals.Role[Locals.i] ile çalışırken seçilir; döngü sonunda ayrıktır",
+   "Hazırlık 17 (HELPER.seq, DoStep17): hangi cihazı değiştirdiği akıştan anlaşılmaz",
+   "\"Röleyi Bağla\" adımı: röle numarası Locals.SecilenRole ile çalışırken belirlenir"
+  ]
+ },
+ "8001": {
+  "fpga_yazilimi": "TEST_FW",
+  "guc": {
+   "PS1": "24 V, 2 A sınır, açık",
+   "PS2": "kapalı",
+   "PS3": "koşullu: FileGlobals.FanVar ise 12 V açık, değilse hiç açılmadı"
+  },
+  "roleler": {
+   "K1": "bağlı",
+   "K7": "bağlı",
+   "K8": "belirsiz",
+   "K2": "ayrık",
+   "K4": "ayrık",
+   "K3": "ayrık"
+  },
+  "sinyal": {
+   "AWG1": "100 Hz 1 Vpp kare, açık",
+   "SG1": "kapalı"
+  },
+  "dio": {
+   "DIO1.0 (/DIN1_EXT)": "HIGH",
+   "DIO1.1 (/DIN2_EXT)": "LOW",
+   "OUT_EN": "HIGH"
+  },
+  "yuk": {},
+  "anahtar": {
+   "SW1": "OFF"
+  },
+  "belirsiz": [
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)",
+   "DIN tarama rölesi: numara Locals.Role[Locals.i] ile çalışırken seçilir; döngü sonunda ayrıktır",
+   "Hazırlık 17 (HELPER.seq, DoStep17): hangi cihazı değiştirdiği akıştan anlaşılmaz",
+   "\"Röleyi Bağla\" adımı: röle numarası Locals.SecilenRole ile çalışırken belirlenir"
+  ]
+ },
+ "8002": {
+  "fpga_yazilimi": "TEST_FW",
+  "guc": {
+   "PS1": "24 V, 2 A sınır, açık",
+   "PS2": "kapalı",
+   "PS3": "koşullu: FileGlobals.FanVar ise 12 V açık, değilse hiç açılmadı"
+  },
+  "roleler": {
+   "K1": "bağlı",
+   "K7": "bağlı",
+   "K8": "belirsiz",
+   "K2": "ayrık",
+   "K4": "ayrık",
+   "K3": "ayrık"
+  },
+  "sinyal": {
+   "AWG1": "100 Hz 1 Vpp kare, açık",
+   "SG1": "kapalı"
+  },
+  "dio": {
+   "DIO1.0 (/DIN1_EXT)": "HIGH",
+   "DIO1.1 (/DIN2_EXT)": "LOW",
+   "OUT_EN": "HIGH"
+  },
+  "yuk": {
+   "EL1": "0.5 A, açık"
+  },
+  "anahtar": {
+   "SW1": "OFF"
+  },
+  "belirsiz": [
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)",
+   "DIN tarama rölesi: numara Locals.Role[Locals.i] ile çalışırken seçilir; döngü sonunda ayrıktır",
+   "Hazırlık 17 (HELPER.seq, DoStep17): hangi cihazı değiştirdiği akıştan anlaşılmaz",
+   "\"Röleyi Bağla\" adımı: röle numarası Locals.SecilenRole ile çalışırken belirlenir"
+  ]
+ },
+ "8003": {
+  "fpga_yazilimi": "TEST_FW",
+  "guc": {
+   "PS1": "24 V, 2 A sınır, açık",
+   "PS2": "kapalı",
+   "PS3": "koşullu: FileGlobals.FanVar ise 12 V açık, değilse hiç açılmadı"
+  },
+  "roleler": {
+   "K1": "bağlı",
+   "K7": "bağlı",
+   "K8": "belirsiz",
+   "K2": "ayrık",
+   "K4": "ayrık",
+   "K3": "ayrık"
+  },
+  "sinyal": {
+   "AWG1": "100 Hz 1 Vpp kare, açık",
+   "SG1": "kapalı"
+  },
+  "dio": {
+   "DIO1.0 (/DIN1_EXT)": "HIGH",
+   "DIO1.1 (/DIN2_EXT)": "LOW",
+   "OUT_EN": "LOW"
+  },
+  "yuk": {
+   "EL1": "kapalı"
+  },
+  "anahtar": {
+   "SW1": "OFF"
+  },
+  "belirsiz": [
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)",
+   "DIN tarama rölesi: numara Locals.Role[Locals.i] ile çalışırken seçilir; döngü sonunda ayrıktır",
+   "Hazırlık 17 (HELPER.seq, DoStep17): hangi cihazı değiştirdiği akıştan anlaşılmaz",
+   "\"Röleyi Bağla\" adımı: röle numarası Locals.SecilenRole ile çalışırken belirlenir"
+  ]
+ },
+ "8004": {
+  "fpga_yazilimi": "TEST_FW",
+  "guc": {
+   "PS1": "24 V, 2 A sınır, açık",
+   "PS2": "kapalı",
+   "PS3": "koşullu: FileGlobals.FanVar ise 12 V açık, değilse hiç açılmadı"
+  },
+  "roleler": {
+   "K1": "bağlı",
+   "K7": "bağlı",
+   "K8": "belirsiz",
+   "K2": "ayrık",
+   "K4": "ayrık",
+   "K3": "ayrık"
+  },
+  "sinyal": {
+   "AWG1": "100 Hz 1 Vpp kare, açık",
+   "SG1": "kapalı"
+  },
+  "dio": {
+   "DIO1.0 (/DIN1_EXT)": "HIGH",
+   "DIO1.1 (/DIN2_EXT)": "LOW",
+   "OUT_EN": "LOW"
+  },
+  "yuk": {
+   "EL1": "kapalı"
+  },
+  "anahtar": {
+   "SW1": "OFF"
+  },
+  "belirsiz": [
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)",
+   "DIN tarama rölesi: numara Locals.Role[Locals.i] ile çalışırken seçilir; döngü sonunda ayrıktır",
+   "Hazırlık 17 (HELPER.seq, DoStep17): hangi cihazı değiştirdiği akıştan anlaşılmaz",
+   "\"Röleyi Bağla\" adımı: röle numarası Locals.SecilenRole ile çalışırken belirlenir"
+  ]
+ },
+ "9000": {
+  "fpga_yazilimi": "TEST_FW",
+  "guc": {
+   "PS1": "24 V, 2 A sınır, açık",
+   "PS2": "kapalı",
+   "PS3": "koşullu: FileGlobals.FanVar ise 12 V açık, değilse hiç açılmadı"
+  },
+  "roleler": {
+   "K1": "bağlı",
+   "K7": "bağlı",
+   "K8": "belirsiz",
+   "K2": "ayrık",
+   "K4": "ayrık",
+   "K3": "ayrık"
+  },
+  "sinyal": {
+   "AWG1": "100 Hz 1 Vpp kare, açık",
+   "SG1": "kapalı"
+  },
+  "dio": {
+   "DIO1.0 (/DIN1_EXT)": "HIGH",
+   "DIO1.1 (/DIN2_EXT)": "LOW",
+   "OUT_EN": "LOW"
+  },
+  "yuk": {
+   "EL1": "kapalı"
+  },
+  "anahtar": {
+   "SW1": "OFF"
+  },
+  "belirsiz": [
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)",
+   "DIN tarama rölesi: numara Locals.Role[Locals.i] ile çalışırken seçilir; döngü sonunda ayrıktır",
+   "Hazırlık 17 (HELPER.seq, DoStep17): hangi cihazı değiştirdiği akıştan anlaşılmaz",
+   "\"Röleyi Bağla\" adımı: röle numarası Locals.SecilenRole ile çalışırken belirlenir"
+  ]
+ },
+ "9001": {
+  "fpga_yazilimi": "yok",
+  "guc": {
+   "PS1": "24 V, 2 A sınır, açık",
+   "PS2": "kapalı",
+   "PS3": "koşullu: FileGlobals.FanVar ise 12 V açık, değilse hiç açılmadı"
+  },
+  "roleler": {
+   "K1": "bağlı",
+   "K7": "ayrık",
+   "K8": "belirsiz",
+   "K2": "ayrık",
+   "K4": "ayrık",
+   "K3": "ayrık"
+  },
+  "sinyal": {
+   "AWG1": "100 Hz 1 Vpp kare, açık",
+   "SG1": "kapalı"
+  },
+  "dio": {
+   "DIO1.0 (/DIN1_EXT)": "HIGH",
+   "DIO1.1 (/DIN2_EXT)": "LOW"
+  },
+  "yuk": {
+   "EL1": "kapalı"
+  },
+  "anahtar": {
+   "SW1": "OFF"
+  },
+  "belirsiz": [
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)",
+   "DIN tarama rölesi: numara Locals.Role[Locals.i] ile çalışırken seçilir; döngü sonunda ayrıktır",
+   "Hazırlık 17 (HELPER.seq, DoStep17): hangi cihazı değiştirdiği akıştan anlaşılmaz",
+   "\"Röleyi Bağla\" adımı: röle numarası Locals.SecilenRole ile çalışırken belirlenir"
+  ]
+ },
+ "9002": {
+  "fpga_yazilimi": "yok",
+  "guc": {
+   "PS1": "24 V, 2 A sınır, açık",
+   "PS2": "kapalı",
+   "PS3": "koşullu: FileGlobals.FanVar ise 12 V açık, değilse hiç açılmadı"
+  },
+  "roleler": {
+   "K1": "bağlı",
+   "K7": "ayrık",
+   "K8": "belirsiz",
+   "K2": "ayrık",
+   "K4": "ayrık",
+   "K3": "ayrık"
+  },
+  "sinyal": {
+   "AWG1": "100 Hz 1 Vpp kare, açık",
+   "SG1": "kapalı"
+  },
+  "dio": {
+   "DIO1.0 (/DIN1_EXT)": "HIGH",
+   "DIO1.1 (/DIN2_EXT)": "LOW"
+  },
+  "yuk": {
+   "EL1": "kapalı"
+  },
+  "anahtar": {
+   "SW1": "OFF"
+  },
+  "belirsiz": [
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)",
+   "DIN tarama rölesi: numara Locals.Role[Locals.i] ile çalışırken seçilir; döngü sonunda ayrıktır",
+   "Hazırlık 17 (HELPER.seq, DoStep17): hangi cihazı değiştirdiği akıştan anlaşılmaz",
+   "\"Röleyi Bağla\" adımı: röle numarası Locals.SecilenRole ile çalışırken belirlenir"
+  ]
+ },
+ "9003": {
+  "fpga_yazilimi": "URUN_FW",
+  "guc": {
+   "PS1": "24 V, 2 A sınır, açık",
+   "PS2": "kapalı",
+   "PS3": "koşullu: FileGlobals.FanVar ise 12 V açık, değilse hiç açılmadı"
+  },
+  "roleler": {
+   "K1": "bağlı",
+   "K7": "ayrık",
+   "K8": "belirsiz",
+   "K2": "ayrık",
+   "K4": "ayrık",
+   "K3": "ayrık"
+  },
+  "sinyal": {
+   "AWG1": "100 Hz 1 Vpp kare, açık",
+   "SG1": "kapalı"
+  },
+  "dio": {
+   "DIO1.0 (/DIN1_EXT)": "HIGH",
+   "DIO1.1 (/DIN2_EXT)": "LOW"
+  },
+  "yuk": {
+   "EL1": "kapalı"
+  },
+  "anahtar": {
+   "SW1": "OFF"
+  },
+  "belirsiz": [
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)",
+   "DIN tarama rölesi: numara Locals.Role[Locals.i] ile çalışırken seçilir; döngü sonunda ayrıktır",
+   "Hazırlık 17 (HELPER.seq, DoStep17): hangi cihazı değiştirdiği akıştan anlaşılmaz",
+   "\"Röleyi Bağla\" adımı: röle numarası Locals.SecilenRole ile çalışırken belirlenir"
+  ]
+ },
+ "9004": {
+  "fpga_yazilimi": "URUN_FW",
+  "guc": {
+   "PS1": "kapalı",
+   "PS2": "kapalı",
+   "PS3": "koşullu: FileGlobals.FanVar ise 12 V açık, değilse hiç açılmadı"
+  },
+  "roleler": {
+   "K1": "ayrık",
+   "K7": "ayrık",
+   "K8": "belirsiz",
+   "K2": "ayrık",
+   "K4": "ayrık",
+   "K3": "ayrık"
+  },
+  "sinyal": {
+   "AWG1": "100 Hz 1 Vpp kare, açık",
+   "SG1": "kapalı"
+  },
+  "dio": {
+   "DIO1.0 (/DIN1_EXT)": "HIGH",
+   "DIO1.1 (/DIN2_EXT)": "LOW"
+  },
+  "yuk": {
+   "EL1": "kapalı"
+  },
+  "anahtar": {
+   "SW1": "OFF"
+  },
+  "belirsiz": [
+   "K8 (tetik): adım adı \"Aç\" (bağlantıyı kes), çağrı CloseRelay (bağla)",
+   "DIN tarama rölesi: numara Locals.Role[Locals.i] ile çalışırken seçilir; döngü sonunda ayrıktır",
+   "Hazırlık 17 (HELPER.seq, DoStep17): hangi cihazı değiştirdiği akıştan anlaşılmaz",
+   "\"Röleyi Bağla\" adımı: röle numarası Locals.SecilenRole ile çalışırken belirlenir"
+  ]
+ }
+}

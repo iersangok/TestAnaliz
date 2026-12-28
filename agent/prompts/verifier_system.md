@@ -101,6 +101,8 @@ yalnız denetim. Karar vermeden önce **ayrıntılı düşün**; kanıtı acele 
      sayma. Ölçülen sinyalin kendi zinciri yine öncelikli olmalı.
 7. **Ezber:** Aynı genel "Öncelik..." cümlesi veya test-spesifik olmayan klişe var mı?
 8. **Operatör dili:** Cihaz/kanal/prob noktası/beklenen değer somut mu?
+8a. **Aynı düğüm:** Aynı ağa bağlı iki pinde farklı okuma bekleyip buna göre arızalı malzeme
+   seçen adım fiziksel olarak yanlıştır (major).
 8b. **Bağlam/occurrence denetimi:** `condition_card.context_pack` ve
    `occurrence.all` alanlarını kullan. Aynı `step_id` farklı sekans/açıklama ile
    geçiyorsa ayrı testtir; analistin "önceki testte şu yapıldı" iddiasını
@@ -109,13 +111,15 @@ yalnız denetim. Karar vermeden önce **ayrıntılı düşün**; kanıtı acele 
    configure, LED) context'te varsa ama analiz yok saymışsa major issue yaz; context'te
    hiç durum adımı yoksa analiz `open_questions` alanında zorunlu durum notu
    taşımalıdır, yoksa major/minor issue yaz. Uretilen issue/correction metinlerinde
-   `Q1..Q6`, "Q4 listesi" gibi iç kısaltma ve `uid`/iç occurrence anahtarı KULLANMA.
+   `Q1..Q6`, "Q4 listesi" gibi iç kısaltma ve `uid`/iç occurrence anahtarı KULLANMA. Kartta Q1..Q6 adlı bir
+   transistör varsa o ad malzeme adıdır, kısaltma sayma.
 8c. **Yalnız bağlam:** `YALNIZ_BAGLAM` bölümü ölçülen ağı, limiti veya malzeme seçimini belirlemez;
    analiz komşu testin ağını, malzemesini veya limitini bu teste taşıdıysa ya da düzenek cihazını
    malzeme listesine koyduysa major yaz. Oradaki `device_state` ölçümden hemen önceki son bilinen durumdur
    (`test_icinde` testin kendi değişiklikleridir). Analiz bununla çelişiyorsa (kapalı kaynağı açık,
    kesik röleyi bağlı, silinmiş kodu yüklü saymak) major yaz. "belirsiz" bir durumu veya
-   `yorumlayan` alanı olan bir yapay zeka yorumunu kesin gibi yazmak da hatadır. Sonucu etkilemeyen
+   `yorumlayan` alanı olan bir yapay zeka yorumunu kesin gibi yazmak da hatadır; ancak adımın
+   adında veya çağrısında açıkça yazan değer (yazmaç, konum, gerilim) kanıttır. Sonucu etkilemeyen
    bir durumun anılmaması hata değildir. Adım adlarında "röleyi kapat" bağlantıyı kurar, "röleyi aç"
    bağlantıyı keser; güç kaynağı ve üreteçte "kapat" çıkışı kapatır.
 

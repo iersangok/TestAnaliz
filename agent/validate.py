@@ -63,6 +63,10 @@ def score(result, g):
     if g.get('value'):
         exp = [float(str(x)) for x in g['value']]
         got = limits.numbers(nt)
+        # beklenen A, analiz mA yazmis olabilir
+        want, used = limits.unit_info(g.get('unit')), limits.unit_info(facts.get('unit'))
+        if want and used and want['base'] == used['base'] and want['factor'] != used['factor']:
+            got = got + [x * used['factor'] / want['factor'] for x in got]
         ok = all(any(limits.same_number(e, x) for x in got) for e in exp)
         checks.append(ok)
         if not ok:
@@ -110,6 +114,13 @@ def score(result, g):
         if not ok:
             reasons.append('Q5 terim: %s/%s' % (hit, need))
 
+    alien = set(g.get('yabanci') or [])
+    if alien:
+        ok = not alien & got4
+        checks.append(ok)
+        if not ok:
+            reasons.append('komsu testin malzemesi: %s' % sorted(alien & got4))
+
     forb = evidence.forbidden_hits(q5, g.get('forbidden') or [])
     canned = ('oncelik: en ucuz' in _norm(q5)) or ('öncelik: en ucuz' in (q5 or '').lower())
     ok = (not forb) and (not canned)
@@ -130,6 +141,15 @@ def score(result, g):
     return s, reasons
 
 
+def state_missing(result, g):
+    """Analizde gecmeyen test ani durum bilgileri (golden `durum`: satir basina secenekler)."""
+    a = result.get('analysis') or {}
+    text = _norm(json.dumps({k: a.get(k) for k in (
+        'q1', 'q2', 'q3', 'q5', 'q6_prev', 'open_questions')}, ensure_ascii=False))
+    text = re.sub(r'(?<=\d)(?=[vV]\b)', ' ', text)       # 24V = 24 V
+    return [row for row in g.get('durum') or [] if not any(_norm(x) in text for x in row)]
+
+
 def validate_card(card, results, golden=None):
     golden = golden or load_golden(card)
     details = []
@@ -141,6 +161,8 @@ def validate_card(card, results, golden=None):
             continue  # ilave occurrence'lar ayni golden'in ilk-occurrence kaydina uygulanmaz
         s, reasons = score(r, golden[t])
         details.append({'test': t, 'score': s, 'reasons': reasons,
+                        'state': (None if not golden[t].get('durum') else
+                                  state_missing(r, golden[t])),
                         'verifier_pass': bool((r.get('verifier') or {}).get('pass')),
                         'det_issues': len(r.get('deterministic_issues') or [])})
     passed = [d for d in details if d['score'] >= 0.95]
@@ -153,7 +175,9 @@ def validate_card(card, results, golden=None):
             if key:
                 seen[key] = seen.get(key, 0) + 1
     canned = [k for k, v in seen.items() if v > 3 and ('oncelik' in k or 'en ucuz' in k or 'tek eleman' in k)]
+    states = [d for d in details if d['state'] is not None]
     return {'card': str(card), 'count': len(details), 'accuracy': acc,
+            'state_count': len(states), 'state_passed': sum(not d['state'] for d in states),
             'passed': len(passed), 'details': details,
             'canned_lines': canned[:10]}
 

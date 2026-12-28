@@ -178,7 +178,7 @@ def test_usage_is_reported_per_agent(model):
 
 def test_synthesis_output_limit(monkeypatch, data):
     seen = []
-    monkeypatch.setattr(runner, 'chat', lambda cfg, m, **kw: seen.append(kw['max_tokens']) or reply({}))
+    monkeypatch.setattr(runner, 'chat', lambda cfg, m, **kw: seen.append(kw['max_tokens']) or reply({'working_logic_md': 'x'}))
     agentic.synthesize(DEMO, {}, force=True)
     agentic.synthesize(DEMO, {'synthesis_tokens': 48000}, force=True)
     assert seen == [64000, 48000]

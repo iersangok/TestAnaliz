@@ -74,6 +74,13 @@ def test_soldered_pins_join_two_nets(buffer_card):
     assert any('kesismiyor' in m for m in issues(buffer_card, '/SIG_OUT', ['R6']))
 
 
+def test_cut_track_may_read_differently_on_one_net(buffer_card):
+    step5 = ['D3.1 ile R5.1 farklı okunuyorsa aradaki yolu kontrol et.']
+    assert agentic.same_node_issues(buffer_card, step5)
+    tell(buffer_card, 'D3.1 ile R5 arasındaki yol kesik.')
+    assert agentic.same_node_issues(buffer_card, step5) == []
+
+
 def test_part_known_only_to_the_engineer_is_accepted(buffer_card):
     assert any('kartta yok: R99' in m for m in issues(buffer_card, '/SIG_OUT', ['U7', 'R99']))
     tell(buffer_card, "U7 yerine R99 takılıyor.")

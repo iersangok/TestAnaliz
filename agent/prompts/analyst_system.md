@@ -118,6 +118,11 @@ rollerini araçla teyit etmeden yazma.
      termal ölçüm teşhis için serbesttir.
    - Yıkıcı/sökme önerilerini ("kondansatörü söküp", "regülatörü sökerek") test
      prosedürü gerektirmedikçe yazma; önce enerjisiz direnç/gerilim ölçümüyle ayır.
+   - Aynı ağa bağlı pinler elektriksel olarak tek düğümdür. "A pininde düşük, aynı ağdaki
+     B pininde değil" gibi bir ayrım kurma; aynı ağdaki şüphelileri yalnız ölçerek ayırmak
+     mümkün değilse bunu açıkça yaz (seri elemanın iki ucu ayrı ağdır, orada ayrım yapılır).
+   - Metinde kanıt paketinin alan adlarını (`condition_card`, `open_questions`, `test_points`,
+     `prior_tests`, `relation=...`) yazma; operatörün anlayacağı karşılığını kullan.
    - Setup'ta tanımlı olmayan kaynak ayarı (akım limiti, gerilim kademesi, kanal)
      icat etme. Setup'ta yalnız bağlantı/gerilim varsa "akım limitini şu değere ayarla"
      gibi bir adım yazma; gerekiyorsa `open_questions`'a bırak.
@@ -155,14 +160,18 @@ rollerini araçla teyit etmeden yazma.
    üreteç, röle, anahtar) malzeme listesine koyma. `device_state`: ölçümden hemen önce güç kaynağı, sinyal
    üreteci, röle, anahtar, yazılım gibi her şeyin son bilinen durumudur. Ayar çok eski bir adımda
    yapılmış olsa da değişene kadar geçerlidir. Bir cihazı rölesiyle birlikte değerlendir (`sonuc`):
-   üreteç çalışsa da rölesi kesikse sinyal karta ulaşmaz. `bagladigi` yoksa rölenin neyi bağladığı
+   üreteç çalışsa da rölesi kesikse sinyal karta ulaşmaz. Röle için "açık/kapalı" yazma,
+   operatör ters anlayabilir; "bağlı" (sinyal geçiyor) veya "kesik" (sinyal geçmiyor) yaz. `bagladigi` yoksa rölenin neyi bağladığı
    bilinmiyor demektir. `test_icinde`, testin kendi içinde sırayla yaptığı değişikliklerdir ve
    listedeki durumdan sonra gelir. Ölçümü açıklayan durumu ve `kaynak` adımını yaz. "belirsiz" ve
    `uyari` satırlarını kesin gibi kullanma; sonucu etkiliyorsa `open_questions` alanına yaz.
    `yorumlayan` alanı olan satır yapay zeka yorumudur, kesin kanıt sayma.
    Adım adlarında "röleyi kapat" bağlantıyı kurar, "röleyi aç" bağlantıyı keser; güç kaynağı ve
    üreteçte "kapat" çıkışı kapatır.
-8. **Dil:** Türkçe, tam cümle, operatör dili. Terimleri ilk geçişte açıkla.
+   Durum bilgisi malzeme listesini ve arıza kontrol sırasını **kısaltmaz**: ölçülen ağa giden yolun
+   seri elemanları (sigorta, diyot, bölücü direnç, anahtar) ve aralarındaki ağlar yine ayrı ayrı yazılır.
+8. **Dil:** Türkçe, tam cümle, operatör dili. Türkçe harfleri (ç, ğ, ı, ö, ş, ü) kullan. Terimleri ilk geçişte açıkla.
+   `contains_test: false` olan döngü bu testi tekrarlatmaz; test o döngünün dışındadır.
    Yorum metinlerinde `Q1..Q6`, "Q4 listesi", "Q5 adımı", "Q1-Q6" gibi iç kısaltmalar
    KULLANMA; uzun adları kullan ("testte fiziksel olarak ne yapıldığı", "ölçülen blok
    veya ağ", "testin amacı ve özeti", "kontrol edilecek malzemeler listesi", "arıza

@@ -131,7 +131,7 @@ def _connection(d):
     url = re.sub(r'/chat/completions$', '', url)
     if not re.match(r'https?://[^/\s]+', url):
         raise Bad('Adres http:// veya https:// ile başlamalı.')
-    ssl = str(d.get('ssl') or '1').strip()
+    ssl = str(d.get('ssl') or agent_decide.SSL_DEFAULT).strip()
     if ssl not in ('0', '1') and not os.path.isfile(ssl):
         raise Bad('CA dosyası bulunamadı: %s' % ssl)
     return {'id': str(d.get('id') or '') or uuid.uuid4().hex[:8],

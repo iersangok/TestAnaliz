@@ -28,6 +28,10 @@ ENV_KEYS = {p + k for p in ("WORKER_", "BLOCK_", "FINAL_") for k in (
     "SYNTHESIS_OUTPUT_TOKENS", "DEVICE_STATE", "NEIGHBOR_TESTS"}
 
 
+# 1: sertifikayi dogrula, 0: dogrulama yapma (guvenilen ic ag), yol: sirket CA dosyasi
+SSL_DEFAULT = "0"
+
+
 def load_env(path=None):
     env_path = path or os.path.join(PROJECT_ROOT, ".env")
     cfg = {}
@@ -60,8 +64,7 @@ def load_env(path=None):
         "output_tokens": int(cfg.get("AGENT_OUTPUT_TOKENS", 100000)),
         # cevabi parca parca al: canli durum icin gerekir, uzun cevap ara sunucuda kesilmez
         "stream": cfg.get("WORKER_STREAM", "1") != "0",
-        # 1: sertifika dogrula, 0: dogrulama, yol: sirket CA dosyasi
-        "ssl": cfg.get("WORKER_SSL_VERIFY") or "1",
+        "ssl": cfg.get("WORKER_SSL_VERIFY") or SSL_DEFAULT,
         # baglam bilgileri; 0 = ajanlara verme
         "device_state": cfg.get("DEVICE_STATE", "1") != "0",
         "neighbors": cfg.get("NEIGHBOR_TESTS", "1") != "0",
@@ -113,8 +116,9 @@ def api_url(cfg, path):
 
 
 def ssl_verify(cfg):
-    mode = str(cfg.get("ssl") or "1")
+    mode = str(cfg.get("ssl") or SSL_DEFAULT)
     if mode == "0":
+        requests.packages.urllib3.disable_warnings()      # her cagrida ayni uyari yazilmasin
         return False
     if mode != "1":
         return mode

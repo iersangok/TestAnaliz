@@ -247,7 +247,7 @@ docs/analysis/<kart>/agentic_<kart>.json + .md  +  docs/reviews/agentic_validati
 ### Turlar ve onarım mantığı
 
 - **Paralellik:** her testi kendi analist ve verifier ajanı işler; aynı anda `TEST_WORKERS`
-  (varsayılan 4) test koşar. Aynı testte verifier analisti bekler.
+  (varsayılan 6) test koşar. Aynı testte verifier analisti bekler.
 - **Thinking ayarı** her çağrıda açıkça gönderilir (`thinking` ve `enable_thinking`);
   `agent_decide.py --probe` çıktısındaki `thinking_ok` ayarın işlediğini gösterir.
 - **Kart özeti:** Katman A2'nin en çok 2.000 token'lık özeti analistin sistem promptunun

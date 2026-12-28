@@ -329,3 +329,13 @@ def test_window_opens_maximised(tmp_path, monkeypatch):
     monkeypatch.setattr(server.subprocess, 'Popen', seen.append)
     server.open_window('http://127.0.0.1:1/')
     assert seen == [[str(exe), '--app=http://127.0.0.1:1/#buyut', '--start-maximized']]
+
+
+def test_six_tests_at_once_unless_saved_otherwise(ui, tmp_path, monkeypatch):
+    monkeypatch.delenv('TEST_WORKERS', raising=False)
+    env = tmp_path / '.env'
+    env.write_text('WORKER_BASE_URL=https://x/v1\nWORKER_API_KEY=k\nWORKER_MODEL=m\n', encoding='utf-8')
+    assert agent_decide.load_env(str(env))['test_workers'] == 6
+    assert ui('/api/state')[1]['settings']['workers'] == 6
+    ui('/api/settings', {'workers': 4})
+    assert ui('/api/state')[1]['settings']['workers'] == 4

@@ -167,7 +167,7 @@ def _main():
     ap.add_argument('--no-render', action='store_true', help='kosum sonunda md render etme (paralel kosum)')
     ap.add_argument('--force', action='store_true')
     ap.add_argument('--workers', type=int, default=0,
-                    help='ayni anda islenen test sayisi (varsayilan: TEST_WORKERS veya 4)')
+                    help='ayni anda islenen test sayisi (varsayilan: TEST_WORKERS veya 6)')
     ap.add_argument('--no-card-context', action='store_true',
                     help='kart ozetini analiste verme (karsilastirma icin)')
     ap.add_argument('--no-device-state', action='store_true',
@@ -187,7 +187,7 @@ def _main():
 
     cards = [c.strip() for c in args.cards.split(',') if c.strip()]
     cfg = {} if args.render_only else runner.load_cfg()   # rapor yenilemek API istemez
-    workers = max(1, args.workers or int(cfg.get('test_workers', 4)))
+    workers = max(1, args.workers or int(cfg.get('test_workers', 6)))
     if args.no_device_state:
         cfg['device_state'] = False
     if args.no_neighbors:

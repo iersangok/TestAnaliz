@@ -39,7 +39,7 @@ DEMO_OUTPUT = os.path.join(OUTPUT, 'demo')
 DEMO_CARD = '90000001'
 ALIVE_S = 20            # nabiz 5 saniyede bir atar
 ROLES = ('main', 'block', 'final')
-DEFAULTS = {'connections': [], 'workers': 4, 'block_workers': 6, 'card_context': True,
+DEFAULTS = {'connections': [], 'workers': 6, 'block_workers': 6, 'card_context': True,
             'timeouts': {'main': 900, 'block': 14400, 'final': 900},
             'roles': {'main': {'conn': '', 'model': ''}, 'block': None, 'final': None}}
 _proc = {}              # run id -> Popen (bu sunucunun baslattiklari)

@@ -56,7 +56,7 @@ def load_env(path=None):
         "max_retries": int(cfg.get("WORKER_MAX_RETRIES", 3)),
         # template: vLLM/SGLang chat_template_kwargs; api: DeepSeek bulut API'si
         "thinking_style": cfg.get("WORKER_THINKING_STYLE", "template"),
-        "test_workers": int(cfg.get("TEST_WORKERS", 4)),
+        "test_workers": int(cfg.get("TEST_WORKERS") or 6),
         # token; 0 = kart ozetini analiste verme
         "card_context": int(cfg.get("ANALYST_CARD_CONTEXT_TOKENS", 2000)),
         # 0 = sinir yok, bilgi cikarilmaz; >0 = girdi bu token sinirina kisaltilir

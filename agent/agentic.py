@@ -1322,7 +1322,7 @@ def interpret_states(card, cfg, force=False):
         except Exception as e:
             errors.append(str(e)[:200])
             return {}
-    with ThreadPoolExecutor(max_workers=max(1, int((cfg or {}).get('test_workers') or 4))) as ex:
+    with ThreadPoolExecutor(max_workers=max(1, int((cfg or {}).get('test_workers') or 6))) as ex:
         for got in ex.map(ask, parts):
             new.update(got)
     # yanitsiz adim her testte uyari olarak gorunur ve sonraki kosuda yeniden sorulur

@@ -1,0 +1,235 @@
+# -*- coding: utf-8 -*-
+"""Kosu surerken testi yeniden baslatma: eski sonuc korunur, blok yeniden denetlenir, takilan is kesilir."""
+import json
+import os
+import threading
+import time
+
+import pytest
+
+import agent_decide
+import agentic
+import block_controller
+import card_info
+import live
+import restarts
+import run_agentic
+import runner
+from conftest import DEMO
+
+ISSUE = [{'test': '2003', 'severity': 'major', 'area': 'q5', 'correction': 'düzelt',
+          'issue': 'Kontrol sırası aynı ailedeki öbür testle uyuşmuyor.'}]
+
+
+@pytest.fixture(autouse=True)
+def fast(monkeypatch):
+    monkeypatch.setattr(restarts, 'POLL_S', .02)
+    yield
+    live.interrupts = False
+
+
+@pytest.fixture
+def go(tmp_path, monkeypatch, model):
+    """go(...): motoru canli olaylarla calistirir. go.ask(key): ekrandaki Yeniden baslat."""
+    run = tmp_path / 'kosu'
+    monkeypatch.setattr(runner, 'load_cfg', lambda: {'test_workers': 2, 'block_workers': 2})
+    monkeypatch.setenv('TESTANALIZ_EVENTS', str(run / 'events.jsonl'))
+
+    monkeypatch.setenv('TESTANALIZ_OUTPUT', str(tmp_path / 'cikti'))
+
+    def start(*args):
+        (run / 'restart').mkdir(parents=True)
+        (run / 'events.jsonl').write_text('')
+        monkeypatch.setattr('sys.argv', ['x', '--cards', DEMO, *args])
+        code = run_agentic.main()
+        rows = [json.loads(x) for x in (run / 'events.jsonl').read_text(encoding='utf-8').splitlines()]
+        os.rename(run, tmp_path / ('eski%d' % time.time_ns()))
+        return code, rows
+    start.ask = lambda key: (run / 'restart' / key).touch()
+    return start
+
+
+def hook(model, monkeypatch, fn):
+    """fn(kind, user) her model cagrisindan once calisir."""
+    def chat(cfg, messages, **kw):
+        fn({'# A': 'analist', '# V': 'verifier', '# B': 'blok', '# S': 'son'}.get(messages[0]['content'][:3]),
+           messages[1]['content'])
+        return model(cfg, messages, **kw)
+    monkeypatch.setattr(runner, 'chat', chat)
+
+
+def analyses(model, key):
+    return [c for c in model.calls if c['kind'] == 'analist' and 'TEST=%s ' % key in c['user'] + ' ']
+
+
+def saved(key):
+    return json.load(open(os.path.join(agentic.RESULTS, DEMO, key + '.json'), encoding='utf-8'))
+
+
+def test_running_test_is_cut_and_starts_over_with_new_info(go, model, monkeypatch):
+    seen = []
+
+    def wait(kind, user):
+        if kind == 'analist' and 'TEST=2003' in user:
+            seen.append(user)
+            if len(seen) == 1:
+                card_info.save(DEMO, 'U1 dizilmiyor', '2003')
+                go.ask('2003')
+                time.sleep(.3)
+    hook(model, monkeypatch, wait)
+    code, rows = go('--tests', '2001,2003')
+    assert code == 0 and len(seen) == 2
+    assert 'U1 dizilmiyor' not in seen[0] and 'U1 dizilmiyor' in seen[1]
+    assert [e['running'] for e in rows if e['type'] == 'restart'] == [True]
+    assert [e['error'] for e in rows if e['type'] == 'task_end' and e.get('aborted')] == [None]
+    assert not [e for e in rows if e['type'] == 'test_error']
+
+
+def test_block_is_audited_again_after_a_restart_and_keeps_earlier_returns(go, model, monkeypatch):
+    """2003 bloktan donmustu; 2001 yeniden baslatilinca blok yeniden denetlenir, donus kaydi kaybolmaz."""
+    model.findings = ISSUE
+    go('--tests', '2001,2002,2003')
+    n, blocks = len(analyses(model, '2001')), model.count('blok')
+    model.findings = []
+    code, rows = go('--tests', '2001,2002,2003,3001', '--restart', '2001')
+    assert code == 0 and len(analyses(model, '2001')) == n + 1 and not analyses(model, '3001')
+    assert [e['key'] for e in rows if e['type'] == 'skipped'] == ['3001']
+    assert model.count('blok') > blocks
+    s = json.load(open(os.path.join(block_controller.OUT, 'block_controller_summary_%s.json' % DEMO), encoding='utf-8'))
+    assert s['status'] == 'complete' and s['trigger_reconciliation']['summary_trigger_events'] == 1
+    blocks = model.count('blok')
+    go('--tests', '2001,2002,2003')
+    assert model.count('blok') == blocks         # degismeyen blok yeniden denetlenmez
+
+
+@pytest.mark.parametrize('cut', [True, False])
+def test_restart_while_its_block_is_audited(go, model, monkeypatch, cut):
+    """Denetim kesilse de istek geldigi anda bitse de blok yeni sonuctan sonra bastan denetlenir."""
+    asked = []
+
+    def wait(kind, user):
+        if kind == 'blok' and not asked:
+            asked.append(1)
+            go.ask('2003')
+            time.sleep(.3)
+            if cut:
+                live.check()
+    hook(model, monkeypatch, wait)
+    code, rows = go('--tests', '2001,2002,2003')
+    ends = [e for e in rows if e['type'] == 'task_end' and e.get('aborted')]
+    assert code == 0 and len(ends) == cut and len(analyses(model, '2003')) == 2
+    order = [e['kind'] for e in rows if e['type'] == 'task']
+    assert order[order.index('blok'):] == ['blok', 'analist', 'verifier', 'blok', 'son']
+
+
+def test_restart_during_the_final_control_renews_the_report(go, model, monkeypatch):
+    asked = []
+
+    def wait(kind, user):
+        if kind == 'son' and not asked:
+            asked.append(1)
+            go.ask('2003')
+            time.sleep(.1)
+    hook(model, monkeypatch, wait)
+    code, rows = go('--tests', '2001,2003')
+    assert code == 0 and [e['name'] for e in rows if e['type'] == 'stage'] == [
+        'hazirlik', 'on_analiz', 'test', 'blok', 'son', 'test', 'blok', 'son']
+    assert sum(e['type'] == 'report' for e in rows) == 2 and len(analyses(model, '2003')) == 2
+
+
+def test_failed_restart_keeps_the_old_result(go, model, monkeypatch):
+    go('--tests', '2003')
+    old = saved('2003')
+
+    def fail(kind, user):
+        assert saved('2003') == old             # yenisi gelene kadar eskisi durur
+        if kind == 'verifier':
+            raise RuntimeError('API hatasi')
+    hook(model, monkeypatch, fail)
+    code, rows = go('--tests', '2003', '--restart', '2003')
+    assert code == 0 and saved('2003') == old
+    assert {e['kept'] for e in rows if e['type'] == 'test_error'} == {'ok'}
+
+
+def test_half_done_restart_does_not_replace_the_old_result(go, model, monkeypatch):
+    go('--tests', '2003')
+    old, model.verifier_fails, seen = saved('2003'), model.count('verifier') + 1, []
+
+    def look(kind, user):
+        if kind == 'analist':
+            seen.append(saved('2003') == old)
+    hook(model, monkeypatch, look)
+    go('--tests', '2003', '--restart', '2003')
+    assert seen == [True, True] and saved('2003')['repair_rounds'] == 1
+
+
+def test_first_result_of_a_failed_test_gets_a_block_audit(go, model, monkeypatch):
+    """Analiz asamasinda hata alan test blok asamasinda yeniden baslatilir; blogu da denetlenir."""
+    state = {'fail': True}
+
+    def step(kind, user):
+        if kind == 'analist' and 'TEST=2003' in user and state['fail']:
+            raise ValueError('istek reddedildi')
+        if kind == 'blok' and state['fail']:
+            state['fail'] = False
+            go.ask('2003')
+            time.sleep(.1)
+    hook(model, monkeypatch, step)
+    code, rows = go('--tests', '2001,2002,2003')
+    assert code == 0 and saved('2003')['incomplete'] is False
+    s = json.load(open(os.path.join(block_controller.OUT, 'block_controller_summary_%s.json' % DEMO), encoding='utf-8'))
+    assert '2003' in sum((c['occurrence_keys'] for c in s['chunks']), []) and s['status'] == 'complete'
+
+
+@pytest.mark.parametrize('times,again', [(1, 0), (9, 1)], ids=['duzelir', 'duzelmez'])
+def test_api_error_gets_one_more_try_before_the_blocks(go, model, monkeypatch, times, again):
+    seen = []
+
+    def fail(kind, user):
+        if kind == 'analist':
+            seen.append(user[:40])
+            if 'TEST=2001' in user and sum('TEST=2001' in x for x in seen) <= times:
+                raise agent_decide.ApiError('API hatasi')
+            if 'TEST=2002' in user:
+                raise ValueError('istek reddedildi')     # tekrar denemekle duzelmez
+    hook(model, monkeypatch, fail)
+    got, rows = go('--tests', '2001,2002,2003')
+    kinds = [e['type'] for e in rows]
+    assert [e['keys'] for e in rows if e['type'] == 'retry_failed'] == [['2001']]
+    assert sum('TEST=2001' in x for x in seen) == 2 and sum('TEST=2002' in x for x in seen) == 1
+    assert kinds.index('retry_failed') < next(i for i, e in enumerate(rows) if e.get('name') == 'blok')
+    assert got == 1 and sum(e['type'] == 'test_error' and e['key'] == '2001' for e in rows) == 1 + again
+
+
+def test_silent_model_call_is_left_at_once(monkeypatch):
+    """Model hic veri gondermiyorken de yeniden baslatma beklemez."""
+    monkeypatch.setattr(live, 'interrupts', True)
+    hang, out = threading.Event(), []
+    monkeypatch.setattr(agent_decide, '_post', lambda *a: hang.wait(20))
+    cfg = {'base_url': 'http://x', 'api_key': 'k', 'model': 'm', 'max_tokens': 1, 'max_retries': 3, 'timeout': 900}
+
+    def work():
+        with live.context(key='2003'):
+            try:
+                agent_decide.chat(cfg, [])
+            except live.Aborted as e:
+                out.append(e)
+    t = threading.Thread(target=work)
+    t.start()
+    t0 = time.time()
+    while not live.abort('2003') and time.time() - t0 < 5:
+        time.sleep(.01)
+    t.join(5)
+    hang.set()
+    assert out and time.time() - t0 < 4 and not live.abort('2003')
+
+
+def test_late_request_is_never_lost(tmp_path):
+    d = tmp_path / 'restart'
+    d.mkdir()
+    r = restarts.Restarts(str(d))
+    (d / '2003').touch()
+    assert r.close() is False and r.take() == ['2003']
+    assert r.close() is True and not d.exists()
+    with pytest.raises(OSError):
+        (d / '2001').touch()            # sunucu "kapaniyor" der, istek sessizce kaybolmaz

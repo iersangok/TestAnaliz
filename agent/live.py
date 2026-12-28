@@ -9,6 +9,7 @@ import contextlib
 import itertools
 import json
 import os
+import queue
 import threading
 import time
 
@@ -16,6 +17,8 @@ BEAT_S = 5
 _lock, _ids, _local = threading.Lock(), itertools.count(1), threading.local()
 _file, _path = None, None
 _calls = []
+interrupts = False      # kosu surerken "Yeniden baslat" kabul ediliyor mu (restarts.py acar)
+_passes = {}            # kesilebilen isler: ad -> acik gecislerin iptal isaretleri
 
 
 def start(path=None):
@@ -85,9 +88,83 @@ def context(**kw):
     old = _ctx()
     _local.ctx = dict(old, **kw)
     try:
-        yield
+        with abortable(kw['key']) if 'key' in kw else contextlib.nullcontext():
+            yield
     finally:
         _local.ctx = old
+
+
+class Aborted(Exception):
+    """Kullanici testi yeniden baslatti; surmekte olan gecis birakildi."""
+
+
+@contextlib.contextmanager
+def abortable(name):
+    """Icindeki model cagrilari abort(name) ile kesilebilir."""
+    token, old = threading.Event(), getattr(_local, 'token', None)
+    with _lock:
+        _passes.setdefault(name, []).append(token)
+    _local.token = token
+    try:
+        yield
+    finally:
+        _local.token = old
+        with _lock:
+            _passes[name].remove(token)
+            if not _passes[name]:
+                del _passes[name]
+
+
+def abort(name):
+    """Bu adla suren is varsa keser. Donen: surmekte olan is var miydi?"""
+    with _lock:
+        tokens = list(_passes.get(name, ()))
+    for t in tokens:
+        t.set()
+    return bool(tokens)
+
+
+def check():
+    token = getattr(_local, 'token', None)
+    if token and token.is_set():
+        raise Aborted('yeniden başlatıldı')
+
+
+def pause(seconds):
+    token = getattr(_local, 'token', None)
+    if token and interrupts:
+        token.wait(seconds)
+        check()
+    else:
+        time.sleep(seconds)
+
+
+def interruptible(fn, *args):
+    """fn'i calistirir; is kesilirse model hic veri gondermese de hemen doner. Birakilan istek,
+    ilk gelen veride veya kendi sure sinirinda kapanir."""
+    token = getattr(_local, 'token', None)
+    if not token or not interrupts:
+        return fn(*args)
+    check()
+    out, state = queue.Queue(), dict(_local.__dict__)
+
+    def work():
+        _local.__dict__.update(state)
+        try:
+            out.put((True, fn(*args)))
+        except BaseException as e:
+            out.put((False, e))
+    threading.Thread(target=work, daemon=True, name='istek').start()
+    while True:
+        try:
+            ok, value = out.get(timeout=.5)
+        except queue.Empty:
+            check()
+            continue
+        check()
+        if ok:
+            return value
+        raise value
 
 
 def note(type_, **data):
@@ -117,6 +194,9 @@ def task(kind, **info):
     err = None
     try:
         yield tk
+    except Aborted:
+        tk.result = {'aborted': True}
+        raise
     except Exception as e:
         err = str(e)[:300]
         raise
@@ -137,6 +217,8 @@ def usage(tokens_in, tokens_out):
 def step(type_, **data):
     """Acik ise ait olay: call (model cagrisi), tool (arac), retry (yeniden deneme)."""
     tk = getattr(_local, 'task', None)
+    if type_ == 'call':
+        check()
     if tk:
         tk.sent = tk.total = 0
         emit(type_, id=tk.id, **data)

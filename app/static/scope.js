@@ -1,7 +1,7 @@
 'use strict';
 /* Mantik analizoru gorunumu: her satir bir paralel kanal, her kutu bir ajanin isi.
    Kutunun icindeki iz, modelin gercek yazma hizidir; model susarsa iz duzlesir. */
-const TOP = 22, BOTTOM = 24;
+const TOP = 22, BOTTOM = 24, RIGHT = 14;
 const css = n => getComputedStyle(document.documentElement).getPropertyValue('--' + n).trim();
 let palette;
 
@@ -9,10 +9,18 @@ function niceDiv(span) {
   return [2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600].find(d => d * 10 >= span) || 3600;
 }
 
+/* Grafikteki noktada hangi is var? Kisa isler icin birkac piksel tolerans. */
+function scopeHit(canvas, view, px, py) {
+  const lane = Math.floor((py - TOP) / view.laneH), w = canvas.clientWidth - RIGHT, perPx = view.div * 10 / w;
+  const t = view.edge - (w - px) * perPx, off = k => Math.max(k.t0 - t, t - (k.t1 ?? view.now), 0);
+  return view.tasks.filter(k => k.lane === lane && off(k) <= 5 * perPx).sort((a, b) => off(a) - off(b) || b.t0 - a.t0)[0];
+}
+
+/* edge: ekranin sag ucundaki an. Canli izlemede now ile ayni; gecmise kaydirilinca daha eski. */
 function drawScope(canvas, view) {
   palette ??= Object.fromEntries(['on_analiz', 'analist', 'verifier', 'blok', 'son', 'bad', 'on',
     'dim', 'line', 'screen'].map(k => [k, css(k)]));
-  const P = palette, {now, div, lanes, laneH, tasks, marks, selected} = view;
+  const P = palette, {now, edge, clockAt, div, lanes, laneH, tasks, marks, selected} = view;
   const w = canvas.parentElement.clientWidth, h = TOP + lanes * laneH + BOTTOM;
   const r = devicePixelRatio || 1;
   if (canvas.width !== Math.round(w * r) || canvas.height !== Math.round(h * r)) {
@@ -21,24 +29,24 @@ function drawScope(canvas, view) {
   const c = canvas.getContext('2d');
   c.setTransform(r, 0, 0, r, 0, 0);
   c.fillStyle = P.screen; c.fillRect(0, 0, w, h);
-  const span = div * 10, x = t => w - 14 - (now - t) / span * (w - 14);
+  const span = div * 10, x = t => w - RIGHT - (edge - t) / span * (w - RIGHT), past = edge < now;
   c.font = '400 14px Barlow, sans-serif'; c.textBaseline = 'middle'; c.lineWidth = 1;
   c.strokeStyle = P.line; c.fillStyle = P.dim; c.textAlign = 'center';
   for (let i = 0; i <= 10; i++) {
-    const gx = Math.round(x(now - i * div)) + .5;
+    const gx = Math.round(x(edge - i * div)) + .5;
     c.beginPath(); c.moveTo(gx, TOP); c.lineTo(gx, h - BOTTOM); c.stroke();
-    if (i && i < 10 && (w > 700 || i % 2 === 0)) c.fillText('−' + short(i * div), gx, h - 11);
+    if (i && i < 10 && (w > 700 || i % 2 === 0)) c.fillText(past ? clockAt(edge - i * div) : '−' + short(i * div), gx, h - 11);
   }
-  c.textAlign = 'right'; c.fillText('şimdi', w - 4, h - 11); c.textAlign = 'left';
+  c.textAlign = 'right'; c.fillText(past ? clockAt(edge) : 'şimdi', w - 4, h - 11); c.textAlign = 'left';
   // bos kanal: dusuk seviye
   for (let l = 0; l < lanes; l++) {
     const y = Math.round(TOP + (l + .82) * laneH) + .5;
-    c.strokeStyle = '#3f4a51'; c.beginPath(); c.moveTo(0, y); c.lineTo(x(now), y); c.stroke();
+    c.strokeStyle = '#3f4a51'; c.beginPath(); c.moveTo(0, y); c.lineTo(Math.min(w, x(now)), y); c.stroke();
   }
   let free = -Infinity;
   for (const m of marks) {
     const mx = Math.round(x(m.t)) + .5;
-    if (mx < 0) continue;
+    if (mx < 0 || mx > w) continue;
     c.strokeStyle = P.dim; c.setLineDash([3, 4]); c.beginPath(); c.moveTo(mx, 4); c.lineTo(mx, h - BOTTOM);
     c.stroke(); c.setLineDash([]); c.fillStyle = P.on;
     const tw = c.measureText(m.label).width;
@@ -48,7 +56,7 @@ function drawScope(canvas, view) {
   }
   for (const t of tasks) {
     const x0 = Math.max(-20, x(t.t0)), x1 = x(t.t1 ?? now);
-    if (x1 < 0 || t.lane >= lanes) continue;
+    if (x1 < 0 || x0 > w || t.lane >= lanes) continue;
     const y0 = TOP + t.lane * laneH + laneH * .14, y1 = TOP + (t.lane + .82) * laneH, ym = (y0 + y1) / 2;
     const s = Math.min(6, (x1 - x0) / 2), col = P[t.kind] || P.on;
     if (x1 - x0 < 12) {            // cok dar: iz okunmaz, duz blok yeter
@@ -93,7 +101,7 @@ function drawScope(canvas, view) {
       c.stroke(); c.lineWidth = 1;
     }
   }
-  c.fillStyle = P.on; c.fillRect(Math.round(x(now)), TOP, 1.5, lanes * laneH);
+  if (!past) { c.fillStyle = P.on; c.fillRect(Math.round(x(now)), TOP, 1.5, lanes * laneH); }
 }
 
 function short(s) {

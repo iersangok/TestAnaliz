@@ -344,3 +344,45 @@ def test_six_tests_at_once_unless_saved_otherwise(ui, tmp_path, monkeypatch):
     assert ui('/api/state')[1]['settings']['workers'] == 6
     ui('/api/settings', {'workers': 4})
     assert ui('/api/state')[1]['settings']['workers'] == 4
+
+
+def test_at_most_ten_run_at_once(ui):
+    ui('/api/settings', {'workers': 50, 'block_workers': 11})
+    s = ui('/api/state')[1]['settings']
+    assert (s['workers'], s['block_workers']) == (10, 10)
+    keystore.write_json('settings.json', dict(server.settings(), workers=64, block_workers=3))    # eski kayit
+    env = server._run_env(server.settings(), True, 1)
+    assert (env['TEST_WORKERS'], env['BLOCK_WORKERS']) == ('10', '3')
+    page = open(server.os.path.join(server.STATIC, 'index.html'), encoding='utf-8').read()
+    assert page.count('min="1" max="%d"' % server.MAX_WORKERS) == 2
+
+
+def _follow(ui, rid, until=None):
+    rows, since, t0 = [], 0, time.time()
+    while time.time() - t0 < 60:
+        d = ui('/api/events?run=%s&since=%d' % (rid, since))[1]
+        rows, since = rows + d['events'], d['next']
+        if (until and any(map(until, d['events']))) or not d['alive'] and not d['events']:
+            return rows
+        time.sleep(.1)
+    raise AssertionError('süre doldu')
+
+
+def test_restart_joins_the_running_analysis_or_starts_a_small_one(ui):
+    again = {'card': '90000001', 'test': '2003', 'demo': True}
+    rid = ui('/api/start', {'demo': True})[1]['id']
+    _follow(ui, rid, lambda e: e['type'] == 'task' and e.get('key') == '2003')
+    assert ui('/api/restart', dict(again, demo=False))[0] == 409          # baska analiz suruyor
+    assert ui('/api/restart', dict(again, test='yok'))[0] == 404
+    assert ui('/api/restart', again) == (200, {'id': rid, 'started': False})
+    rows = _follow(ui, rid)
+    assert [e['key'] for e in rows if e['type'] == 'restart'] == ['2003'] and rows[-1]['code'] == 0
+    assert ui('/api/report?card=90000001&demo=1')[1]['handoff']['ready']
+    # kosu bitti: ayni liste ekranda kalir, yalniz istenen test islenir
+    keys = [t['key'] for t in next(e for e in rows if e['type'] == 'run')['tests']]
+    code, r = ui('/api/restart', dict(again, tests=keys))
+    assert code == 200 and r['started'] and r['id'] != rid
+    rows = _follow(ui, r['id'])
+    assert {e['key'] for e in rows if e['type'] == 'task' and e['kind'] == 'analist'} == {'2003'}
+    assert len([e for e in rows if e['type'] == 'test' and e.get('cached')]) == len(keys)
+    assert ui('/api/report?card=90000001&demo=1')[1]['handoff']['ready']

@@ -15,6 +15,7 @@ Kimlik ve durum modeli:
   sayılmaz, major bulgular result trigger'larıyla eşleştirilerek taşınır.
 """
 import argparse
+import glob
 import hashlib
 import io
 import json
@@ -532,7 +533,10 @@ def _normalize_loaded(card, data):
 
 def _results_sig(card, keys):
     """Denetlenen sonuclarin girdi ozeti; test girdisi degisirse denetim yenilenir."""
-    fps = [(k, (_read_result(card, k) or {}).get('input_fingerprint')) for k in keys]
+    fps = []
+    for k in keys:
+        r = _read_result(card, k) or {}
+        fps.append([k, r.get('input_fingerprint')] + ([r['restarted_at']] if r.get('restarted_at') else []))
     if not evidence.OPTIONS['neighbors']:
         fps.append('komsu testler verilmedi')
     return hashlib.sha256(json.dumps(fps).encode('utf-8')).hexdigest()[:16]
@@ -568,6 +572,18 @@ def _chunk_descs(card, chunk_size, family_filter, only_keys=None):
     return descs
 
 
+def _kept_rows(card, keys):
+    """Onceki denetimlerin, etkisi test sonucunda hala duran duzeltme satirlari: blok yeniden
+    denetlenince geri gonderme kaydi kaybolmaz."""
+    eids = {k: {str(t.get('eid')) for t in _result_state(card, k)['triggers'] if t.get('eid')} for k in keys}
+    rows = {}
+    for p in sorted(glob.glob(os.path.join(OUT, 'block_controller_%s_*.json' % glob.escape(str(card))))):
+        for row in (_load_json(p) or {}).get('escalated') or []:
+            if isinstance(row, dict) and str(row.get('eid')) in eids.get(row.get('occurrence_key'), ()):
+                rows[str(row['eid'])] = row
+    return list(rows.values())
+
+
 def _audit_one(card, cfg, desc, force):
     fpath = desc['fpath']
     if os.path.exists(fpath) and not force:
@@ -590,7 +606,12 @@ def _audit_one(card, cfg, desc, force):
     logp = os.path.join(agentic.WORK, str(card), '_block_controller_chunks',
                         desc['fname'][:-5] + '.jsonl')
     try:
-        res = audit_chunk(card, desc['fam'], desc['sub'], cfg, logp=logp)
+        with live.abortable(desc['fname']):
+            res = audit_chunk(card, desc['fam'], desc['sub'], cfg, logp=logp)
+        if res is not None:
+            res['escalated'] = _kept_rows(card, desc['sub'])
+    except live.Aborted:            # icindeki test yeniden baslatildi; blok sonra bastan denetlenir
+        raise
     except Exception as e:
         res = {'family': desc['fam'], 'tests': desc['sub'], 'error': str(e)[:200],
                'findings': [], 'family_notes': [], 'escalated': [],
@@ -620,10 +641,17 @@ def _row_issues(row):
 
 def audit_card(card, cfg, chunk_size=CHUNK, escalate=True, family_filter=None,
                force=False, workers=None, esc_workers=ESC_WORKERS,
-               only_keys=None):
+               only_keys=None, restarts=None, renew=None):
+    """restarts: kosu surerken yeniden baslatilan testler (restarts.Restarts). renew: verilirse yalniz bu
+    testlerin bloklari denetlenir, digerlerinin kayitli denetimi kullanilir."""
     os.makedirs(OUT, exist_ok=True)
     workers = workers or (cfg or {}).get('block_workers') or AUDIT_WORKERS
     descs = _chunk_descs(card, chunk_size, family_filter, only_keys)
+    if renew is not None:
+        descs = [d for d in descs if set(d['sub']) & set(renew) or
+                 _reusable(card, d, _load_json(d['fpath']) or {})]
+        for i, d in enumerate(descs):
+            d['idx'] = i
     live.emit('blocks', chunks=[{'family': d['fam'], 'tests': d['sub']} for d in descs])
     results = {}
     save_lock = threading.Lock()
@@ -835,25 +863,57 @@ def audit_card(card, cfg, chunk_size=CHUNK, escalate=True, family_filter=None,
     # Denetim ve duzeltme ayni havuzu paylasir: denetim surerken toplam is `workers` sayisini
     # asmaz. Bir test, icinde bulundugu parca denetlenirken degistirilmez ve ayni anda iki kez
     # duzeltilmez.
+    # Yeniden baslatilan test siradaki bos kanala girer; blogu denetleniyorsa o denetim kesilir ve
+    # yeni sonuctan sonra bastan yapilir. Yeni sonuc yazilamadiysa eski denetim gecerli kalir.
     workers, esc_workers = max(1, int(workers)), max(1, int(esc_workers))
     owner = {k: d['idx'] for d in descs for k in d['sub']}
     todo, unfinished = list(descs), {d['idx'] for d in descs}
-    waiting, running = {}, {}               # running: is -> ('denetim', parca) | ('duzeltme', test)
+    waiting, again = {}, []
+    running = {}            # is -> ('denetim', parca) | ('duzeltme', test) | ('yeniden', test)
+
+    def _requeue(idx):
+        for k in [k for k, refs in waiting.items() if refs[0][0] == idx]:
+            del waiting[k]
+        if idx not in unfinished:
+            unfinished.add(idx)
+            todo.insert(0, descs[idx])
+
     with ThreadPoolExecutor(max_workers=max(workers, esc_workers)) as ex:
-        while todo or waiting or running:
-            fixing = {v for kind, v in running.values() if kind == 'duzeltme'}
+        while todo or waiting or running or again or (restarts and restarts.waiting):
+            for key in restarts.take() if restarts else ():
+                if key not in again:
+                    again.append(key)
+                if key in owner:
+                    _requeue(owner[key])
+                    live.abort(descs[owner[key]]['fname'])
+            fixing = {v for kind, v in running.values() if kind != 'denetim'}
+            auditing = {v for kind, v in running.values() if kind == 'denetim'}
             limit = workers if unfinished else esc_workers
+            for key in list(again):
+                if len(running) < limit and key not in fixing and owner.get(key) not in auditing:
+                    again.remove(key)
+                    fixing.add(key)
+                    running[ex.submit(restarts.run, key)] = ('yeniden', key)
             for key in [k for k in waiting if k not in fixing and owner.get(k) not in unfinished]:
                 if len(running) >= limit or len(fixing) >= esc_workers:
                     break
                 fixing.add(key)
                 running[ex.submit(_run_esc_group, key, waiting.pop(key))] = ('duzeltme', key)
-            while todo and len(running) < limit:
-                d = todo.pop(0)
+            for d in [d for d in todo if not set(d['sub']) & (fixing | set(again))]:
+                if len(running) >= limit:
+                    break
+                todo.remove(d)
                 running[ex.submit(_audit_one, card, cfg, d, force)] = ('denetim', d['idx'])
-            for fut in wait(running, return_when=FIRST_COMPLETED).done:
+            for fut in wait(running, timeout=restarts and restarts.poll(),
+                            return_when=FIRST_COMPLETED).done:
                 kind, what = running.pop(fut)
-                if kind == 'denetim':
+                if kind == 'denetim' and (isinstance(fut.exception(), live.Aborted) or
+                                          set(descs[what]['sub']) & set(again)):
+                    todo.insert(0, descs[what])
+                elif kind == 'yeniden':
+                    if not fut.exception() and fut.result() and what not in owner:
+                        restarts.unaudited.append(what)
+                elif kind == 'denetim':
                     unfinished.discard(what)
                     _audited(descs[what], fut)
                 elif fut.exception():

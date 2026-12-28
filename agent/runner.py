@@ -200,6 +200,8 @@ def run_tool_loop(cfg, system, user, tools, impls, max_rounds=6, log_path=None,
             _count(system, [{'content': system}, {'content': fin_user}], data)
             fin = (((data.get('choices') or [{}])[0].get('message') or {}).get('content')
                    or '')
+        except live.Aborted:
+            raise
         except Exception as e:
             fin = ''
             log.append({'round': max_rounds, 'finalize': True,

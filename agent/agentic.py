@@ -957,10 +957,25 @@ def _repair_feedback(det, ver):
     return '\n'.join(lines)
 
 
-def _save_result(card, test, result, key=None):
+def _read_result(card, key):
+    try:
+        with open(os.path.join(RESULTS, str(card), '%s.json' % key), encoding='utf-8') as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def _save_result(card, test, result, key=None, restart=0):
+    """restart: test yeniden baslatildi (baslama ani). Yarim turu, bitmis eski sonucun yerine yazilmaz.
+    An kayitta kalir ki blok denetimi yeni analizi gorsun (block_controller._results_sig)."""
     rk = str(key or test)
-    for path in (os.path.join(CACHE, str(card), '%s.json' % rk),
-                 os.path.join(RESULTS, str(card), '%s.json' % rk)):
+    old = _read_result(card, rk) or {}
+    if restart or old.get('restarted_at'):
+        result['restarted_at'] = restart or old['restarted_at']
+    keep = restart and old and not old.get('incomplete') and result.get('incomplete')
+    for path in () if keep else (
+            os.path.join(CACHE, str(card), '%s.json' % rk),
+            os.path.join(RESULTS, str(card), '%s.json' % rk)):
         os.makedirs(os.path.dirname(path), exist_ok=True)
         tmp = path + '.tmp'
         with open(tmp, 'w', encoding='utf-8') as f:
@@ -1053,7 +1068,18 @@ def run_test(card, test, occurrence, cfg, force=False, max_repairs=2,
         return _run_test(card, test, occurrence, cfg, force, max_repairs, result_key)
 
 
-def _run_test(card, test, occurrence, cfg, force, max_repairs, result_key):
+def restart_test(card, key, cfg):
+    """Testi, teste ozel bilginin son haliyle bastan analiz eder. Yarida kalirsa eski sonuc durur."""
+    card_info.refresh(card, key)
+    with live.context(key=key, round=1):
+        res = _run_test(card, key.split('__')[0], key, cfg, True, 2, key, restart=time.time())
+    if res.get('incomplete'):
+        raise ValueError('yeni analiz tamamlanamadı: %s' % (
+            (res.get('analysis') or {}).get('error') or 'düzeltme turu cevap üretmedi'))
+    return res
+
+
+def _run_test(card, test, occurrence, cfg, force, max_repairs, result_key, restart=0):
     key = str(result_key or test)
     fresh = evidence.condition_card(card, test, occurrence)
     if fresh.get('error'):
@@ -1084,13 +1110,13 @@ def _run_test(card, test, occurrence, cfg, force, max_repairs, result_key):
         need = needs_repair(det, ver)
         _save_result(card, test, _result_obj(card, test, cc, analysis, det, ver,
                                              rounds, ledger, incomplete=need,
-                                             det_fp=det_fp, key=key), key=key)
+                                             det_fp=det_fp, key=key), key=key, restart=restart)
 
     def _on_round(a_, cc_, led_, det_, ver_, r_, fp_):
         need_more = needs_repair(det_, ver_) and r_ < max_repairs
         _save_result(card, test, _result_obj(
             card, test, cc_, a_, det_, ver_, r_, led_,
-            incomplete=need_more, triggers=triggers, det_fp=fp_, key=key), key=key)
+            incomplete=need_more, triggers=triggers, det_fp=fp_, key=key), key=key, restart=restart)
 
     # Major/det varsa tur 2 ve gerekirse tur 3 thinking ACIK.
     if needs_repair(det, ver):
@@ -1101,7 +1127,7 @@ def _run_test(card, test, occurrence, cfg, force, max_repairs, result_key):
     result = _result_obj(card, test, cc, analysis, det, ver, rounds, ledger,
                          incomplete=final_incomplete, triggers=triggers,
                          det_fp=det_fp, key=key)
-    _save_result(card, test, result, key=key)
+    _save_result(card, test, result, key=key, restart=restart)
     return result
 
 

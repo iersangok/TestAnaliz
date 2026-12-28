@@ -403,9 +403,14 @@ internet gerekmez; uygulama yalnız bu bilgisayardan açılır.
   blok kontrolcü ve son kontrolcü ayrı seçilebilir. "Dene" araç çağrısını ve düşünme ayarını sınar.
 - **Yeni analiz:** kart dosyalarını ekleyin, varsa Karta Özel Bilgiler'i yazın, testleri seçin, başlatın. "Demoyu izle" sahte modelle çalışır,
   çıktısını `output/agent/demo/` altına yazar.
-- **Canlı:** aşamalar, paralel kanallar ve altta üç sekme: Testler, Modelin yazdığı, Olaylar. Bir kanala
-  tıklayınca o ajanın yazdığı metin açılır; son biten işlerin metni de okunur. Kanal içindeki iz modelin yazma hızıdır; model susarsa düzleşir. Pencere kapansa da analiz sürer.
+- **Canlı:** aşamalar, paralel kanallar ve altta üç sekme: Testler, Model terminali, Olaylar. Bir kanala
+  veya grafikteki bir işe tıklayınca o ajanın yazdığı metin açılır; son biten işlerin metni de okunur. Kanal içindeki iz modelin yazma hızıdır; model susarsa düzleşir. Grafik sola sağa sürüklenerek
+  (veya ◀ ▶ ile) geçmişe kaydırılır, "Şimdiye dön" canlı izlemeye döner. Pencere kapansa da analiz sürer.
   `baslat.bat` penceresi kapanırsa ekran bağlantının koptuğunu yazar; yeniden açılınca kaldığı yerden sürer.
+- **Yeniden başlat:** Testler sekmesinde bir teste basınca açılan pencerededir; analiz sürerken de çalışır. Yanındaki
+  düğmeyle teste özel bilgi yazılır ve yeni analizde kullanılır. Test o anda işleniyorsa çalışma kesilir ve baştan
+  başlar. Biten testin eski sonucu yenisi tamamlanana kadar durur. Bloğu yeni sonuçla yeniden denetlenir; son kontrol
+  sırasında istenirse rapor da yenilenir. Analiz bittikten sonra yalnız o test işlenir.
 - **Sonuçlar:** rapor ve test ayrıntıları. "Kart Hata Bulma Asistanına aktar" yalnız bütün testler onaylı,
   blok kontrolcü ve son kontrol tamamlanmışsa açılır (`handoff` alanı). O uygulama henüz bağlı değildir.
 - **Durdur:** biten turlar kayıtlı kalır, yeniden başlatınca kaldığı yerden devam eder.
@@ -413,7 +418,8 @@ internet gerekmez; uygulama yalnız bu bilgisayardan açılır.
 API anahtarı Windows'ta kullanıcı hesabına şifreli olarak `%APPDATA%\KartAI\TestAnaliz` altında saklanır; repoya,
 loga ve çıktı dosyalarına yazılmaz.
 
-Yapı: `app/server.py` yerel sunucu, `app/static/` ekran, `agent/live.py` motorun yazdığı canlı olaylar.
+Yapı: `app/server.py` yerel sunucu, `app/static/` ekran, `agent/live.py` motorun yazdığı canlı olaylar,
+`agent/restarts.py` koşu sürerken gelen yeniden başlatma istekleri.
 Analiz ayrı süreçte koşar, olaylar `output/agent/runs/<koşu>/events.jsonl` dosyasından okunur.
 
 ### Zaman aşımı
@@ -426,7 +432,8 @@ Sınır, modelin hiç veri göndermediği süredir; yazmaya devam eden cevap kes
 | Ön analizci, analist, verifier, son kontrol | 15 dk (`WORKER_TIMEOUT`) | 30, 60, 120 dk (`TIMEOUT_GROWTH=2`) |
 | Blok Denetleyici | 4 saat (`BLOCK_TIMEOUT`) | aynı süreyle bir kez daha |
 
-Bağlantı hatası, 429 ve 5xx kısa beklemeyle denenir, süreyi uzatmaz. Her çağrının süresi
+Bağlantı hatası, 429 ve 5xx kısa beklemeyle denenir, süreyi uzatmaz. Bütün denemeleri
+API hatasıyla biten test, öbür testler bitince blok kontrolcüden önce bir kez daha denenir. Her çağrının süresi
 `output/agent/call_times.jsonl` dosyasına (içeriksiz) yazılır; koşu sonunda ajan başına özet basılır.
 
 ### Komut satırı
@@ -454,7 +461,7 @@ python -X utf8 agent\run_agentic.py --cards 90000001 --render-only
 ```
 
 `run_agentic.py` seçenekleri: `--cards`, `--tests`, `--all`, `--all-numbered`,
-`--exact-keys`, `--no-headers`, `--no-info`, `--max-tests`, `--force`, `--no-synth`,
+`--exact-keys`, `--restart`, `--no-headers`, `--no-info`, `--max-tests`, `--force`, `--no-synth`,
 `--no-validate`, `--render-only`, `--no-render`, `--workers`, `--no-card-context`,
 `--no-block-controller` (Blok Denetleyici varsayılan açıktır).
 

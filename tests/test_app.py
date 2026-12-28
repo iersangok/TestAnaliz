@@ -43,8 +43,10 @@ def api():
                     if isinstance(part, (int, float)):
                         time.sleep(part)
                         continue
-                    text = part if isinstance(part, str) else 'data: ' + json.dumps(part)
-                    self.wfile.write((text + '\n\n').encode())
+                    if not isinstance(part, bytes):
+                        part = part if isinstance(part, str) else 'data: ' + json.dumps(part)
+                        part = (part + '\n\n').encode()
+                    self.wfile.write(part)
                     self.wfile.flush()
                 return
             code, obj = r
@@ -115,6 +117,30 @@ def test_limit_is_silence_not_total_time(api):
     cfg = dict(api['cfg'], timeout=.4)
     assert agent_decide.chat(cfg, [])['choices'][0]['message']['content'] == 'aaaaaa'
     assert len(api['seen']) == 1
+
+
+@pytest.mark.parametrize('idle', [': bagli kal', delta(content=''), delta(content=None, tool_calls=[]),
+                                  b'\n', b' '])
+def test_stalled_stream_is_retried_even_if_the_connection_stays_busy(api, monkeypatch, idle):
+    """Model susar ama sunucu bos veri gondermeyi surdurur: sinir yine islemeli."""
+    steps = []
+    monkeypatch.setattr(live, 'step', lambda type_, **d: steps.append((type_, d)))
+    api['replies'] = [[delta(reasoning_content='yarim')] + [.05, idle] * 60,
+                      [delta(content='tam'), end(), 'data: [DONE]']]
+    t0 = time.monotonic()
+    d = agent_decide.chat(dict(api['cfg'], timeout=.4, timeout_growth=2), [])
+    assert d['choices'][0]['message']['content'] == 'tam' and time.monotonic() - t0 < 2
+    assert [(t, s['attempt'], s['late'], s['limit']) for t, s in steps] == [('retry', 2, True, .8)]
+
+
+def test_progress_without_visible_text_keeps_the_answer(api):
+    """Sirada bekleme, ilk bos parca ve yalniz sayaci artan parcalar kesilme nedeni degildir."""
+    def count(n):
+        return {'choices': [{'delta': {'content': ''}}], 'usage': {'completion_tokens': n}}
+    api['replies'] = [[.3, delta(role='assistant', content=''), .3, count(1), .3, count(2), .3,
+                       call('', name='get_net'), .3, call('{}'), end('tool_calls')]]
+    d = agent_decide.chat(dict(api['cfg'], timeout=.5), [])
+    assert d['choices'][0]['message']['tool_calls'] and len(api['seen']) == 1
 
 
 @pytest.mark.parametrize('growth,limits', [(2, [900, 1800, 3600, 7200]), (1, [14400, 14400])])

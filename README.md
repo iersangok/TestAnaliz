@@ -405,6 +405,7 @@ internet gerekmez; uygulama yalnız bu bilgisayardan açılır.
   çıktısını `output/agent/demo/` altına yazar.
 - **Canlı:** aşamalar, paralel kanallar ve altta üç sekme: Testler, Modelin yazdığı, Olaylar. Bir kanala
   tıklayınca o ajanın yazdığı metin açılır; son biten işlerin metni de okunur. Kanal içindeki iz modelin yazma hızıdır; model susarsa düzleşir. Pencere kapansa da analiz sürer.
+  `baslat.bat` penceresi kapanırsa ekran bağlantının koptuğunu yazar; yeniden açılınca kaldığı yerden sürer.
 - **Sonuçlar:** rapor ve test ayrıntıları. "Kart Hata Bulma Asistanına aktar" yalnız bütün testler onaylı,
   blok kontrolcü ve son kontrol tamamlanmışsa açılır (`handoff` alanı). O uygulama henüz bağlı değildir.
 - **Durdur:** biten turlar kayıtlı kalır, yeniden başlatınca kaldığı yerden devam eder.

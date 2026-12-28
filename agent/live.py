@@ -26,6 +26,7 @@ def start(path=None):
         return False
     _file, _path = open(path, 'a', encoding='utf-8'), path
     threading.Thread(target=_beat, daemon=True, name='nabiz').start()
+    threading.Thread(target=_watch_stop, daemon=True, name='durdur').start()
     return True
 
 
@@ -38,21 +39,27 @@ def stop():
 
 
 def _beat():
-    """Nabiz: arayuz surecin yasadigini buradan anlar. `stop` dosyasi gorulurse surec kapanir;
-    biten turlar kayitli oldugu icin sonraki kosu kaldigi yerden devam eder."""
+    """Nabiz: arayuz surecin yasadigini buradan anlar."""
+    while _file:
+        emit('beat')
+        time.sleep(BEAT_S)
+
+
+def _watch_stop():
+    """`stop` dosyasi gorulurse surec kapanir; biten turlar kayitli oldugu icin sonraki kosu
+    kaldigi yerden devam eder. Olay yazimi takilsa bile kapanir."""
     flag = os.path.join(os.path.dirname(_path), 'stop')
-    n = 0
     while _file:
         if os.path.exists(flag):
-            emit('stopped')
+            t = threading.Thread(target=emit, args=('stopped',), daemon=True)
+            t.start()
+            t.join(2)
             os._exit(3)
-        if n % BEAT_S == 0:
-            emit('beat')
-        n += 1
         time.sleep(1)
 
 
 def emit(type_, **data):
+    global _file
     if not _file:
         return
     line = json.dumps(dict({'t': round(time.time(), 2), 'type': type_}, **data),
@@ -62,6 +69,8 @@ def emit(type_, **data):
             if _file:
                 _file.write(line + '\n')
                 _file.flush()
+                if type_ == 'stopped':      # son satir bu kalir: arayuz kosunun bittigini buradan anlar
+                    _file = None
         except (OSError, ValueError):
             pass
 

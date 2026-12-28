@@ -2,6 +2,7 @@
 """Canli olaylar, akisli cevap, zaman asimi ve yerel arayuz sunucusu."""
 import json
 import os
+import subprocess
 import sys
 import threading
 import time
@@ -284,6 +285,36 @@ def test_stop_ends_the_run(ui, monkeypatch):
         time.sleep(.2)
     d = ui('/api/events?run=%s&since=0' % rid)[1]
     assert not d['alive'] and d['events'][-1]['type'] == 'stopped'
+
+
+def test_stop_works_while_event_writing_is_stuck(tmp_path):
+    code = ('import sys, time; sys.path.insert(0, %r); import live; live.start(%r); live._lock.acquire(); '
+            'print("hazir", flush=True); time.sleep(20)' % (
+                os.path.join(agent_decide.PROJECT_ROOT, 'agent'), str(tmp_path / 'events.jsonl')))
+    p = subprocess.Popen([sys.executable, '-c', code], stdout=subprocess.PIPE)
+    try:
+        assert p.stdout.readline().strip() == b'hazir'
+        (tmp_path / 'stop').touch()
+        assert p.wait(8) == 3
+    finally:
+        p.kill()
+
+
+def test_run_can_be_stopped_after_the_server_restarts(ui, monkeypatch):
+    """Sunucu kapanip acilinca analizi o baslatmis olmaz; ekran surdurebilmeli ve durdurabilmeli."""
+    monkeypatch.setenv('TESTANALIZ_DEMO_SPEED', '1')
+    monkeypatch.setattr(server.demo_model, 'SPEED', 1)
+    rid = ui('/api/start', {'demo': True})[1]['id']
+    p = server._proc.pop(rid)
+    try:
+        t0 = time.time()
+        while not ui('/api/events?run=%s&since=0' % rid)[1]['events'] and time.time() - t0 < 10:
+            time.sleep(.1)
+        assert ui('/api/state')[1]['run']['alive']
+        assert ui('/api/stop', {'id': rid})[0] == 200 and p.wait(8) == 3
+        assert not ui('/api/state')[1]['run']['alive']
+    finally:
+        p.kill()
 
 
 def test_card_info_is_saved_per_card_and_names_are_recognised(ui, tmp_path, monkeypatch):

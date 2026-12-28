@@ -13,11 +13,12 @@ function el(tag, props = {}, ...kids) {
   n.append(...kids.flat(Infinity).filter(x => x != null && x !== ''));
   return n;
 }
-async function api(path, body) {
+/* limit (ms): sunucu takilirsa istek sonsuza kadar beklemesin */
+async function api(path, body, limit) {
   if (window.TA_API) return window.TA_API(path, body);
-  const r = await fetch(path, body === undefined ? {} : {
+  const r = await fetch(path, {...(limit ? {signal: AbortSignal.timeout(limit)} : {}), ...(body === undefined ? {} : {
     method: 'POST', headers: {'Content-Type': 'application/json', 'X-TestAnaliz': '1'},
-    body: JSON.stringify(body)});
+    body: JSON.stringify(body)})});
   const d = await r.json();
   if (!r.ok) throw Object.assign(new Error(d.error || 'Hata'), d);
   return d;
@@ -122,19 +123,20 @@ async function poll(gen) {
   if (gen !== polling || !S) return;
   let wait = 700;
   try {
-    const d = await api('/api/events?run=' + S.run.id + '&since=' + since);
+    const d = await api('/api/events?run=' + S.run.id + '&since=' + since, undefined, 10000);
     if (gen !== polling) return;
-    since = d.next; skew = d.now - Date.now() / 1000; d.events.forEach(apply); S.lost = false;
+    since = d.next; skew = d.now - Date.now() / 1000; d.events.forEach(apply); if (S.lost) say('h-msg'); S.lost = 0;
     if (!d.alive && !d.events.length) {
       if (!S.end) { S.end = 'crash'; S.endT = S.last; S.console = d.console; S.dirty = true; sel = null; tab = 'model'; }
       for (const k of S.tasks.values()) k.t1 ??= S.endT;
       refresh(); render(); return;
     }
-  } catch (e) { S.lost = true; wait = 3000; }
+  } catch (e) { S.lost ||= S.last; wait = 3000; }
   setTimeout(poll, wait, gen);
 }
 function attach(run) { S = fresh(run); since = 0; sel = null; poll(++polling); }
-const nowT = () => S.end ? S.endT : Date.now() / 1000 + skew;
+// baglanti koptuysa saat son olayda durur: ekranin haberi olmayan sure modelin sessizligi sayilmaz
+const nowT = () => S.end ? S.endT : S.lost || Date.now() / 1000 + skew;
 
 // ---------------------------------------------------------------- canli ekran
 const open = () => [...S.tasks.values()].filter(k => !k.t1);
@@ -150,7 +152,7 @@ function headline() {
   if (S.end) { const r = S.report, n = c.review;
     return [n ? n + ' test incelenmeli, ' + c.ok + ' test onaylı' : c.ok + ' testin hepsi onaylandı',
       'Süre ' + dur(S.endT - S.run.started) + '. ' + (S.returns ? S.returns + ' kez düzeltmeye dönüldü. ' : '') + (r?.accuracy != null && !S.run.demo ? 'Beklenen cevaplarla uyum %' + r.accuracy.toLocaleString('tr') + '.' : '')]; }
-  if (S.lost) return ['Uygulama sunucusuna ulaşılamıyor', 'Analiz arka planda sürüyor olabilir. Yeniden bağlanılıyor.'];
+  if (S.lost) return ['Ekranın bağlantısı koptu', 'Aşağıdakiler ' + hms(S.lost) + ' anındaki son durum. Analiz arka planda sürüyor olabilir. baslat.bat penceresi kapandıysa yeniden açın; bu ekran kendiliğinden devam eder.'];
   if (S.stage === 'on_analiz') return ['Ön analiz kartı okuyor', 'Kartın çalışma mantığı, beslemeleri ve test akışı özetleniyor.'];
   if (S.stage === 'test') {
     const st = S.stageT.test, n = c.done - c.cached, left = c.all - c.done, el = nowT() - st.t0;
@@ -243,7 +245,7 @@ function drawLanes(n, h) {
     const quiet = now - k.seen;
     return el('li', {style: 'height:' + h + 'px', class: quiet > 60 ? 'quiet' : ''}, el('button', {'aria-pressed': String(k.id === cur), 'data-task': k.id, style: 'border-left-color:var(--' + k.kind + ')'},
       el('span', {class: 'l1'}, el('b', {class: k.back ? 'backed' : ''}, (k.back ? '← ' : '') + k.label), el('span', {class: quiet > 60 ? 'hush' : ''}, h > 40 ? k.name : quiet > 60 ? dur(Math.floor(quiet / 60) * 60) + ' sessiz' : k.attempt > 1 ? k.attempt + '. deneme' : k.name), el('span', {class: 'num'}, clock(now - k.t0))),
-      h > 40 ? el('small', {class: 'num'}, (k.attempt > 1 ? k.attempt + '. deneme, ' : '') + (quiet > 60 ? dur(quiet) + ' sessiz, sınır ' + dur(k.limit || k.base) : k.doing + (k.chars ? ', ' + fmt(k.chars) + ' karakter' : ''))) : null));
+      h > 40 ? el('small', {class: 'num'}, S.lost ? 'bağlantı yok, son durum' : (k.attempt > 1 ? k.attempt + '. deneme, ' : '') + (quiet > 60 ? dur(quiet) + ' sessiz, sınır ' + dur(k.limit || k.base) : k.doing + (k.chars ? ', ' + fmt(k.chars) + ' karakter' : ''))) : null));
   }));
 }
 const CELL = {wait: 'bekliyor', wait2: 'düzeltilecek', analist: 'analist', verifier: 'verifier', ok: 'onaylı', review: 'incele', error: 'hata'};
@@ -276,9 +278,10 @@ function render() {
     for (const c of ['path']) $(c).replaceChildren(); document.querySelector('.scope').hidden = document.querySelector('.lower').hidden = true; return; }
   document.querySelector('.scope').hidden = document.querySelector('.lower').hidden = false;
   const live = !S.end;
-  $('runbox').hidden = !live; $('rb-card').textContent = (S.run.demo ? 'Demo, kart ' : 'Kart ') + S.run.card; $('rb-clock').textContent = clock(nowT() - S.run.started);
+  $('runbox').hidden = !live; $('rb-card').textContent = (S.run.demo ? 'Demo, kart ' : 'Kart ') + S.run.card; $('rb-clock').textContent = live && S.lost ? 'Bağlantı yok' : clock(nowT() - S.run.started);
   const [a, b] = headline(), c = counts();
   document.title = (live ? (S.stage === 'test' && c.all ? '%' + Math.floor(c.done / c.all * 100) + ' ' : '') + S.run.card + ' analizi sürüyor' : a) + ' - KartAI Test Analiz Asistanı';
+  for (const x of ['h-main', 'rb-clock']) $(x).classList.toggle('lost', live && !!S.lost);
   $('h-main').textContent = a; $('h-sub').textContent = b + (S.run.demo ? ' Bu bir demo, metinler gerçek analiz değildir.' : '');
   if (view !== 'live') return;
   const act = (S.end || '') + S.run.id; if ($('h-actions').dataset.s !== act) { $('h-actions').dataset.s = act; say('h-msg');
@@ -594,7 +597,9 @@ $('tabbar').addEventListener('keydown', e => { const d = {ArrowRight: 1, ArrowLe
 $('last-ev').addEventListener('click', () => setTab('log'));
 $('l-find').addEventListener('input', drawLog); $('l-only').addEventListener('change', drawLog);
 $('stop').addEventListener('click', async () => { if (!confirm('Analiz durdurulsun mu? Biten testler kayıtlı kalır.')) return;
-  $('stop').disabled = true; try { await api('/api/stop', {id: S.run.id}); } finally { setTimeout(() => { $('stop').disabled = false; }, 3000); } });
+  $('stop').disabled = true; try { await api('/api/stop', {id: S.run.id}, 10000); say('h-msg'); }
+  catch (e) { go('live'); say('h-msg', 'Durdurma komutuna yanıt gelmedi. baslat.bat penceresini yeniden açın, bağlantı gelince Durdur\u2019a yeniden basın.', 'err'); }
+  finally { setTimeout(() => { $('stop').disabled = false; }, 3000); } });
 $('start').addEventListener('click', () => start(false)); $('demo').addEventListener('click', () => start(true));
 $('t-all').addEventListener('click', () => { picked = new Set(tree?.tests.map(t => t.key)); marks(); });
 $('t-none').addEventListener('click', () => { picked.clear(); marks(); });

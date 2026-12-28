@@ -75,7 +75,7 @@ form{display:flex;flex-direction:column;gap:10px}details>form,details>label{marg
 
 .live>.msg{margin-top:-4px}.live{display:flex;flex-direction:column;gap:14px}
 .headline{display:flex;gap:20px;align-items:end;justify-content:space-between;flex-wrap:wrap}
-.headline p{font-size:18px;color:var(--soft);margin-top:4px}#h-actions{display:flex;gap:8px}
+.lost{color:var(--red)}.headline p{font-size:18px;color:var(--soft);margin-top:4px}#h-actions{display:flex;gap:8px}
 /* Sinyal yolu */
 .path{display:grid;grid-template-columns:1fr 2.3fr 1.2fr 1.2fr .8fr;gap:0 30px;flex:none}
 .node{position:relative;background:var(--panel);border-radius:7px;padding:10px 14px;border:2px solid transparent;min-height:98px}

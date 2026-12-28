@@ -86,7 +86,7 @@ monitor, sıcaklık). Detaylar `README.md` ve `data/` içindedir.
 
 ## 8. Gelecek planı
 
-Henüz yapılmamış, kararı bekleyen işler.
+Henüz yapılmamış işler.
 
 ### 8.1 Susan modelde kaldığı yerden devam
 
@@ -118,3 +118,24 @@ iç hatta görülebilir.
 
 **Not:** KartUzman'da benzer yöntem yalnız çıktı sınırına takılıp kesilen cevap için var;
 model susunca orada da istek baştan gönderilir.
+
+### 8.2 Kalabalık grupları eşit bloklara bölme
+
+**Durum:** Kararlaştırıldı, kodlanmadı. **Zamanı:** 29 Aralık 2026, iç hatta süren koşu
+bitince ve yeni karta geçmeden önce.
+
+**Bugün:** Blok denetleyici bir grubu sırayla 15'erli böler, artan testler küçük bir son
+blokta kalır.
+
+**Yapılacak:** Bir blokta yine en çok 15 test olur, blok sayısı değişmez, testler bloklara
+eşit dağıtılır:
+
+| Gruptaki test | Bugün | Yeni |
+|---------------|-------|------|
+| 34 | 15, 15, 4 | 12, 11, 11 |
+| 16 | 15, 1 | 8, 8 |
+| 15 ve altı | tek blok | tek blok |
+
+**Neden koşu arasında:** Bölünme değişince 15'ten kalabalık gruplardaki eski blok
+denetimleri yeni bloklara uymaz ve bir kez yeniden yapılır. Test analizleri yeniden
+yapılmaz.

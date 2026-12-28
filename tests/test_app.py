@@ -258,3 +258,13 @@ def test_stop_ends_the_run(ui, monkeypatch):
         time.sleep(.2)
     d = ui('/api/events?run=%s&since=0' % rid)[1]
     assert not d['alive'] and d['events'][-1]['type'] == 'stopped'
+
+
+def test_card_info_is_saved_per_card_and_names_are_recognised(ui, tmp_path, monkeypatch):
+    monkeypatch.setattr(server.card_info, '_path', lambda card: str(tmp_path / 'info' / (card + '.json')))
+    assert ui('/api/card_info?card=90000001')[1]['text'] == ''
+    code, r = ui('/api/card_info', {'card': '90000001', 'text': 'U1 dizilmiyor, yerine U99 var.\n'})
+    assert code == 200 and [f['ref'] for f in r['found']] == ['U1'] and r['unknown'] == ['U99']
+    assert ui('/api/card_info?card=90000001')[1]['text'] == 'U1 dizilmiyor, yerine U99 var.'
+    assert ui('/api/card_info', {'card': 'yok', 'text': 'x'})[0] == 404
+    assert ui('/api/card_info', {'card': '90000001', 'text': 'x' * 8001})[0] == 400

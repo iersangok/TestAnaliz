@@ -22,7 +22,7 @@ h1,h2,h3,p,ol,dl,dd{margin:0;padding:0}ol{list-style:none}
 h1{font-size:34px;line-height:1.1;font-weight:600}h2{font-size:18px;font-weight:600}h3{font-size:16px;font-weight:600}
 .num{font-variant-numeric:tabular-nums}.mono{font-family:PlexMono,Consolas,monospace}
 .muted{color:var(--soft)}
-button,input,select{font:inherit;color:inherit}
+button,input,select,textarea{font:inherit;color:inherit}
 button{background:var(--raise);border:1px solid var(--edge);border-radius:5px;padding:7px 14px;cursor:pointer;min-height:38px}
 button:hover{background:var(--hover)}button:disabled{opacity:.5;cursor:default}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
@@ -34,7 +34,7 @@ button:hover{background:var(--hover)}button:disabled{opacity:.5;cursor:default}
 .neon:disabled{opacity:1;color:var(--soft);background:none;border:1px dashed var(--edge);box-shadow:none}.neon:disabled::after{display:none}
 @media(prefers-reduced-motion:reduce){.neon::after{display:none}}
 .link{background:none;border:0;padding:4px 6px;min-height:0;text-decoration:underline;text-underline-offset:3px}
-input:not([type=checkbox]):not([type=file]),select{background:var(--field);border:1px solid var(--edge);border-radius:5px;padding:7px 9px;min-height:38px;width:100%}
+input:not([type=checkbox]):not([type=file]),select,textarea{background:var(--field);border:1px solid var(--edge);border-radius:5px;padding:7px 9px;min-height:38px;width:100%}
 input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent);flex:none}
 label{display:block}.check{display:flex;gap:9px;align-items:center}
 hr{border:0;border-top:1px solid var(--edge);width:100%;margin:6px 0}
@@ -54,6 +54,10 @@ nav button:hover{background:var(--raise)}nav button[aria-current]{background:var
 
 .setup{display:grid;grid-template-columns:270px minmax(0,1fr) 340px;gap:14px;align-items:start}
 .setup .panel,.models .panel{display:flex;flex-direction:column;gap:12px}
+.mid{display:grid;gap:14px;min-width:0}.setup .phead{margin-bottom:0}
+textarea{display:block;resize:vertical;min-height:112px;max-height:50vh;field-sizing:content;line-height:1.5}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.chips button{min-height:32px;padding:4px 12px;border-radius:16px;font-size:15px}
+#i-state{margin-left:auto}#i-refs:empty,#i-warn:empty{display:none}#i-refs b{color:var(--ink);font-weight:500}
 .cards button{display:block;width:100%;text-align:left;margin-bottom:6px;font-size:18px;font-weight:500}
 .cards small{display:block;font-size:14px;font-weight:400}.cards [aria-checked=true]{border:2px solid var(--accent)}
 form{display:flex;flex-direction:column;gap:10px}details>form,details>label{margin-top:8px}

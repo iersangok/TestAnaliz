@@ -3,3 +3,6 @@ output/agent/
 .env
 .pytest_cache/
 docs/reviews/agentic_validation_*.md
+# Karta Özel Bilgiler gizli kart bilgisi içerebilir
+data/card_info/
+agent/card_notes.json

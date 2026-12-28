@@ -11,6 +11,7 @@ sys.path[:0] = [os.path.join(ROOT, 'agent'), os.path.join(ROOT, 'docs', 'analysi
 import _analiz_core as core  # noqa: E402
 import agentic  # noqa: E402
 import block_controller  # noqa: E402
+import card_info  # noqa: E402
 import evidence  # noqa: E402
 import runner  # noqa: E402
 from cards import CARDS  # noqa: E402
@@ -21,6 +22,7 @@ DEMO = '90000001'
 def clear():
     for c in (evidence._CARDS, evidence._OCC_INDEX, evidence._INFER_CACHE, evidence._EXEC_RANK):
         c.clear()
+    card_info._RUN.clear()
 
 
 @pytest.fixture

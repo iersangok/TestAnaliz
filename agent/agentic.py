@@ -16,6 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'agent'))
 import budget  # noqa: E402
+import card_info  # noqa: E402
 import device_state  # noqa: E402
 import evidence  # noqa: E402
 import limits  # noqa: E402
@@ -231,17 +232,6 @@ def _tools(card):
     return defs, wrapped, ledger
 
 
-CARD_NOTES_PATH = os.path.join(ROOT, 'agent', 'card_notes.json')
-
-
-def card_note(card):
-    try:
-        with open(CARD_NOTES_PATH, encoding='utf-8') as f:
-            return (json.load(f) or {}).get(str(card)) or ''
-    except Exception:
-        return ''
-
-
 def _split_context(card):
     """Kanit ile yalniz baglam olan bilgiyi ayirir: (condition_card, baglam metni)"""
     c = dict(card)
@@ -284,10 +274,9 @@ def _user_analyst(cc, feedback=None, previous=None, limit=None):
         'testlerin etkisi". uid degerinden, ic occurrence anahtarindan (step_id__hash) '
         've ic surec adlarindan soz etme.',
     ]
-    note = card_note(cc.get('card'))
-    if note:
-        parts.append('KART-SPESIFIK SAHA NOTU (operasyon gercegi; yorumda esas al):')
-        parts.append(note)
+    info = card_info.prompt(cc.get('card'))
+    if info:
+        parts.append(info)
     if cc.get('led_expected_off'):
         parts.append('TEST-SPESIFIK NOT (zorunlu): ' + cc.get('test_note'))
     card, context = _split_context(budget.prompt_card(cc, limit))
@@ -419,7 +408,8 @@ def _analyst(card, test, occurrence, cfg, feedback, previous, thinking):
     defs, impls, ledger = _tools(card)
     logp = os.path.join(WORK, str(card), '%s.jsonl' % test)
     system = system_prompt('analyst_system.md') + card_context(card, cfg)
-    limit = _card_limit(cfg, system, budget.tokens([previous or '', feedback or '']))
+    limit = _card_limit(cfg, system, budget.tokens([previous or '', feedback or '']) +
+                        budget.tokens(card_info.prompt(card)))
     user = _user_analyst(cc, feedback, previous, limit)
     content = runner.run_tool_loop(
         cfg, system, user,
@@ -445,6 +435,12 @@ def _analyst(card, test, occurrence, cfg, feedback, previous, thinking):
     return analysis, cc, ledger
 
 
+def _joined(card, nets):
+    """Muhendisin bilgisi olculen agin baglantisina deginiyorsa o bilgideki butun aglar."""
+    told = card_info.facts(card)['nets']
+    return told if told & set(nets) else set()
+
+
 _PIN_RE = re.compile(r'\b([A-Z]{1,4}\d+)(?:\.(\w+))?\b|\b[Pp]in\s+(\w+)')
 _DIFFERS = re.compile(r'farkli|\bdegil\b|iki (?:deger|okuma) ayni|yalniz(?:ca)?\b')
 # Ayni dugum oldugunu soyleyen veya hat/lehim kopuklugu arayan adim gecerlidir.
@@ -455,6 +451,7 @@ _SAME_NODE_OK = re.compile(r'ayrilamaz|ayirt edilemez|ayni (?:dugum|ag|net|hat)|
 def same_node_issues(card, steps):
     """Ayni aga bagli iki malzeme pininde farkli okuma bekleyen ariza adimlari."""
     comp = evidence.card_obj(card).comp if card else {}
+    told = card_info.facts(card)['nets'] if card else set()      # muhendis baglantiyi degistirmis olabilir (kesik yol)
     out = []
     for step in steps if isinstance(steps, list) else []:
         step = str(step)
@@ -470,7 +467,7 @@ def same_node_issues(card, steps):
                     ref = m.group(1)
                 pin = m.group(2) or m.group(3)
                 net = ((comp.get(ref) or {}).get('pins') or {}).get(pin) if pin else None
-                if net and not evidence._is_ground_net(net):
+                if net and not evidence._is_ground_net(net) and net not in told:
                     nets.setdefault(net, {})[ref] = pin
             hit = next(((n, r) for n, r in nets.items() if len(r) > 1), None)
             if hit:
@@ -498,7 +495,7 @@ def _foreign_context(cc, analysis, q4refs):
         flow, other = cc.get('flow') or {}, list(cc.get('context_nets') or [])
         for r in (flow.get('numbered_before') or []) + (flow.get('numbered_after') or []):
             other += evidence.infer_nets(card, {'order': r.get('order'), 'description': r.get('description')}, '')
-        allowed = set(own) | evidence.related_nets(card, own)
+        allowed = set(own) | evidence.related_nets(card, own) | _joined(card, own)
         wrong = [n for n in dict.fromkeys(other) if n not in allowed and named(n)]
         if wrong:
             issues.append({'severity': 'major', 'area': 'q2',
@@ -563,10 +560,13 @@ def deterministic_issues(cc, analysis):
             issues.append({'severity': 'major', 'area': k, 'locked': True,
                            'message': 'zorunlu bolum bos: %s' % name,
                            'correction': '%s bolumunu kanita dayanarak yaz.' % name})
+    # muhendisin yazdigi malzeme ve baglanti, sematige dayanan kurallarda hata sayilmaz
+    told = card_info.facts(cc['card'])
     known = set(cc.get('card_known_refs') or [])
     for r in (analysis.get('q4') or []):
         ref = str(r.get('ref') or '') if isinstance(r, dict) else ''
-        if known and ref and not ref.startswith('/') and ref not in known:
+        if known and ref and not ref.startswith('/') and ref not in known and \
+                ref.upper() not in told['named']:
             issues.append({'severity': 'critical', 'area': 'q4', 'locked': True,
                            'message': 'malzeme kartta yok: %s' % ref,
                            'correction': '%s satirini kaldir; yalniz karttaki malzemeleri yaz.' % ref})
@@ -592,14 +592,15 @@ def deterministic_issues(cc, analysis):
             str((analysis.get('facts') or {}).get('source') or ''),
             ' '.join(str(x) for x in ((analysis.get('facts') or {}).get('probe_points') or [])),
         ])
-        if tp_nets and not any(n in mblob for n in tp_nets):
+        joined = _joined(cc['card'], tp_nets)
+        if tp_nets and not any(n in mblob for n in set(tp_nets) | joined):
             issues.append({'severity': 'major', 'area': 'q2',
                            'message': 'olculen test noktasi neti analizde yok: %s' % ', '.join(tp_nets),
                            'correction': 'Q2 ve facts.source icinde olculen dugumu test_points[].net '
                                          'olarak aynen yaz: %s.' % ', '.join(tp_nets)})
         cobj = evidence.card_obj(cc['card'])
-        scope = set()
-        for net in tp_nets:
+        scope = set(told['refs']) if joined else set()
+        for net in set(tp_nets) | joined:
             for ref, _pin in (cobj.nets.get(net) or []):
                 scope.add(str(ref))
             for ref, _pin in (cobj.nets.get(net) or []):
@@ -635,7 +636,7 @@ def deterministic_issues(cc, analysis):
     comps = evidence.card_obj(cc['card']).comp or {}
     chan = _test_channel(cc)
     if chan:
-        for ref in sorted(q4refs):
+        for ref in sorted(q4refs - told['refs']):
             letters = _chan_letters(comps.get(ref))
             letters.discard(chan)
             if letters:
@@ -652,7 +653,7 @@ def deterministic_issues(cc, analysis):
             continue
         ref = str(row.get('ref') or '')
         comp = comps.get(ref) or {}
-        if str(comp.get('type') or '').lower() != 'resistor':
+        if ref in told['refs'] or str(comp.get('type') or '').lower() != 'resistor':
             continue
         role = _norm(comp.get('role') or '')
         reason = _norm(row.get('reason') or '')
@@ -670,7 +671,7 @@ def deterministic_issues(cc, analysis):
                                       'bunu seri direnc gibi anlatma.' % ref})
     # isimdas entegreler (ray adini tasiyan IC'ler) Q4'te olmali (voltage/hv).
     if cc.get('mode') in ('voltage', 'hv'):
-        missing = [r for r in (cc.get('namesake_refs') or []) if r not in q4refs]
+        missing = [r for r in (cc.get('namesake_refs') or []) if r not in q4refs | told['refs']]
         for ref in missing:
             issues.append({'severity': 'major', 'area': 'q4',
                            'message': 'olculen rayin isimdas entegresi Q4te yok: %s' % ref,
@@ -715,10 +716,7 @@ def deterministic_issues(cc, analysis):
 
 
 def _user_verifier(cc, analysis, ledger=None, det=None, limit=None):
-    note = card_note(cc.get('card'))
-    head = ''
-    if note:
-        head = ('KART-SPESIFIK SAHA NOTU (operasyon gercegi; kanit say):\n' + note + '\n\n')
+    head = card_info.prompt(cc.get('card'))
     card, context = _split_context(budget.prompt_card(cc, limit))
     parts = [head + 'Asagidaki kanit ve analizi denetle. Gerekirse tool kullan; '
              'sonunda yalniz JSON verdict dondur.\n'
@@ -821,7 +819,8 @@ def _ai_verify(card, test, cc, analysis, cfg, ledger, thinking, det):
     defs = [d for d in defs if (d.get('function') or {}).get('name') != 'submit_analysis']
     impls.pop('submit_analysis', None)
     limit = _card_limit(cfg, system_prompt('verifier_system.md'),
-                        budget.tokens(analysis) + budget.tokens(budget.ledger(ledger, budget.LEDGER_TOKENS)))
+                        budget.tokens(analysis) + budget.tokens(card_info.prompt(card)) +
+                        budget.tokens(budget.ledger(ledger, budget.LEDGER_TOKENS)))
     user = _user_verifier(cc, analysis, ledger, det=det, limit=limit)
     content = runner.run_tool_loop(cfg, system_prompt('verifier_system.md'),
                                    user, defs, impls,
@@ -969,7 +968,7 @@ def load_cached(card, key, cc):
     fp = res.get('input_fingerprint')
     if fp:
         return res if fp == evidence.input_fingerprint(cc) else None
-    return res if _legacy_same(res.get('condition_card'), cc) else None
+    return res if not card_info.text(card) and _legacy_same(res.get('condition_card'), cc) else None
 
 
 def run_test(card, test, occurrence, cfg, force=False, max_repairs=2,
@@ -1126,12 +1125,9 @@ def synthesize(card, cfg, force=False):
     if syn is not None:
         return syn
     cs = evidence.card_summary(card)
-    user = ('Asagidaki kart kanit ozetinden 03 on bloklarini uret. Yalniz JSON dondur.\n'
+    user = (card_info.prompt(card) +
+            'Asagidaki kart kanit ozetinden 03 on bloklarini uret. Yalniz JSON dondur.\n'
             'CARD_SUMMARY:\n' + json.dumps(cs, ensure_ascii=False))
-    note = card_note(card)
-    if note:
-        user = ('KART-SPESIFIK SAHA NOTU (operasyon gercegi; yorumda esas al):\n' + note +
-                '\n\n' + user)
     logp = os.path.join(WORK, str(card), '_card_synthesis.jsonl')
     ask, syn = user, None
     for _ in range(2):       # ozet butun testlere gider; bozuk JSON icin bir kez daha sorulur

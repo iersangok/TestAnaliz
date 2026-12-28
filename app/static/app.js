@@ -59,7 +59,7 @@ function apply(e) {
   S.last = e.t; S.dirty = true;
   const T = e.key != null ? S.tests.get(e.key) : null, k = S.tasks.get(e.id);
   switch (e.type) {
-    case 'run': S.info = e; e.tests.forEach(t => S.tests.set(t.key, {...t, st: 'wait', round: 1})); break;
+    case 'run': S.info = e; if (e.card_info) log(e, 'Karta Özel Bilgiler bütün ajanlara verildi'); e.tests.forEach(t => S.tests.set(t.key, {...t, st: 'wait', round: 1})); break;
     case 'stage': {
       if (S.stageT[S.stage]) S.stageT[S.stage].t1 = e.t;
       S.stage = e.name; S.stageT[e.name] = {t0: e.t};
@@ -317,8 +317,42 @@ async function refresh() {
   $('s-ctx').checked = s.card_context;
   const name = r => { const v = s.roles[r]; return v ? v.model || 'Seçilmedi' : 'Ana modelle aynı'; };
   $('rolesum').replaceChildren(...[['main', 'Ana model'], ['block', 'Blok kontrolcü'], ['final', 'Son kontrolcü']].flatMap(([r, t]) => [el('dt', {}, t), el('dd', {}, name(r))]));
-  drawModels(); loadTree();
+  drawModels(); loadTree(); loadInfo();
 }
+/* ---- Karta Ozel Bilgiler: yazdikca kaydedilir; metin hangi karta yazildiysa ona gider */
+const EXAMPLES = [['Dizilmeyen malzeme', '… bu karta dizilmiyor.'], ['Dışarıdan verilen sinyal', '… dizilmiyor; testlerde bacaklarından … kOhm ile sinyal veriyoruz.'],
+  ['Yerine lehim', '… dizilmiyor; yerine … ve … numaralı bacakları birbirine lehimleniyor.'], ['FPGA test kodu', 'FPGA test kodu şunları yapıyor: …']];
+let info = {card: '', saved: '', first: ''}, infoTimer = 0;
+async function loadInfo() {
+  if (info.card === card) return drawInfo();
+  await saveInfo().catch(() => {}); const want = card;
+  info = {card: want, saved: '', first: ''}; $('i-text').value = ''; $('i-text').disabled = true; say('i-state'); drawInfo();
+  if (!want) return;
+  try { const d = await api('/api/card_info?card=' + encodeURIComponent(want)); if (info.card !== want) return;
+    info = {...d, saved: d.text, first: d.text}; $('i-text').value = d.text; $('i-text').disabled = false; drawInfo(); }
+  catch (e) { if (info.card === want) { info.card = ''; say('i-state', e.message, 'err'); } }
+}
+async function saveInfo() {
+  clearTimeout(infoTimer); const of = info, text = $('i-text').value;
+  if (!of.card || $('i-text').disabled || text.trim() === of.saved) return;
+  try { const d = await api('/api/card_info', {card: of.card, text}); of.saved = d.text; of.found = d.found; of.unknown = d.unknown;
+    if (info === of) { say('i-state', $('i-text').value.trim() === of.saved ? 'Kaydedildi' : '', 'good'); drawInfo(); } }
+  catch (e) { if (info === of) say('i-state', 'Kaydedilemedi: ' + e.message, 'err'); throw e; }
+}
+function drawInfo() {
+  const names = (t, l) => l?.length ? [t, el('b', {}, l.join(', ')), '. '] : [];
+  $('i-refs').replaceChildren(...names('Şematikte bulunan: ', info.found?.map(f => f.type ? f.ref + ' (' + f.type + ')' : f.ref)), ...names('Şematikte olmayan: ', info.unknown));
+  const changed = info.saved !== info.first, live = app.run?.alive && app.run.card === info.card;
+  $('i-warn').textContent = !changed ? '' : live ? 'Süren analiz önceki bilgiyi kullanıyor. Yeni bilgi sonraki analizde geçerli olur.'
+    : tree?.card === info.card && tree.tests.some(t => t.done) ? 'Bilgi değiştiği için bu kartın kayıtlı analizleri kullanılmaz; seçilen testler baştan analiz edilir.' : '';
+}
+$('i-text').addEventListener('input', () => { say('i-state'); clearTimeout(infoTimer); infoTimer = setTimeout(() => saveInfo().catch(() => {}), 700); });
+$('i-text').addEventListener('change', () => saveInfo().catch(() => {}));
+$('i-chips').replaceChildren(...EXAMPLES.map(([name, line]) => el('button', {type: 'button', onclick: () => {
+  const t = $('i-text'); if (t.disabled) return; const at = t.value.trimEnd().length ? t.value.trimEnd().length + 1 : 0;
+  t.focus(); t.setRangeText((at ? '\n' : '') + line, at ? at - 1 : 0, t.value.length, 'end');
+  const gap = at + line.indexOf('…'); t.setSelectionRange(gap, gap + 1); t.dispatchEvent(new Event('input'));
+}}, '+ ' + name)));
 let treeOf = ''; const opened = new Set();
 async function loadTree() {
   if (!card) { $('testtree').replaceChildren(); return; }
@@ -332,7 +366,7 @@ async function loadTree() {
     const ul = el('ul', {}, ts.map(t => el('li', {}, el('label', {}, el('input', {type: 'checkbox', 'data-k': t.key, onchange: e => { picked[e.target.checked ? 'add' : 'delete'](t.key); marks(); }}), el('b', {}, label(t.key)), el('span', {}, t.desc, t.done ? el('span', {class: 'muted'}, ' (kayıtlı)') : null)))));
     return el('section', {class: 'tgroup'}, all, el('details', {open: !big || opened.has(s), ontoggle: e => opened[e.target.open ? 'add' : 'delete'](s)}, el('summary', {}, s, el('span', {class: 'muted num', 'data-n': s})), ul));
   }));
-  marks();
+  marks(); drawInfo();
 }
 function marks() {
   document.querySelectorAll('#testtree [data-k]').forEach(i => i.checked = picked.has(i.dataset.k));
@@ -343,6 +377,7 @@ function marks() {
 async function start(demo) {
   say('s-msg'); $('start').disabled = $('demo').disabled = true;
   try {
+    await saveInfo();
     if (!demo) { if (!picked.size) throw new Error('En az bir test seçin.');
       await api('/api/settings', {workers: $('s-workers').value, block_workers: $('s-bworkers').value, card_context: $('s-ctx').checked}); }
     await api('/api/start', demo ? {demo: true} : {card, tests: [...picked], force: $('s-force').checked});

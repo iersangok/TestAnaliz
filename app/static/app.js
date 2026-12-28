@@ -266,15 +266,16 @@ function drawLog() {
   $('log').replaceChildren(...rows.slice(-500).reverse().map(x => el('li', {class: x.lvl}, el('time', {}, hms(x.t)), el('span', {}, x.text))));
 }
 const hms = t => new Date(t * 1000).toLocaleTimeString('tr', {hour: '2-digit', minute: '2-digit', second: '2-digit'});
-const HUSH = 600;   // sn: model bu kadar susarsa duraksamis sayilir; ic hatta kisa suskunluk olagandir
+// sn: model, o denemenin sessizlik sinirinin ucte ikisi kadar susarsa duraksamis sayilir (15 dk sinirda 10, 30 dk sinirda 20)
+const hushOf = k => (k.limit || k.base) * 2 / 3;
 function drawLanes(n, h) {
   const now = nowT(), by = new Map(open().map(k => [k.lane, k])), cur = chosen()?.id;
   $('lanes').replaceChildren(...Array.from({length: n}, (_, l) => {
     const k = by.get(l); if (!k) return el('li', {style: 'height:' + h + 'px'}, el('p', {}, 'Kanal ' + (l + 1) + ' boş'));
     const quiet = now - k.seen;
-    return el('li', {style: 'height:' + h + 'px', class: quiet > HUSH ? 'quiet' : ''}, el('button', {'aria-pressed': String(k.id === cur), 'data-task': k.id, style: 'border-left-color:var(--' + k.kind + ')'},
-      el('span', {class: 'l1'}, el('b', {class: k.back ? 'backed' : ''}, (k.back ? '← ' : '') + k.label), el('span', {class: quiet > HUSH ? 'hush' : ''}, h > 40 ? k.name : quiet > HUSH ? dur(Math.floor(quiet / 60) * 60) + ' sessiz' : k.attempt > 1 ? k.attempt + '. deneme' : k.name), el('span', {class: 'num'}, clock(now - k.t0))),
-      h > 40 ? el('small', {class: 'num'}, S.lost ? 'bağlantı yok, son durum' : (k.attempt > 1 ? k.attempt + '. deneme, ' : '') + (quiet > HUSH ? dur(quiet) + ' sessiz, sınır ' + dur(k.limit || k.base) : k.doing + (k.chars ? ', ' + fmt(k.chars) + ' karakter' : ''))) : null));
+    return el('li', {style: 'height:' + h + 'px', class: quiet > hushOf(k) ? 'quiet' : ''}, el('button', {'aria-pressed': String(k.id === cur), 'data-task': k.id, style: 'border-left-color:var(--' + k.kind + ')'},
+      el('span', {class: 'l1'}, el('b', {class: k.back ? 'backed' : ''}, (k.back ? '← ' : '') + k.label), el('span', {class: quiet > hushOf(k) ? 'hush' : ''}, h > 40 ? k.name : quiet > hushOf(k) ? dur(Math.floor(quiet / 60) * 60) + ' sessiz' : k.attempt > 1 ? k.attempt + '. deneme' : k.name), el('span', {class: 'num'}, clock(now - k.t0))),
+      h > 40 ? el('small', {class: 'num'}, S.lost ? 'bağlantı yok, son durum' : (k.attempt > 1 ? k.attempt + '. deneme, ' : '') + (quiet > hushOf(k) ? dur(quiet) + ' sessiz, sınır ' + dur(k.limit || k.base) : k.doing + (k.chars ? ', ' + fmt(k.chars) + ' karakter' : ''))) : null));
   }));
 }
 const CELL = {none: 'bitmedi', wait: 'bekliyor', wait2: 'düzeltilecek', analist: 'analist', verifier: 'verifier', ok: 'onaylı', review: 'incele', error: 'hata'};
@@ -768,7 +769,7 @@ function drawBar() {
   show('d-approve', t.st === 'review' && !wait || m.approved, stuck || (!m.approved && (!box.d || !!d.locked))); $('d-approve').textContent = m.approved ? 'Onayı geri al' : 'Onayla';
   show('d-check', S.end && d.recheck, box.busy); show('d-restore', S.end && m.edited, box.busy); show('d-again', wait || why, wait || box.busy);
   // mavi yalniz yapilacak asil is buysa: yeni bilgi veya model var, test hatali, yarim kalmis ya da modeli susmus
-  const silent = open().some(k => k.key === t.key && nowT() - k.seen > HUSH);
+  const silent = open().some(k => k.key === t.key && nowT() - k.seen > hushOf(k));
   $('d-again').classList.toggle('primary', !wait && (!!fresh || t.st === 'error' || silent || !!S.end && !result));
   $('d-again').textContent = wait ? 'Yeniden başlatma sırada' : t.st === 'wait' && !S.end ? 'Hemen başlat' : why;
   if (!n.firstChild) { n.innerHTML = NOTE_ICON; n.append(el('span')); }

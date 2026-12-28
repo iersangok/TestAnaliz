@@ -15,7 +15,7 @@ import os
 import re
 import sys
 import time
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'agent'))
@@ -24,6 +24,7 @@ import agentic  # noqa: E402
 import card_info  # noqa: E402
 import evidence  # noqa: E402
 import live  # noqa: E402
+import restarts as restarts_mod  # noqa: E402
 import runner  # noqa: E402
 import validate  # noqa: E402
 
@@ -139,6 +140,54 @@ def _announce(card, tests, cfg, workers):
               timeouts={r: c.get('timeout') for r, c in roles.items()})
 
 
+def _process(card, key, cfg, failed, force=False, restart=False):
+    """Tek testin analizi. Donen: yeni sonuc yazildi mi? Hata, kosuyu durdurmaz."""
+    t0 = time.time()
+    try:
+        res = (agentic.restart_test(card, key, cfg) if restart else
+               agentic.run_test(card, key.split('__')[0], key, cfg, force=force, result_key=key))
+    except live.Aborted:
+        raise
+    except Exception as e:
+        old = agentic._read_result(card, key) if restart else None
+        kept = None if not old or old.get('incomplete') else 'review' if agentic.needs_repair(
+            old.get('deterministic_issues'), old.get('verifier')) else 'ok'
+        if not kept:
+            failed[key] = e
+        live.emit('test_error', key=key, error=str(e)[:300], kept=kept)
+        print('  %-7s HATA %s%s' % (key, str(e)[:180], ' (eski sonuc duruyor)' if kept else ''), flush=True)
+        return False
+    failed.pop(key, None)
+    print('  %-7s %5.1fs det=%d ver=%s %s' % (
+        key, time.time() - t0, len(res.get('deterministic_issues') or []),
+        'PASS' if (res.get('verifier') or {}).get('pass') else 'FAIL',
+        ((res.get('analysis') or {}).get('facts') or {}).get('value_text') or ''), flush=True)
+    return True
+
+
+def _analyze(todo, redo, run, workers, restarts):
+    """Testleri paralel isler. redo: bastan analiz edilecekler. Kosu surerken yeniden baslatilan test
+    siradaki bos kanala girer; o anda isleniyorsa gecisi kesilmistir ve hemen bastan baslar."""
+    todo, redo, running = list(todo), set(redo), {}
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        while todo or running:
+            while todo and len(running) < workers:
+                key = todo.pop(0)
+                running[ex.submit(run, key, restart=key in redo)] = key
+                redo.discard(key)
+            done = wait(running, timeout=restarts.poll(), return_when=FIRST_COMPLETED).done
+            for key in restarts.take():
+                redo.add(key)
+                if key not in running.values():
+                    todo = [key] + [k for k in todo if k != key]
+            for fut in done:
+                key = running.pop(fut)
+                if key in redo:
+                    todo.insert(0, key)
+                else:
+                    fut.result()
+
+
 def main():
     live.start()
     try:
@@ -166,6 +215,9 @@ def _main():
     ap.add_argument('--render-only', action='store_true', help='cache/resultstan yeniden render et')
     ap.add_argument('--no-render', action='store_true', help='kosum sonunda md render etme (paralel kosum)')
     ap.add_argument('--force', action='store_true')
+    ap.add_argument('--restart', default=None,
+                    help='virgulle ic anahtarlar: yalniz bunlari bastan analiz et; --tests icindeki '
+                         'diger testlerin kayitli sonucu kullanilir')
     ap.add_argument('--workers', type=int, default=0,
                     help='ayni anda islenen test sayisi (varsayilan: TEST_WORKERS veya 6)')
     ap.add_argument('--no-card-context', action='store_true',
@@ -197,7 +249,11 @@ def _main():
         cfg['card_context'] = 0
     all_val = []
     failures = 0
+    only = [k for k in (args.restart or '').split(',') if k]
+    events = os.environ.get('TESTANALIZ_EVENTS')
+    restarts = restarts_mod.Restarts(os.path.join(os.path.dirname(events), 'restart') if events else None)
     for card in cards:
+        failed, renew = {}, set(only) if only else None
         print('== CARD %s ==' % card)
         if args.tests:
             raw_tests = [t.strip() for t in args.tests.split(',') if t.strip()]
@@ -224,114 +280,119 @@ def _main():
                     for job in jobs:
                         job.result()
             live.emit('stage', name='test')
-            todo = []
+            todo = [k for k in only if k in tests]
             for t in tests:
                 cc = evidence.condition_card(card, t.split('__')[0], t)
                 if cc.get('error'):
-                    failures += 1
+                    failed[t] = cc['error']
                     live.emit('test_error', key=t, error=cc['error'])
                     print('  %-7s HATA %s' % (t, cc['error']))
                     continue
                 old = None if args.force else agentic.load_cached(card, t, cc)
-                if old is None or old.get('incomplete'):
-                    todo.append(t)
-                else:
+                if old is not None and not old.get('incomplete'):
                     live.emit('test', key=t, rounds=old.get('repair_rounds') or 0, cached=True,
                               ok=not agentic.needs_repair(old.get('deterministic_issues'),
                                                           old.get('verifier')))
+                elif not only:
+                    todo.append(t)
+                elif t not in only:
+                    live.emit('skipped', key=t)
+                if t in only:
+                    live.emit('restart', key=t, running=False)
             print('  %d test kayitli, %d test islenecek (paralel %d)' % (
                 len(tests) - len(todo), len(todo), workers))
             if args.max_tests and len(todo) > args.max_tests:
                 print('  (max-tests: ilk %d test islenecek)' % args.max_tests)
                 todo = todo[:args.max_tests]
 
-            def _one(t):
-                t0 = time.time()
-                res = agentic.run_test(card, t.split('__')[0], t, cfg, force=args.force,
-                                       result_key=t)
-                return res, time.time() - t0
+            def run(key, restart=True):
+                return _process(card, key, cfg, failed, force=args.force, restart=restart)
+            restarts.run = run
+            asked = restarts.take()
+            _analyze(asked + [t for t in todo if t not in asked], asked + only, run, workers, restarts)
 
-            with ThreadPoolExecutor(max_workers=workers) as ex:
-                futs = {ex.submit(_one, t): t for t in todo}
-                for fut in as_completed(futs):
-                    t = futs[fut]
+        while True:
+            if not args.render_only:
+                # eksik kalan
+                done = set(os.path.splitext(os.path.basename(p))[0]
+                           for p in glob.glob(os.path.join(agentic.RESULTS, str(card), '*.json')))
+                missing = [t for t in tests if t not in done]
+                print('  ilerleme: %d/%d tamam' % (len(tests) - len(missing), len(tests)))
+                if not args.no_block_controller:
+                    live.emit('stage', name='blok')
                     try:
-                        res, sec = fut.result()
+                        import block_controller as _bc
+                        while True:
+                            _bc.audit_card(card, cfg, only_keys=tests, restarts=restarts, renew=renew)
+                            if not restarts.unaudited:
+                                break
+                            # sonucu ilk kez olusan test icin bloklar yeniden kurulur; digerleri kayitli
+                            renew = renew and renew | set(restarts.unaudited)
+                            restarts.unaudited = []
                     except Exception as e:
-                        failures += 1
-                        live.emit('test_error', key=t, error=str(e)[:300])
-                        print('  %-7s HATA %s' % (t, str(e)[:180]), flush=True)
-                        continue
-                    a = res.get('analysis') or {}
-                    print('  %-7s %5.1fs det=%d ver=%s %s' % (
-                        t, sec, len(res.get('deterministic_issues') or []),
-                        'PASS' if (res.get('verifier') or {}).get('pass') else 'FAIL',
-                        (a.get('facts') or {}).get('value_text') or ''), flush=True)
-            # eksik kalan
-            done = set(os.path.splitext(os.path.basename(p))[0]
-                       for p in glob.glob(os.path.join(agentic.RESULTS, str(card), '*.json')))
-            missing = [t for t in tests if t not in done]
-            print('  ilerleme: %d/%d tamam' % (len(tests) - len(missing), len(tests)))
-            if not args.no_block_controller:
-                live.emit('stage', name='blok')
-                try:
-                    import block_controller as _bc
-                    _bc.audit_card(card, cfg, only_keys=tests)
-                except Exception as e:
-                    live.emit('error', where='blok', error=str(e)[:300])
-                    print('  BLOK-DENETLEYICI HATA %s' % str(e)[:200])
+                        live.emit('error', where='blok', error=str(e)[:300])
+                        print('  BLOK-DENETLEYICI HATA %s' % str(e)[:200])
 
-        if not (args.render_only or args.no_render):
-            live.emit('stage', name='son')
-        results = load_results(card, order_index=idx)
-        val = None
-        golden_p = os.path.join(ROOT, 'agent', 'golden', '%s.json' % card)
-        if not args.no_validate and os.path.exists(golden_p):
-            try:
-                val = validate.validate_card(card, results)
-                all_val.append(val)
-                print('  DOGRULUK %.1f%% (%d/%d golden test >=95%%)' % (
-                    val['accuracy'] * 100, val['passed'], val['count']))
-                if val['state_count']:
-                    print('  DURUM %d/%d testte beklenen kart durumu analizde geciyor' % (
-                        val['state_passed'], val['state_count']))
+            if not (args.render_only or args.no_render):
+                live.emit('stage', name='son')
+            results = load_results(card, order_index=idx)
+            val = None
+            golden_p = os.path.join(ROOT, 'agent', 'golden', '%s.json' % card)
+            if not args.no_validate and os.path.exists(golden_p):
+                try:
+                    val = validate.validate_card(card, results)
+                    print('  DOGRULUK %.1f%% (%d/%d golden test >=95%%)' % (
+                        val['accuracy'] * 100, val['passed'], val['count']))
+                    if val['state_count']:
+                        print('  DURUM %d/%d testte beklenen kart durumu analizde geciyor' % (
+                            val['state_passed'], val['state_count']))
+                        for d in val['details']:
+                            if d['state']:
+                                print('    DURUM EKSIK %s: %s' % (d['test'], d['state']))
                     for d in val['details']:
-                        if d['state']:
-                            print('    DURUM EKSIK %s: %s' % (d['test'], d['state']))
-                for d in val['details']:
-                    if d['score'] < 0.95:
-                        print('    FAIL %s %.0f%% %s' % (d['test'], d['score'] * 100,
-                                                         '; '.join(d['reasons'])))
-            except Exception as e:
-                print('  VALIDATE HATA %s' % str(e)[:200])
-        elif not args.no_validate:
-            print('  (golden yok; dogruluk skoru atlandi)')
-        dang = integrity_report(card, results)
-        if dang:
-            n = sum(len(v) for v in dang.values())
-            print('  BUTUNLUK: %d sarkan test-id (%d kayit). ornek: %s' % (
-                n, len(dang), list(dang.items())[:3]))
-        else:
-            print('  BUTUNLUK: Q5/Q6 sarkan test-id yok')
-        if not args.no_render:
-            import final_control
-            doc = final_control.finalize(
-                card, cfg, lambda: load_results(card), agentic.load_synthesis(card), val,
-                workers=workers, ai=not (args.render_only or args.no_final_control))
-            fc = doc['final_control']
-            live.emit('report', status=doc['status'], counts=doc['counts'],
-                      edits=len(fc['applied_edits']), rejected=len(fc['rejected_edits']),
-                      errors=fc['errors'], reviewed=fc['reviewed'], handoff=doc['handoff'], paths=doc['paths'],
-                      review={t['key']: t['review_reasons'] for t in doc['tests']
-                              if t['review_reasons']},
-                      accuracy=round(val['accuracy'] * 100, 1) if val else None)
-            print('  SON KONTROL: %s; %d test, %d incelenecek, %d eksik; %d duzeltme, %d ret%s' % (
-                doc['status'], doc['counts']['tests'], doc['counts']['needs_review'],
-                doc['counts']['missing'], len(fc['applied_edits']), len(fc['rejected_edits']),
-                '' if fc['reviewed'] else ' (AI son kontrolu yapilmadi)'))
-            for e in fc['errors']:
-                print('    HATA %s' % e)
-            print('  yazildi:', ', '.join(doc['paths']))
+                        if d['score'] < 0.95:
+                            print('    FAIL %s %.0f%% %s' % (d['test'], d['score'] * 100,
+                                                             '; '.join(d['reasons'])))
+                except Exception as e:
+                    print('  VALIDATE HATA %s' % str(e)[:200])
+            elif not args.no_validate:
+                print('  (golden yok; dogruluk skoru atlandi)')
+            dang = integrity_report(card, results)
+            if dang:
+                n = sum(len(v) for v in dang.values())
+                print('  BUTUNLUK: %d sarkan test-id (%d kayit). ornek: %s' % (
+                    n, len(dang), list(dang.items())[:3]))
+            else:
+                print('  BUTUNLUK: Q5/Q6 sarkan test-id yok')
+            if not args.no_render:
+                import final_control
+                doc = final_control.finalize(
+                    card, cfg, lambda: load_results(card), agentic.load_synthesis(card), val,
+                    workers=workers, ai=not (args.render_only or args.no_final_control))
+                fc = doc['final_control']
+                live.emit('report', status=doc['status'], counts=doc['counts'],
+                          edits=len(fc['applied_edits']), rejected=len(fc['rejected_edits']),
+                          errors=fc['errors'], reviewed=fc['reviewed'], handoff=doc['handoff'], paths=doc['paths'],
+                          review={t['key']: t['review_reasons'] for t in doc['tests']
+                                  if t['review_reasons']},
+                          accuracy=round(val['accuracy'] * 100, 1) if val else None)
+                print('  SON KONTROL: %s; %d test, %d incelenecek, %d eksik; %d duzeltme, %d ret%s' % (
+                    doc['status'], doc['counts']['tests'], doc['counts']['needs_review'],
+                    doc['counts']['missing'], len(fc['applied_edits']), len(fc['rejected_edits']),
+                    '' if fc['reviewed'] else ' (AI son kontrolu yapilmadi)'))
+                for e in fc['errors']:
+                    print('    HATA %s' % e)
+                print('  yazildi:', ', '.join(doc['paths']))
+            if card != cards[-1] or restarts.close():
+                break
+            # rapor hazirlanirken yeniden baslatilan testler: analiz, blok ve son kontrol tekrar
+            asked = restarts.take()
+            renew = renew and renew | set(asked)
+            live.emit('stage', name='test')
+            _analyze(asked, asked, run, workers, restarts)
+        if val:
+            all_val.append(val)
+        failures += len(failed)
         for name, u in runner.usage_report(reset=True).items():
             print('  TOKEN %-18s cagri=%d en buyuk girdi=%d toplam girdi=%d toplam cikti=%d%s' % (
                 name, u['calls'], u['max_input'], u['input'], u['output'],

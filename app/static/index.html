@@ -75,17 +75,18 @@
     <div class="scopehead">
       <h2>Paralel kanallar</h2>
       <div id="legend" class="legend"></div>
+      <div class="pan"><button id="p-now" hidden></button><button id="p-back" aria-label="Geçmişe kaydır" title="Geçmişe kaydır">◀</button><button id="p-fwd" aria-label="İleri kaydır" title="İleri kaydır">▶</button></div>
       <label>Zaman / bölme <select id="div">
         <option value="0">Otomatik</option><option value="2">2 sn</option><option value="5">5 sn</option>
         <option value="15">15 sn</option><option value="60">1 dk</option><option value="300">5 dk</option>
         <option value="1800">30 dk</option></select></label>
     </div>
-    <div class="scopebody"><div class="trace"><canvas id="trace" role="img" aria-label="Paralel kanalların zaman çizelgesi. Aynı bilgi sağdaki listede yazılıdır."></canvas></div><ol id="lanes" class="lanes"></ol></div>
+    <div class="scopebody"><div class="trace"><canvas id="trace" role="img" aria-label="Paralel kanalların zaman çizelgesi. Aynı bilgi sağdaki listede ve Model terminali sekmesinde yazılıdır." title="Teste basınca modelin yazdığı açılır. Geçmişe bakmak için sola sağa sürükleyin."></canvas></div><ol id="lanes" class="lanes"></ol></div>
   </section>
   <section class="lower panel">
     <div class="tabbar"><div id="tabbar" role="tablist" aria-label="Koşu ayrıntısı">
       <button role="tab" id="tab-tests" data-tab="tests" aria-controls="pane-tests">Testler</button>
-      <button role="tab" id="tab-model" data-tab="model" aria-controls="pane-model">Modelin yazdığı</button>
+      <button role="tab" id="tab-model" data-tab="model" aria-controls="pane-model">Model terminali</button>
       <button role="tab" id="tab-log" data-tab="log" aria-controls="pane-log">Olaylar</button></div>
       <button id="last-ev" title="Son olay. Tıklayınca olaylar açılır."></button></div>
     <div id="pane-tests" role="tabpanel" aria-labelledby="tab-tests"><div class="phead"><span id="m-count" class="muted"></span><div id="m-key" class="legend"></div></div><div id="matrix"></div></div>
@@ -144,7 +145,9 @@
   <p id="n-refs" class="muted"></p><p id="n-warn" class="muted"></p>
   <div class="nfoot"><span id="n-state" class="msg" role="status"></span><button id="n-close" class="primary">Tamam</button></div>
 </dialog>
-<dialog id="drawer" aria-label="Test ayrıntısı"><button id="d-close" class="link">Kapat</button><div id="d-body"></div></dialog>
+<dialog id="drawer" aria-label="Test ayrıntısı"><button id="d-close" class="link">Kapat</button>
+  <div class="dbar"><button id="d-again" class="primary"></button><button id="d-note"></button></div><p id="d-state" class="muted"></p><p id="d-msg" class="msg" role="status"></p>
+  <div id="d-body"></div></dialog>
 <script src="scope.js"></script>
 <script src="app.js"></script>
 </body>

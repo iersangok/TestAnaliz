@@ -72,6 +72,12 @@ def text(card, key=''):
     return _RUN[card]['tests'].get(key, '') if key else _RUN[card]['text']
 
 
+def refresh(card, key):
+    """Test kosu surerken yeniden baslatildi: o testin metni diskteki son haliyle degisir."""
+    text(card)
+    _RUN[str(card)]['tests'][key] = read(card, key)
+
+
 def key_of(cc):
     """condition_card hangi teste ait? (ic anahtar)"""
     pair = (str(cc.get('test') or ''), str((cc.get('occurrence') or {}).get('description') or ''))

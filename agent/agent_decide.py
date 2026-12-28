@@ -150,6 +150,7 @@ def _read_stream(resp, limit):
     text, think, args, think_key, calls, finish, usage = "", "", "", "reasoning_content", {}, None, None
     done, seen = False, time.monotonic()
     for raw in resp.iter_lines():
+        live.check()
         if not raw.startswith(b"data:"):    # ara sunucunun "bagli kal" satiri veri sayilmaz
             if time.monotonic() - seen > limit:
                 raise requests.Timeout("model sure sinirinda veri gondermedi")
@@ -234,9 +235,12 @@ def _timed_post(cfg, payload, limit, stream, attempt):
     """Istegi yapar ve suresini kaydeder (icerik yazilmaz); sinirlar bu veriyle ayarlanir."""
     t0, status, usage = time.time(), "hata", {}
     try:
-        data = _post(cfg, payload, limit, stream)
+        data = live.interruptible(_post, cfg, payload, limit, stream)
         status, usage = "tamam", data.get("usage") or {}
         return data
+    except live.Aborted:
+        status = "kesildi"
+        raise
     except Exception as e:
         status = "zaman_asimi" if _is_timeout(e) else "hata"
         raise
@@ -293,7 +297,7 @@ def chat(cfg, messages, max_tokens=None, temperature=0.0, extra=None, timeout=No
         if attempt <= cfg["max_retries"]:
             live.step("retry", attempt=attempt + 1, late=late, limit=limit,
                       error=redact(cfg, last)[:200])
-            time.sleep(min(30, 2 * attempt))
+            live.pause(min(30, 2 * attempt))
     raise RuntimeError("API hatasi (tum denemeler): %s" % redact(cfg, last))
 
 

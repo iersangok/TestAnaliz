@@ -396,14 +396,19 @@ def start_run(d, port):
             args += ['--exact-keys', '--tests', ','.join(tests)]
         else:
             args.append('--all-numbered')
-        if demo:
+        again = d.get('restart')        # yalniz bu test islenir, digerleri kayitli haliyle ekranda durur
+        if again:
+            if again not in (tests or known):
+                raise Bad('Test bulunamadı.', 404)
+            args += ['--restart', again]
+        elif demo:
             demo_model.reset()
             shutil.rmtree(DEMO_OUTPUT, ignore_errors=True)
-        if d.get('force') or demo:
+        if (d.get('force') or demo) and not again:
             args.append('--force')
         rid = time.strftime('%Y%m%d-%H%M%S') + '-' + uuid.uuid4().hex[:4]
         rd = os.path.join(runs_dir(), rid)
-        os.makedirs(rd)
+        os.makedirs(os.path.join(rd, 'restart'))        # kosu surerken yeniden baslatma istekleri
         env['TESTANALIZ_EVENTS'] = os.path.join(rd, 'events.jsonl')
         open(env['TESTANALIZ_EVENTS'], 'w').close()
         flags = {}
@@ -421,6 +426,24 @@ def start_run(d, port):
         keystore.write_json(os.path.join(rd, 'meta.json'), {
             'id': rid, 'card': card, 'demo': demo, 'started': time.time()})
     return {'id': rid}
+
+
+def restart_test(d, port):
+    """Tek testi bastan analiz ettirir: analiz suruyorsa ona iletilir, surmuyorsa yeni kosu acilir."""
+    card, key, demo = safe(d.get('card'), 'kart numarası'), safe(d.get('test'), 'test'), bool(d.get('demo'))
+    cur = latest_run()
+    if not cur or not cur['alive']:
+        return dict(start_run({'card': card, 'demo': demo, 'tests': d.get('tests') or [key], 'restart': key},
+                              port), started=True)
+    if cur['card'] != card or cur['demo'] != demo:
+        raise Bad('Şu an başka bir analiz sürüyor (%s). O bitince yeniden başlatabilirsiniz.' % cur['card'], 409)
+    if key not in {t['key'] for t in card_tests(card)['tests']}:
+        raise Bad('Test bulunamadı.', 404)
+    try:
+        open(os.path.join(runs_dir(), cur['id'], 'restart', key), 'w').close()
+    except OSError:         # motor klasoru sildi: artik istek almiyor
+        raise Bad('Analiz şu an kapanıyor. Birkaç saniye sonra yeniden deneyin.', 409) from None
+    return {'id': cur['id'], 'started': False}
 
 
 def stop_run(rid):
@@ -622,6 +645,7 @@ class Handler(BaseHTTPRequestHandler):
               '/api/card_info': lambda: card_details(safe(d.get('card'), 'kart numarası'), d.get('text') or '',
                                                      str(d.get('test') or '')),
               '/api/start': lambda: start_run(d, port),
+              '/api/restart': lambda: restart_test(d, port),
               '/api/stop': lambda: stop_run(safe(d.get('id'), 'koşu'))}.get(self.path)
         if not fn:
             raise Bad('Bulunamadı.', 404)

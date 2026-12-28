@@ -135,3 +135,16 @@ def test_extra_closing_bracket_does_not_lose_the_analysis():
     assert runner.extract_json('{"q4": [{"ref": "C9"}}], "q5": ["a"]}') == {'q4': [{'ref': 'C9'}], 'q5': ['a']}
     assert runner.extract_json('{"q4": [{"ref": "C9"') is None          # yarim cevap kurtarilmaz
     assert runner.extract_json('{"a": 1} {"b": 2}') is None
+
+
+def test_card_summary_is_asked_again_after_broken_json(monkeypatch, data):
+    seen = []
+
+    def chat(cfg, messages, **kw):
+        seen.append(messages[-1]['content'])
+        if len(seen) == 1:
+            return {'choices': [{'message': {'content': '{"working_logic_md": "yarım'}}]}
+        return reply({'working_logic_md': 'tamam'})
+    monkeypatch.setattr(runner, 'chat', chat)
+    assert agentic.synthesize(DEMO, {}, force=True)['working_logic_md'] == 'tamam'
+    assert len(seen) == 2 and 'kullanilamadi' in seen[1]

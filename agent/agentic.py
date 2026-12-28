@@ -1131,11 +1131,17 @@ def synthesize(card, cfg, force=False):
         user = ('KART-SPESIFIK SAHA NOTU (operasyon gercegi; yorumda esas al):\n' + note +
                 '\n\n' + user)
     logp = os.path.join(WORK, str(card), '_card_synthesis.jsonl')
-    with live.task('on_analiz'):
-        content = runner.run_tool_loop(
-            cfg, system_prompt('card_synthesis_system.md'), user, [], {}, max_rounds=1,
-            log_path=logp, max_tokens=int((cfg or {}).get('synthesis_tokens', SYNTHESIS_TOKENS)))
-    syn = runner.extract_json(content)
+    ask, syn = user, None
+    for _ in range(2):       # ozet butun testlere gider; bozuk JSON icin bir kez daha sorulur
+        with live.task('on_analiz'):
+            content = runner.run_tool_loop(
+                cfg, system_prompt('card_synthesis_system.md'), ask, [], {}, max_rounds=1,
+                log_path=logp, max_tokens=int((cfg or {}).get('synthesis_tokens', SYNTHESIS_TOKENS)))
+        syn = runner.extract_json(content)
+        if isinstance(syn, dict) and syn.get('working_logic_md'):
+            break
+        ask = user + '\nOnceki cevabin kullanilamadi (%s). Yalniz istenen JSON alanlarini dondur.' % (
+            runner.json_error(content) or 'working_logic_md yok')
     if not isinstance(syn, dict) or not syn.get('working_logic_md'):
         print('  UYARI: kart ozeti uretilemedi; kaydedilmedi, sonraki kosuda denenecek')
         return {}

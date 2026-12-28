@@ -634,6 +634,7 @@ def component_context(card, ref):
         'block_components': (block.get('components') or [])[:40],
         'pins': pins,
         'nets': nets,
+        'normal_gerilim': expected_rails(card, nets),
         'neighbor_refs': neighbors[:40],
         'test_point': _is_test_point(c, key),
         'populated': comp.get('pop'),
@@ -1448,6 +1449,115 @@ def forbidden_for(mode):
     return base
 
 
+def expected_dc(card, net):
+    """Rayin sematik analizdeki normal gerilimi ('3.3 V ±3%'); test limiti degildir."""
+    c = card_obj(card)
+    tree, rail = c.ptree.get(net) or {}, c.rails.get(net) or {}
+    volts = tree.get('expected_voltage')
+    volts = rail.get('nominal_voltage') if volts is None else volts
+    if volts is None or _is_ground_net(net):
+        return ''
+    text = str(volts) if re.search(r'[A-Za-z]', str(volts)) else '%s V' % volts
+    return ' '.join(x for x in (text, str(tree.get('tolerance') or '')) if x)
+
+
+def expected_rails(card, nets):
+    rows = {n: expected_dc(card, n) for n in nets or []}
+    return {n: v for n, v in rows.items() if v}
+
+
+_DC_SHORT = re.compile(r'fuse|sigorta|inductor|bobin|ferrit|jumper', re.I)
+_PROGRAMMABLE = re.compile(r'fpga|cpld|\bsoc\b|\bmcu\b|\bdsp\b|microcontroller|microprocessor'
+                           r'|processor|mikrodenetleyici|mikroi[sş]lemci|i[sş]lemci', re.I)
+
+
+def _series(comp, net):
+    """Iki uclu seri eleman -> (obur ag, tur). Topraga giden veya seri olmayan elemanda None."""
+    nets = [n for n in (comp.get('pins') or {}).values() if n]
+    if len(nets) != 2 or nets[0] == nets[1] or comp.get('pop') is False:
+        return None
+    other = nets[0] if nets[1] == net else nets[1]
+    typ = str(comp.get('type') or '')
+    if _is_ground_net(other):
+        return None
+    if _DC_SHORT.search(typ):
+        return other, 'dc_kisa'
+    if 'resistor' in typ.lower():
+        zero = re.match(r'0*[.,]?0*\s*(r|ohm|Ω)?$|0?[.,]\d+\s*(r|ohm|Ω)?$|0?r0*\d+$|\d+\s*m(r|ohm|Ω)$',
+                        str(comp.get('value') or '-').strip(), re.I)
+        return other, 'dc_kisa' if zero else 'direnc'
+    if 'diode' in typ.lower():
+        return other, 'diyot'
+    return None
+
+
+def short_nodes(card, nets, limit=40):
+    """Kisa devre aranan her ag icin: tek dugumdeki malzemeler ve aga seri bagli elemanlar."""
+    c, out = card_obj(card), []
+    for net in nets or []:
+        members = c.nets.get(net) or []
+        if _is_ground_net(net) or len(members) < 2:
+            continue
+        series = []
+        for ref in dict.fromkeys(str(r) for r, _p in members):
+            hop = _series(c.comp.get(ref) or {}, net)
+            if hop:
+                series.append({'ref': ref, 'karsi_ag': hop[0], 'tur': hop[1]})
+        out.append({'ag': net, 'tek_dugum': ['%s.%s' % (r, p) for r, p in members][:limit],
+                    'seri': series[:limit]})
+    return out
+
+
+def load_path(card, nets, limit=40):
+    """Olculen akimin gectigi seri elemanlar, besledigi raylar ve raylardaki aktif yukler."""
+    c = card_obj(card)
+    start = [n for n in nets or [] if not _is_ground_net(n)]
+    sources = {rail: set(re.findall(r'(?<![A-Za-z0-9_.])([A-Z]{1,4}\d{1,5})(?![A-Za-z0-9])',
+                                    str((tree or {}).get('source') or '')))
+               for rail, tree in (c.ptree or {}).items()}
+    # rayi ureten taraf yuk degildir; oraya geri yurunmez
+    done = set().union(*(sources.get(n, set()) for n in start)) if start else set()
+    reached, series, supplies = list(start), [], []
+    for net in reached:
+        for ref in dict.fromkeys(str(r) for r, _p in c.nets.get(net) or []):
+            comp = c.comp.get(ref) or {}
+            hop = _series(comp, net)
+            if ref in done or not hop or hop[1] == 'direnc':
+                continue
+            done.add(ref)
+            if hop[0] not in reached:
+                reached.append(hop[0])
+                series.append({'ref': ref, 'giris': net, 'cikis': hop[0]})
+        for rail, refs in sources.items():
+            feeders = [r for r in sorted(refs) if (c.comp.get(r) or {}).get('category') == 'ic'
+                       and net in ((c.comp.get(r) or {}).get('pins') or {}).values()]
+            if rail not in reached and feeders:
+                reached.append(rail)
+                done |= refs
+                supplies.append({'ref': feeders[0], 'giris': net, 'cikis': rail})
+    loads = {}
+    for net in reached:
+        if net not in c.rails and net not in c.ptree and net not in start:
+            continue
+        for ref, _pin in c.nets.get(net) or []:
+            comp = c.comp.get(str(ref)) or {}
+            if (comp.get('category') == 'ic' and comp.get('pop') is not False
+                    and str(ref) not in sources.get(net, ())):
+                loads.setdefault(str(ref), []).append(net)
+    rows = [{'ref': r, 'raylar': sorted(set(n)), 'rol': (c.comp[r].get('role') or '')[:120],
+             **({'yazilimla_calisir': True} if _PROGRAMMABLE.search(
+                 '%s %s' % (c.comp[r].get('type'), c.comp[r].get('role'))) else {})}
+            for r, n in loads.items()]
+    rows.sort(key=lambda x: not x.get('yazilimla_calisir'))
+    chain = []
+    if supplies:         # olcum noktasindan ilk regulatore kadar
+        chain, net = [supplies[0]['ref']], supplies[0]['giris']
+        for row in reversed(series):
+            if row['cikis'] == net:
+                chain, net = [row['ref']] + chain, row['giris']
+    return {'zincir': chain, 'seri': series[:limit], 'ureten': supplies[:limit], 'yukler': rows[:limit]}
+
+
 def schematic_hints(card, nets, limit=6):
     """Sematik analizin bu netler icin yazdigi beklenen deger ve ariza ipuclari."""
     c = card_obj(card)
@@ -1674,6 +1784,8 @@ def condition_card(card, test, occurrence=None):
         'intent': intent_of(step, facts, seq),
         'namesake_refs': namesake,
         'power': power,
+        **({'short_nodes': short_nodes(card, nets)} if mode == 'unpowered_resistance' else {}),
+        **({'load_path': load_path(card, nets)} if mode == 'current' else {}),
         'flow': flow,
         'prior_tests': prior,
         **({'context_nets': context_nets} if context_nets else {}),

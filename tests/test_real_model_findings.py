@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Gercek modelle uctan uca denemede gorulen hatalar."""
 import json
+import os
 import re
 
 import pytest
@@ -178,3 +179,78 @@ def test_final_control_sees_both_limits_of_a_conflict(monkeypatch):
     final_control._review_chunk('90000002', {}, 0, rows)
     assert '2.2' in json.dumps(seen['rows'][0]['limit_celiskisi'])
     assert 'limit_celiskisi' not in seen['rows'][1]
+
+
+@pytest.mark.parametrize('step, bad', [
+    ("Malzemeleri tek tek lehim pad'lerinden ölç: C6, C7 ve C8 için pin 1 ile pin 2 arasını ölç.", True),
+    ('C6, C7 ve C8 için pin 1 ile GND arasını ölç. Düşük değer veren malzeme şüphelidir.', True),
+    ('C6, C7 ve C8 için pin 1 noktalarını mili-ohm ile tek tek ölç; en düşük okuma en yakındır.', False),
+    ('C6, C7 ve C8 çevresini tek tek gözle kontrol et.', False),
+    ('U2 pin 1 yükünü değerlendir. Bu adım yalnızca diğer adımlar sonuç vermezse yapılır.', False)])
+def test_parallel_parts_are_not_picked_by_measuring_each(step, bad):
+    assert bool(agentic.same_node_issues('90000002', [step])) == bad
+
+
+def test_rail_normal_voltage_reaches_the_analyst():
+    _defs, impl, ledger = agentic._tools('90000002')
+    assert impl['get_component'](ref='U5')['normal_gerilim'] == {'/3V3': '3.3 V ±3%'}
+    assert impl['get_net'](net='/3V3')['normal_gerilim'] == '3.3 V ±3%'
+    assert impl['get_net'](net='/TX_TTL')['normal_gerilim'] == ''
+    assert ledger[0]['result']['normal_gerilim'] and ledger[1]['result']['normal_gerilim']
+
+
+def test_current_path_reaches_the_loads():
+    path = evidence.condition_card('90000002', '9002')['load_path']
+    assert [x['ref'] for x in path['seri']][:2] == ['F1', 'D1']
+    assert [x['ref'] for x in path['ureten']] == ['U1', 'U2', 'U3']
+    assert path['yukler'][0]['ref'] == 'U4' and path['yukler'][0]['yazilimla_calisir']
+    # akimin geldigi tarafa geri yurunmez
+    refs = {x['ref'] for x in evidence.load_path('90000002', ['/3V3'])['seri']}
+    assert not refs & {'L1', 'L2', 'F1', 'D1'}
+
+
+def test_short_nodes_tell_what_can_be_separated():
+    node, = evidence.condition_card('90000002', '1003')['short_nodes']
+    assert {'C6.1', 'C7.1', 'U2.4', 'U4.A2'} <= set(node['tek_dugum'])
+    kinds = {x['ref']: x['tur'] for x in node['seri']}
+    assert kinds['FB1'] == kinds['L2'] == 'dc_kisa' and kinds['R5'] == 'direnc' and 'C6' not in kinds
+    assert 'short_nodes' not in evidence.condition_card('90000002', '5001')
+
+
+def test_coverage_of_the_current_path(monkeypatch):
+    def bad(test, refs):
+        return [i['message'] for i in agentic.path_issues(evidence.condition_card('90000002', test), set(refs))]
+    assert 'D1, U1' in bad('2002', ['J1', 'F1'])[0]
+    assert bad('2002', ['F1', 'D1', 'U1']) == [] and bad('2003', ['U1']) == []
+    monkeypatch.setitem(agentic.card_info._RUN, '90000002', 'D1 yerine tel takıldı, U5 kullanılmıyor.')
+    assert 'U1' in bad('2002', ['F1'])[0] and 'D1' not in bad('2002', ['F1'])[0]
+
+
+def test_probe_words_do_not_hide_a_same_node_pick():
+    step = ('En düşük okumayı bulmak için tek tek ölçüm yapın: C1 pin 1 ile GND, C2 pin 1 ile GND. '
+            'D2 her iki prob yönünde okunmalıdır.')
+    assert agentic.same_node_issues('90000002', [step])
+
+
+def test_text_without_turkish_letters_is_sent_back():
+    ascii_text = 'Okuma bandin altindaysa once harici kablo ve prob temasini kontrol edin, sonra olcumu tekrarlayin. ' * 2
+    assert 'ariza kontrol' in agentic.letter_issues({'q5': [ascii_text]})[0]['message']
+    assert agentic.letter_issues({'q5': [ascii_text, 'Ölçün.'], 'q6_prev': 'Kanit yok.'}) == []
+
+
+def test_every_agent_gets_the_shared_role_and_reader():
+    folder = os.path.join(agentic.ROOT, 'agent', 'prompts')
+    names = [n for n in os.listdir(folder) if n.endswith('_system.md')]
+    assert len(names) == 6
+    for name in names:
+        text = agentic.system_prompt(name)
+        own = open(os.path.join(folder, name), encoding='utf-8').read()
+        assert text.startswith(own.splitlines()[0]) and text.count('daha az bilgili mühendisler') == 1
+        assert text.rstrip().endswith(own.rstrip()[-200:])
+
+
+def test_pass_decision_must_be_read_on_the_measured_net():
+    cc = evidence.condition_card('90000002', '1001')
+    bad = lambda *points: agentic.probe_issues(cc, {'facts': {'probe_points': list(points)}})
+    assert '/28V_IN' in bad('J1.1', 'J1.3')[0]['message']        # araya D1 diyodu giriyor
+    assert bad('U1.1', 'J1.3') == bad('J1.3') == bad() == []

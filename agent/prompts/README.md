@@ -2,6 +2,7 @@
 
 Sistem promptları:
 
+- `_ortak.md` — bütün ajanlara eklenen ortak bölüm: tecrübeli mühendis rolü, okuyucu ve Türkçe kuralı
 - `analyst_system.md` — analist kişiliği + Q1–Q6 metodolojisi + kanıt kuralları
 - `verifier_system.md` — bağımsız doğrulama ve `det_reviews` hakemliği
 - `card_synthesis_system.md` — kart seviyesi ön blok sentezi

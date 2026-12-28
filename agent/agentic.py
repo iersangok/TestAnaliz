@@ -38,7 +38,10 @@ def _read(path):
 
 
 def system_prompt(name):
-    return _read(os.path.join(ROOT, 'agent', 'prompts', name))
+    """Ajanin promptu; rol, okuyucu ve dil bolumu (_ortak.md) hepsinde aynidir."""
+    folder = os.path.join(ROOT, 'agent', 'prompts')
+    head, sep, rest = _read(os.path.join(folder, name)).partition('\n## ')
+    return head.rstrip() + '\n\n' + _read(os.path.join(folder, '_ortak.md')).rstrip() + '\n' + sep + rest
 
 
 def _norm(s):
@@ -101,10 +104,10 @@ def _compact_tool(name, res):
             return {'input': res.get('input'), 'resolved_as': 'component',
                     'ref': comp.get('ref'), 'type': comp.get('type'),
                     'block_id': comp.get('block_id'), 'nets': comp.get('nets'),
-                    'pins': comp.get('pins')}
+                    'pins': comp.get('pins'), 'normal_gerilim': comp.get('normal_gerilim')}
         ctx = res.get('context') or {}
         return {'input': res.get('input'), 'net': res.get('net'),
-                'count': ctx.get('count'),
+                'count': ctx.get('count'), 'normal_gerilim': res.get('normal_gerilim'),
                 'members': [(m.get('ref'), m.get('pin'))
                             for m in (ctx.get('members') or [])][:20],
                 'related_rails': (res.get('related_rails') or [])[:10],
@@ -113,7 +116,7 @@ def _compact_tool(name, res):
     if name in ('get_component', 'resolve_ref'):
         return {k: res.get(k) for k in (
             'ref', 'type', 'value', 'block_id', 'block_name', 'nets', 'pins',
-            'test_point', 'error', 'candidates')}
+            'normal_gerilim', 'test_point', 'error', 'candidates')}
     if name == 'get_block':
         return {'block_id': res.get('block_id'), 'name': res.get('name'),
                 'kind': res.get('kind'),
@@ -146,6 +149,7 @@ def _tools(card):
         if not resolved:
             return {'input': raw, 'error': 'net bulunamadi', 'candidates': cands}
         return {'input': raw, 'net': resolved,
+                'normal_gerilim': evidence.expected_dc(card, resolved),
                 'context': evidence.net_context(card, resolved),
                 'related': evidence.related_context(card, resolved),
                 'related_rails': sorted(evidence.related_nets(card, [resolved]))}
@@ -160,6 +164,7 @@ def _tools(card):
         return {'ref': cc.get('ref'), 'type': cc.get('type'), 'value': cc.get('value'),
                 'block_id': cc.get('block_id'), 'block_name': cc.get('block_name'),
                 'nets': cc.get('nets'), 'pins': cc.get('pins'),
+                'normal_gerilim': cc.get('normal_gerilim'),
                 'test_point': cc.get('test_point'), 'neighbor_refs': cc.get('neighbor_refs')}
 
     def get_block(block_id):
@@ -442,10 +447,14 @@ def _joined(card, nets):
 
 
 _PIN_RE = re.compile(r'\b([A-Z]{1,4}\d+)(?:\.(\w+))?\b|\b[Pp]in\s+(\w+)')
-_DIFFERS = re.compile(r'farkli|\bdegil\b|iki (?:deger|okuma) ayni|yalniz(?:ca)?\b')
+# Ayni agdaki malzemelerden birini tek tek olcerek secen adim.
+_PICKS = re.compile(r'(?:dusuk|farkli)(?: \w+)? (?:veren|gosteren|okunan|cikan) \w+|tek tek|ayri ayri'
+                    r'|her birin|hangisi|en dusuk (?:okuma|deger)')
+_PICKS_OK = re.compile(r'ayrilamaz|ayirt edilemez|tek dugum|ayni (?:dugum|ag|net|hat)|mili.?ohm|dort (?:uclu|telli)')
+_DIFFERS = re.compile(r'farkli|\bdegil\b|iki (?:deger|okuma) ayni|yalniz(?:ca)?\b(?=.*\bpin\b)')
 # Ayni dugum oldugunu soyleyen veya hat/lehim kopuklugu arayan adim gecerlidir.
 _SAME_NODE_OK = re.compile(r'ayrilamaz|ayirt edilemez|ayni (?:dugum|ag|net|hat)|kopuk|acik devre'
-                           r'|lehim|sureklilik|iletim|temas|prob')
+                           r'|lehim(?! pad)|sureklilik|iletim|temas|prob|mili.?ohm|dort (?:uclu|telli)')
 
 
 def same_node_issues(card, steps):
@@ -455,20 +464,26 @@ def same_node_issues(card, steps):
     out = []
     for step in steps if isinstance(steps, list) else []:
         step = str(step)
-        if _SAME_NODE_OK.search(evidence._ascii_up(step).lower()):
+        flat = evidence._ascii_up(step).lower()
+        picks = 'olc' in flat and not _PICKS_OK.search(flat)
+        if _SAME_NODE_OK.search(flat) and not picks:
             continue
         parts = re.split(r'(?<=[.;])\s+', step)
         for i, part in enumerate(parts):
-            if not _DIFFERS.search(evidence._ascii_up(part).lower()):
+            low = evidence._ascii_up(part).lower()
+            if not ((_DIFFERS.search(low) and not _SAME_NODE_OK.search(flat))
+                    or (_PICKS.search(low) and picks)):
                 continue
-            nets, ref = {}, None
+            nets, refs, pinned = {}, [], False
             for m in _PIN_RE.finditer(' '.join(parts[max(0, i - 1):i + 1])):
-                if m.group(1):
-                    ref = m.group(1)
+                if m.group(1):       # "C1, C2 ve C3 icin pin 1": pin butun listeye aittir
+                    refs, pinned = ([] if pinned or m.group(2) else refs) + [m.group(1)], False
                 pin = m.group(2) or m.group(3)
-                net = ((comp.get(ref) or {}).get('pins') or {}).get(pin) if pin else None
-                if net and not evidence._is_ground_net(net) and net not in told:
-                    nets.setdefault(net, {})[ref] = pin
+                pinned = pinned or bool(pin)
+                for ref in refs if pin else []:
+                    net = ((comp.get(ref) or {}).get('pins') or {}).get(pin)
+                    if net and not evidence._is_ground_net(net) and net not in told:
+                        nets.setdefault(net, {})[ref] = pin
             hit = next(((n, r) for n, r in nets.items() if len(r) > 1), None)
             if hit:
                 names = ' ve '.join('%s pin %s' % x for x in sorted(hit[1].items()))
@@ -480,6 +495,57 @@ def same_node_issues(card, steps):
                                           'ayrilamayacagini yaz.'})
                 break
     return out
+
+
+def probe_issues(cc, analysis):
+    """Gecme karari olculen agdan degil, seri elemanin obur ucundan mi veriliyor?"""
+    card = cc['card']
+    own = [n for n in cc.get('nets') or [] if not evidence._is_ground_net(n)]
+    pins = evidence.card_obj(card).comp
+    seen = {}
+    for point in (analysis.get('facts') or {}).get('probe_points') or []:
+        ref, _, pin = str(point).partition('.')
+        net = ((pins.get(ref) or {}).get('pins') or {}).get(pin)
+        if net and not evidence._is_ground_net(net):
+            seen[point] = net
+    same = set(own) | _joined(card, own)
+    for net in own:                         # bobin, ferrit ve sigortanin iki ucu DC'de ayni okutur
+        other = [evidence._series(c, net) for c in pins.values() if net in (c.get('pins') or {}).values()]
+        same |= {s[0] for s in other if s and s[1] == 'dc_kisa'}
+    if not own or not seen or set(seen.values()) & same:
+        return []
+    return [{'severity': 'major', 'area': 'topology',
+             'message': 'ana olcum olculen agda degil: %s' % ', '.join('%s (%s)' % x for x in seen.items()),
+             'correction': 'Gecme kararini %s aginin kendi pininden aldir; araya diyot, direnc veya '
+                           'anahtar giren nokta ayni degeri okutmaz.' % ', '.join(own)}]
+
+
+def letter_issues(analysis):
+    """Turkce harf hic kullanilmadan yazilmis uzun metinler."""
+    bad = []
+    for key, name in (('q1', 'testte fiziksel olarak ne yapildigi'), ('q2', 'olculen blok veya ag'),
+                      ('q3', 'testin amaci ve ozeti'), ('q5', 'ariza kontrol sirasi'),
+                      ('q6_prev', 'onceki testlerin etkisi'), ('q6_next', 'sonraki testlerin etkisi')):
+        value = analysis.get(key)
+        text = ' '.join(map(str, value)) if isinstance(value, list) else str(value or '')
+        if sum(c.isalpha() for c in text) >= 100 and not re.search('[çğıöşüÇĞİÖŞÜ]', text):
+            bad.append(name)
+    return [{'severity': 'major', 'area': 'style',
+             'message': 'Turkce harf kullanilmamis: ' + ', '.join(bad),
+             'correction': 'Icerigi degistirmeden metinleri ç, ğ, ı, ö, ş, ü harfleriyle yeniden yaz.'}] if bad else []
+
+
+def path_issues(cc, q4refs):
+    """Akimin gectigi zincirden kontrol edilecek malzemelere alinmayanlari bildirir."""
+    told = card_info.facts(cc['card'])['refs']      # muhendisin degistirdigi malzeme aranmaz
+    need = [r for r in (cc.get('load_path') or {}).get('zincir') or [] if r not in told]
+    missing = [r for r in need if r not in q4refs]
+    if not missing:
+        return []
+    return [{'severity': 'major', 'area': 'topology',
+             'message': 'akim yolundaki %s kontrol edilecek malzemelerde yok' % ', '.join(missing),
+             'correction': 'Akim sirayla %s uzerinden akar; eksik olanlari gerekceleriyle ekle.'
+                           % ', '.join(need)}]
 
 
 def _foreign_context(cc, analysis, q4refs):
@@ -712,6 +778,9 @@ def deterministic_issues(cc, analysis):
                        'message': 'ezber "Oncelik: en ucuz..." cumlesi',
                        'correction': 'Test-spesifik, gerekceli bir oncelik sirasi yaz.'})
     issues += same_node_issues(cc.get('card'), analysis.get('q5'))
+    issues += path_issues(cc, q4refs)
+    issues += letter_issues(analysis)
+    issues += probe_issues(cc, analysis)
     return issues
 
 

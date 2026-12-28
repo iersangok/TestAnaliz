@@ -266,14 +266,15 @@ function drawLog() {
   $('log').replaceChildren(...rows.slice(-500).reverse().map(x => el('li', {class: x.lvl}, el('time', {}, hms(x.t)), el('span', {}, x.text))));
 }
 const hms = t => new Date(t * 1000).toLocaleTimeString('tr', {hour: '2-digit', minute: '2-digit', second: '2-digit'});
+const HUSH = 600;   // sn: model bu kadar susarsa duraksamis sayilir; ic hatta kisa suskunluk olagandir
 function drawLanes(n, h) {
   const now = nowT(), by = new Map(open().map(k => [k.lane, k])), cur = chosen()?.id;
   $('lanes').replaceChildren(...Array.from({length: n}, (_, l) => {
     const k = by.get(l); if (!k) return el('li', {style: 'height:' + h + 'px'}, el('p', {}, 'Kanal ' + (l + 1) + ' boş'));
     const quiet = now - k.seen;
-    return el('li', {style: 'height:' + h + 'px', class: quiet > 60 ? 'quiet' : ''}, el('button', {'aria-pressed': String(k.id === cur), 'data-task': k.id, style: 'border-left-color:var(--' + k.kind + ')'},
-      el('span', {class: 'l1'}, el('b', {class: k.back ? 'backed' : ''}, (k.back ? '← ' : '') + k.label), el('span', {class: quiet > 60 ? 'hush' : ''}, h > 40 ? k.name : quiet > 60 ? dur(Math.floor(quiet / 60) * 60) + ' sessiz' : k.attempt > 1 ? k.attempt + '. deneme' : k.name), el('span', {class: 'num'}, clock(now - k.t0))),
-      h > 40 ? el('small', {class: 'num'}, S.lost ? 'bağlantı yok, son durum' : (k.attempt > 1 ? k.attempt + '. deneme, ' : '') + (quiet > 60 ? dur(quiet) + ' sessiz, sınır ' + dur(k.limit || k.base) : k.doing + (k.chars ? ', ' + fmt(k.chars) + ' karakter' : ''))) : null));
+    return el('li', {style: 'height:' + h + 'px', class: quiet > HUSH ? 'quiet' : ''}, el('button', {'aria-pressed': String(k.id === cur), 'data-task': k.id, style: 'border-left-color:var(--' + k.kind + ')'},
+      el('span', {class: 'l1'}, el('b', {class: k.back ? 'backed' : ''}, (k.back ? '← ' : '') + k.label), el('span', {class: quiet > HUSH ? 'hush' : ''}, h > 40 ? k.name : quiet > HUSH ? dur(Math.floor(quiet / 60) * 60) + ' sessiz' : k.attempt > 1 ? k.attempt + '. deneme' : k.name), el('span', {class: 'num'}, clock(now - k.t0))),
+      h > 40 ? el('small', {class: 'num'}, S.lost ? 'bağlantı yok, son durum' : (k.attempt > 1 ? k.attempt + '. deneme, ' : '') + (quiet > HUSH ? dur(quiet) + ' sessiz, sınır ' + dur(k.limit || k.base) : k.doing + (k.chars ? ', ' + fmt(k.chars) + ' karakter' : ''))) : null));
   }));
 }
 const CELL = {none: 'bitmedi', wait: 'bekliyor', wait2: 'düzeltilecek', analist: 'analist', verifier: 'verifier', ok: 'onaylı', review: 'incele', error: 'hata'};
@@ -762,10 +763,13 @@ function drawBar() {
   const wait = again(t), n = $('d-note'), show = (id, on, off) => { $(id).hidden = !on; $(id).disabled = !!off; }, d = box.d || {};
   const ok = t.st === 'ok' && !wait, result = ok || t.st === 'review', m = d.manual || {}, stuck = box.busy || !S.end;
   const lock = !result || m.approved && ok ? '' : !S.end ? t.edited ? 'Metniniz kontrol ediliyor; Düzenle' + (ok ? '' : ' ve Onayla') + ' bitince açılır.' : 'Düzenle' + (ok ? '' : ' ve Onayla') + ', blok kontrolcü ve son kontrol bitince açılır; onlar bu metni hâlâ düzeltebilir.' : d.locked || '';
-  const why = ok ? box.changed || d.new_info ? 'Yeni bilgiyle yeniden analiz et' : S.end && d.new_model ? 'Yeni modelle yeniden analiz et' : '' : 'Yeniden başlat';
+  const fresh = box.changed || d.new_info ? 'Yeni bilgiyle yeniden başlat' : S.end && d.new_model ? 'Yeni modelle yeniden başlat' : '', why = fresh || (ok ? '' : 'Yeniden başlat');
   show('d-edit', result, stuck || !box.d || !!d.locked); $('d-edit').title = $('d-approve').title = lock;
   show('d-approve', t.st === 'review' && !wait || m.approved, stuck || (!m.approved && (!box.d || !!d.locked))); $('d-approve').textContent = m.approved ? 'Onayı geri al' : 'Onayla';
   show('d-check', S.end && d.recheck, box.busy); show('d-restore', S.end && m.edited, box.busy); show('d-again', wait || why, wait || box.busy);
+  // mavi yalniz yapilacak asil is buysa: yeni bilgi veya model var, test hatali, yarim kalmis ya da modeli susmus
+  const silent = open().some(k => k.key === t.key && nowT() - k.seen > HUSH);
+  $('d-again').classList.toggle('primary', !wait && (!!fresh || t.st === 'error' || silent || !!S.end && !result));
   $('d-again').textContent = wait ? 'Yeniden başlatma sırada' : t.st === 'wait' && !S.end ? 'Hemen başlat' : why;
   if (!n.firstChild) { n.innerHTML = NOTE_ICON; n.append(el('span')); }
   n.disabled = box.note == null; n.classList.toggle('has', !!box.note); n.title = box.note || ''; n.lastChild.textContent = box.note ? 'Özel bilgi var' : 'Bilgi ekle';

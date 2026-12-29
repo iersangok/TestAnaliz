@@ -159,6 +159,8 @@ def review(card, results, cfg, workers=4, old=None, restarts=None):
             grouped.setdefault(str(x['key']), []).append(x)
     rec['issues'] = [x for xs in grouped.values() for x in xs]
 
+    sent = []
+
     def send(item):
         key, xs = item
         r = by_key[key]
@@ -167,6 +169,7 @@ def review(card, results, cfg, workers=4, old=None, restarts=None):
         if agentic.user_text(r):
             note = 'metin kullanicinin; degistirilmedi'
         elif not used:
+            sent.append(key)
             try:
                 res = agentic.escalate_test(
                     card, str(r['test']), cfg, source=SOURCE, occurrence=key, key=key,
@@ -185,6 +188,7 @@ def review(card, results, cfg, workers=4, old=None, restarts=None):
     rec['edits'] = [e for e in rec['edits'] if str(e.get('key')) not in grouped]
     for k, xs in kept.items():
         rec[k] += xs
+    rec['sent'] = sorted(sent)
     return rec
 
 
@@ -228,8 +232,12 @@ def handoff(card, program, doc):
     return {'ready': not why, 'reasons': why}
 
 
-def finalize(card, cfg, load, syn=None, validation=None, expected=None, workers=4, ai=True, restarts=None):
-    """load(): guncel sonuc listesi. Donen: agentic JSON nesnesi (dosyalar da yazilir)."""
+def finalize(card, cfg, load, syn=None, validation=None, expected=None, workers=4, ai=True, restarts=None,
+             blocks=None):
+    """load(): guncel sonuc listesi. Donen: agentic JSON nesnesi (dosyalar da yazilir).
+    blocks(keys): bu testlerin bloklarini yeniden denetler. Son kontrolun yeniden yazdirdigi metni blok kontrolcu
+    de okur; o da degistirirse son kontrol o bolumu bir daha okur. Son kontrol bir testi en cok bir kez, blok
+    kontrolcu en cok MAX_ESCALATIONS kez geri gonderir; tekrar bu yuzden biter."""
     program = evidence.execution_order_keys(card)
     current = lambda: [r for r in load() if str(r.get('occurrence_key')) in program]  # noqa: E731
     results = current()
@@ -238,15 +246,22 @@ def finalize(card, cfg, load, syn=None, validation=None, expected=None, workers=
         restarts.final = False      # asagida zaten okunacak
     if rec.get('sig') != _sig(card, results):
         old, rec = rec, {}
-        if ai and results:
+        while ai and results:
             rec = review(card, results, cfg, workers, old, restarts)
             results = current()
-            unread = set(rec.pop('unread'))
+            unread, sent = set(rec.pop('unread')), rec.pop('sent')
             rec['sig'] = _sig(card, results)
             rec['chunk_sigs'] = [_sig(card, c) for c in _chunks(card, results)[1]
                                  if not unread & {str(r.get('occurrence_key')) for r in c}]
             # hata varsa yalniz okunan bolumler saklanir (sig yok): sonraki denemede okunamayanlar okunur
             block_controller._save_json(_path(card), dict(rec, sig=None) if rec['errors'] else rec)
+            if not sent or not blocks:
+                break
+            blocks(sent)
+            results = current()
+            if rec['sig'] == _sig(card, results):
+                break
+            old = rec
     results = copy.deepcopy(results)
     by_key = {str(r['occurrence_key']): r for r in results}
     applied, rejected = [], []

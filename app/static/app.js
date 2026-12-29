@@ -131,7 +131,7 @@ function apply(e) {
     case 'block': { const c = chunkOf(e.tests[0]); if (c) Object.assign(c, {st: e.error ? 'error' : 'ok', error: e.error, checkError: e.check_error, found: e.findings.length, again: false}); }
       if (!e.cached) for (const f of e.findings) { const t = S.tests.get(f.occurrence_key);   // analiste donmeyi bekleyen test
         if (t && !t.edited && !t.approved && /major|critical/.test(f.severity) && t.back?.st !== 'open') t.back = {source: 'block_controller', st: 'caught'}; }
-       log(e, chunkLabel(e.family, e.tests) + (e.error ? ' denetlenemedi: ' + e.error : (e.quick && !e.cached ? ' için değişiklik denetlendi, ' : ' denetlendi, ') + (e.findings.length ? e.findings.length + ' bulgu: ' + e.findings[0].issue : 'bulgu yok.')), !!e.error); break;
+       if (!e.cached || !S.stageT.son) log(e, chunkLabel(e.family, e.tests) + (e.error ? ' denetlenemedi: ' + e.error : (e.quick && !e.cached ? ' için değişiklik denetlendi, ' : ' denetlendi, ') + (e.findings.length ? e.findings.length + ' bulgu: ' + e.findings[0].issue : 'bulgu yok.')), !!e.error); break;
     case 'block_check': { const c = chunkOf(e.tests[0]), no = e.checked.map(testNo).join(', '); if (c) Object.assign(c, {st: 'ok', checkError: e.error, again: false});
       for (const f of e.findings) { const t = S.tests.get(f.occurrence_key); if (t && !t.edited && !t.approved && /major|critical/.test(f.severity)) t.back = {source: 'block_controller', st: 'caught'}; }
       log(e, chunkLabel(e.family, e.tests) + ': ' + no + (e.error ? ' düzeltmesi kontrol edilemedi: ' + e.error : e.findings.length ? ' düzeltmesi yeterli değil: ' + e.findings[0].issue : ' düzeltmesi uygun.'), e.error ? true : e.findings.length ? 'back' : 'good'); break; }

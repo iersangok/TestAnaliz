@@ -89,7 +89,7 @@ form{display:flex;flex-direction:column;gap:10px}details>label{margin-top:8px}
 .node .big{font-size:26px;font-weight:600;line-height:1.2}.node .big small{font-size:15px;font-weight:400;color:var(--soft)}
 .node .mdl{font-size:14px;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bar{height:5px;background:#4a535a;border-radius:3px;overflow:hidden;margin:4px 0}.bar i{display:block;height:100%;background:var(--accent)}
-.plan{font-size:15px;line-height:1.3;color:var(--soft);margin:2px 0 4px}.plan span{display:block}
+.plan{margin:-2px 0;font-size:15px;line-height:1.25;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sub{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:15px}
 .sub b{font-weight:600}.sub span{display:inline-flex;gap:6px;align-items:center}
 .sw{width:12px;height:12px;border-radius:2px;display:inline-block;border:1px solid #0005;flex:none}

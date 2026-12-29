@@ -64,7 +64,8 @@ const chunkOf = key => S.chunks.find(c => c.tests.includes(key));
 const replan = (list, key) => { for (const c of list || []) if (c.state === 'kayitli' && c.tests.includes(key)) c.state = 'yenilenir'; };
 function planned(list, unit, verb) {
   const n = st => (list || []).filter(c => c.state === st).length, kept = n('kayitli'), redo = n('yenilenir'), added = n('yeni');
-  return kept + redo ? el('p', {class: 'plan num'}, [kept && kept + ' ' + unit + ' kayıtlı', redo && redo + ' ' + unit + ' yeniden ' + verb, added && added + ' yeni ' + unit].filter(Boolean).map(t => el('span', {}, t))) : null;
+  const why = [kept && kept + ' ' + unit + ' önceki koşuda denetlendi ve hâlâ geçerli', redo && redo + ' ' + unit + ' yeniden ' + verb, added && added + ' ' + unit + ' ilk kez ' + verb].filter(Boolean).join(', ') + '.';
+  return kept + redo ? el('p', {class: 'plan num', title: why}, [kept && kept + ' kayıtlı', redo + added && redo + added + ' yenilenecek'].filter(Boolean).join(', ')) : null;
 }
 const BIG = 60;   // bundan cok testte sikisik gorunum
 function grouped(tests) { const g = new Map(); for (const t of tests) { const s = t.sequence || 'Diğer'; g.has(s) || g.set(s, []); g.get(s).push(t); } return g; }

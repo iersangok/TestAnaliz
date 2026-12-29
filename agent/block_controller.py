@@ -693,28 +693,28 @@ def _options():
     return [] if evidence.OPTIONS['neighbors'] else ['komsu testler verilmedi']
 
 
-def _results_sig(card, keys):
-    """Denetlenen sonuclarin girdi ozeti; test girdisi degisirse denetim yenilenir."""
-    fps = [[k] + _result_sig(_read_result(card, k) or {}) for k in keys] + _options()
+def _results_sig(card, keys, coming=None):
+    """Denetlenen sonuclarin girdi ozeti; test girdisi degisirse denetim yenilenir. coming: bkz. plan."""
+    fps = [[k] + _result_sig((coming or {}).get(k) or _read_result(card, k) or {}) for k in keys] + _options()
     return hashlib.sha256(json.dumps(fps).encode('utf-8')).hexdigest()[:16]
 
 
-def _reusable(card, desc, res):
+def _reusable(card, desc, res, coming=None):
     if list(res.get('tests') or []) != list(desc['sub']) or res.get('error'):
         return False
     if res.get('results_sig'):
-        return res['results_sig'] == _results_sig(card, desc['sub'])
+        return res['results_sig'] == _results_sig(card, desc['sub'], coming)
     return not any((_read_result(card, k) or {}).get('input_fingerprint') for k in desc['sub'])
 
 
-def _chunk_descs(card, chunk_size, family_filter, only_keys=None):
+def _chunk_descs(card, chunk_size, family_filter, only_keys=None, coming=()):
     descs = []
     for fam, keys in families(card).items():
         if family_filter and family_filter.lower() not in fam.lower():
             continue
         if only_keys is not None and not set(keys) & set(only_keys):
             continue
-        done = [k for k in keys if os.path.exists(_result_path(card, k))]
+        done = [k for k in keys if k in coming or os.path.exists(_result_path(card, k))]
         if not done:
             continue
         for i in range(0, len(done), chunk_size):
@@ -727,6 +727,24 @@ def _chunk_descs(card, chunk_size, family_filter, only_keys=None):
                 'legacy_path': os.path.join(LEGACY_OUT, lname),
             })
     return descs
+
+
+def plan(card, only_keys, coming, renew=None):
+    """Blok asamasi baslamadan: hangi blogun kayitli denetimi kullanilacak? Hicbir sey yazmaz.
+    coming: bu kosuda analiz edilecek testler {anahtar: beklenen kayit}; kayitta yalniz _result_sig alanlari bulunur."""
+    out = []
+    for d in _chunk_descs(card, CHUNK, None, only_keys, coming):
+        olds = [r for r in (_load_json(d['fpath']), _load_json(d['legacy_path'])) if isinstance(r, dict)]
+        for r in olds:
+            _normalize_loaded(card, r)
+        if any(_reusable(card, d, r, coming) for r in olds):
+            state = 'kayitli'
+        elif renew is not None and not set(d['sub']) & set(renew):
+            state = 'atlanir'
+        else:
+            state = 'yenilenir' if olds else 'yeni'
+        out.append({'tests': d['sub'], 'state': state})
+    return out
 
 
 def _kept_rows(card, keys):

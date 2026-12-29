@@ -42,7 +42,7 @@ let S = null, since = 0, skew = 0, sel = null, polling = 0;
 
 // ---------------------------------------------------------------- olaylardan durum
 function fresh(run) {
-  return {run, tests: new Map(), tasks: new Map(), stage: '', marks: [], stageT: {}, chunks: [], finalAgain: false,
+  return {run, tests: new Map(), tasks: new Map(), stage: '', marks: [], stageT: {}, chunks: [], plan: null, finalAgain: false,
     finals: 0, finalsDone: 0, returns: 0, log: [], last: run.started, info: null, report: null, end: null, errors: 0,
     tokIn: 0, tokOut: 0, dirty: true};
 }
@@ -60,6 +60,12 @@ const chunkLabel = (family, tests) => parts(family).length > 1 && tests?.length 
 const familyName = f => f === 'MainSequence' && parts(f).every(c => c.tests.every(t => S.tests.get(t)?.group)) ? 'Grup başlıkları' : f;
 const audited = c => c.st === 'ok' || c.st === 'check';
 const chunkOf = key => S.chunks.find(c => c.tests.includes(key));
+/* Blok kontrolcu ve son kontrol baslamadan: onceki kosudan kalan denetimin ne kadari kullanilacak? Ilk kosuda yazi yoktur. */
+const replan = (list, key) => { for (const c of list || []) if (c.state === 'kayitli' && c.tests.includes(key)) c.state = 'yenilenir'; };
+function planned(list, unit, verb) {
+  const n = st => (list || []).filter(c => c.state === st).length, kept = n('kayitli'), redo = n('yenilenir'), added = n('yeni');
+  return kept + redo ? el('p', {class: 'plan num'}, [kept && kept + ' ' + unit + ' kayıtlı', redo && redo + ' ' + unit + ' yeniden ' + verb, added && added + ' yeni ' + unit].filter(Boolean).map(t => el('span', {}, t))) : null;
+}
 const BIG = 60;   // bundan cok testte sikisik gorunum
 function grouped(tests) { const g = new Map(); for (const t of tests) { const s = t.sequence || 'Diğer'; g.has(s) || g.set(s, []); g.get(s).push(t); } return g; }
 const quote = m => m?.length ? ': ' + m[0] : '';
@@ -78,7 +84,7 @@ function apply(e) {
     case 'task': {
       const lab = e.key ? testNo(e.key) + (e.round > 1 ? ' T' + e.round : '') : e.family && chunkLabel(e.family, e.tests) || (e.tests ? e.tests.length + ' test' : 'Kart');
       S.tasks.set(e.id, {...e, t0: e.t, t1: null, label: lab, name: KIND[e.kind], base: e.timeout || S.info?.timeouts?.[{blok: 'block', son: 'final'}[e.kind] || 'main'], attempt: 1, rate: [], toolT: [], chars: 0, seen: e.t, back: !!e.source, tail: '', text: '', doing: 'cevap bekleniyor'});
-      if (T) { T.st = e.kind; T.round = e.round || 1; if (e.kind === 'analist' && T.round === 1) T.again = false; }
+      if (T) { T.st = e.kind; T.round = e.round || 1; if (e.kind === 'analist') { if (T.round === 1) T.again = false; replan(S.plan?.finals, e.key); } }
       if (e.kind === 'blok') { const c = chunkOf(e.tests[0]); if (c) Object.assign(c, {st: e.recheck ? 'check' : 'run', again: false, checkError: null}); }
       if (e.kind === 'son') S.finalAgain = false;
       if (e.kind === 'blok') log(e, lab + (e.recheck ? ': ' + e.recheck.map(testNo).join(', ') + ' düzeltmesi kontrol ediliyor.' : e.changed ? ': yalnız ' + e.changed.map(testNo).join(', ') + ' değişikliği denetleniyor.' : ' denetleniyor (' + e.tests.length + ' test).'));
@@ -120,7 +126,8 @@ function apply(e) {
       log(e, testNo(e.key) + (T?.edited ? ' düzenlemesi denetlenemedi, metniniz duruyor: ' : e.kept ? ' yeniden analiz edilemedi, eski sonuç duruyor: ' : ' analiz edilemedi: ') + e.error, true); break;
     case 'manual': if (T) Object.assign(T, {st: e.status === 'incele' ? 'review' : 'ok', approved: e.approved, ver: (T.ver || 0) + 1});
       if (S.report) Object.assign(S.report, {counts: e.counts, handoff: e.handoff}); log(e, testNo(e.key) + (e.approved ? ' elle onaylandı.' : ' testinin elle onayı geri alındı.')); break;
-    case 'restart': if (T) Object.assign(T, {again: true, done: false, cached: false, back: null, logged: null, error: null});
+    case 'audit_plan': S.plan = e; break;
+    case 'restart': replan(S.plan?.blocks, e.key); replan(S.plan?.finals, e.key); if (T) Object.assign(T, {again: true, done: false, cached: false, back: null, logged: null, error: null});
       { const c = S.stage === 'blok' && chunkOf(e.key); if (c) c.st = 'wait'; }     // blogu yeni sonucla yeniden denetlenecek
       log(e, testNo(e.key) + (e.running ? ' kesildi, baştan başlayacak.' : ' yeniden başlatma sırasına alındı.')); break;
     case 'retry_failed': for (const key of e.keys) { const t = S.tests.get(key); if (t) Object.assign(t, {st: 'wait', done: false}); }
@@ -221,8 +228,8 @@ function drawPath() {
   $('path').replaceChildren(
     node(0, 'on_analiz', 'Ön analiz', at > 0 || S.end === 'done' ? 'Hazır' : at === 0 ? 'Yazıyor' : 'Sırada', '', null, m.main),
     node(1, 'test', 'Analist ve verifier', c.done + ' / ' + c.all, 'test' + (c.cached ? ', ' + c.cached + ' kayıtlı' : ''), c.all ? c.done / c.all * 100 : 0, null, sub),
-    node(2, 'blok', 'Blok kontrolcü', S.chunks.length ? S.chunks.filter(audited).length + ' / ' + S.chunks.length : 'Sırada', S.chunks.length ? 'blok' : '', S.chunks.length ? S.chunks.filter(audited).length / S.chunks.length * 100 : null, m.block),
-    node(3, 'son', 'Son kontrol', S.finals ? S.finalsDone + ' / ' + S.finals : S.report ? 'Hazır' : 'Sırada', S.finals ? 'bölüm' : '', S.finals ? S.finalsDone / S.finals * 100 : null, m.final),
+    node(2, 'blok', 'Blok kontrolcü', S.chunks.length ? S.chunks.filter(audited).length + ' / ' + S.chunks.length : 'Sırada', S.chunks.length ? 'blok' : '', S.chunks.length ? S.chunks.filter(audited).length / S.chunks.length * 100 : null, m.block, S.chunks.length ? null : planned(S.plan?.blocks, 'blok', 'denetlenecek')),
+    node(3, 'son', 'Son kontrol', S.finals ? S.finalsDone + ' / ' + S.finals : S.report ? 'Hazır' : 'Sırada', S.finals ? 'bölüm' : '', S.finals ? S.finalsDone / S.finals * 100 : null, m.final, S.finals || S.report ? null : planned(S.plan?.finals, 'bölüm', 'okunacak')),
     node(4, 'rapor', 'Rapor', S.report ? 'Hazır' : 'Sırada', '', null, null),
     ...[returnArrow('block_controller', 'r-blok'), returnArrow('final_control', 'r-son')].filter(Boolean));
 }

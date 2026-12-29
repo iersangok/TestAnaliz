@@ -115,6 +115,25 @@ def _chunks(card, results):
     return good, [good[i:i + CHUNK] for i in range(0, len(good), CHUNK)]
 
 
+def plan(card, results, coming):
+    """Son kontrol baslamadan: onceki okumadan hangi bolumler gecerli? coming: metni bu kosuda yazilacak testler.
+    Onceki okuma yoksa bos liste."""
+    old, program = block_controller._load_json(_path(card)) or {}, evidence.execution_order_keys(card)
+    done = set(old.get('chunk_sigs') or [])
+    if not done and not old.get('sig'):
+        return []
+    rows = {str(r.get('occurrence_key')): r for r in results if str(r.get('occurrence_key')) in program}
+    whole = not coming and old.get('sig') == _sig(card, list(rows.values()))
+    rows.update({k: {'occurrence_key': k} for k in coming if k in program})
+    chunks = _chunks(card, sorted(rows.values(), key=lambda r: program.index(str(r['occurrence_key']))))[1]
+    out = []
+    for c in chunks:
+        keys = [str(r['occurrence_key']) for r in c]
+        kept = whole or not set(keys) & set(coming) and _sig(card, c) in done
+        out.append({'tests': keys, 'state': 'kayitli' if kept else 'yenilenir'})
+    return out
+
+
 def review(card, results, cfg, workers=4, old=None, restarts=None):
     """AI denetimi; geri gonderilen testleri ve onerilen dil duzeltmelerini dondurur. old: onceki kayit;
     icindeki hicbir test degismemis bolum yeniden okunmaz. restarts: son kontrol yeniden baslatilirsa suren

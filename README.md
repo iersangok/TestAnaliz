@@ -426,7 +426,9 @@ internet gerekmez; uygulama yalnız bu bilgisayardan açılır.
   çıktısını `output/agent/demo/` altına yazar.
 - **Canlı:** aşamalar, paralel kanallar ve altta üç sekme: Testler, Model terminali, Olaylar. Bir kanala
   veya grafikteki bir işe tıklayınca o ajanın yazdığı metin açılır; son biten işlerin metni de okunur. Kanal içindeki iz modelin yazma hızıdır; model susarsa düzleşir. 2 dakika yeni metin gelmezse durum
-  "cevap bekleniyor, 3 dk" gibi süreyle yazılır, metin gelince "cevap yazıyor" veya "düşünüyor"a döner; 10 dakikadan sonra "sessiz" yazar. Grafik sola sağa sürüklenerek
+  "cevap bekleniyor, 3 dk" gibi süreyle yazılır, metin gelince "cevap yazıyor" veya "düşünüyor"a döner; 10 dakikadan sonra "sessiz" yazar.
+  Aynı soru yeniden sorulduysa (cevap token sınırında kesildi, süresinde gelmedi veya hata verdi) grafikte o ana beyaz ↻ rozeti konur; rozet her zaman ölçeğinde aynı boydadır,
+  yakın olanlar sayısıyla birleşir, üzerine gelince nedeni yazar. Grafik sola sağa sürüklenerek
   (veya ◀ ▶ ile) geçmişe kaydırılır, "Şimdiye dön" canlı izlemeye döner. Pencere kapansa da analiz sürer.
   `baslat.bat` penceresi kapanırsa ekran bağlantının koptuğunu yazar; yeniden açılınca kaldığı yerden sürer.
 - **Önceki denetim:** blok kontrolcü ve son kontrol başlamadan, üstteki kutularında önceki koşudan kalan denetimin durumu yazar:

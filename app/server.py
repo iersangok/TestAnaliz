@@ -420,21 +420,22 @@ def start_run(d, port):
         else:
             args.append('--all-numbered')
         by_hand = d.get('manual')       # elle duzenlenen veya ozgune donen test: yalniz denetimi yenilenir
-        again = d.get('restart') or (by_hand or {}).get('test')     # yalniz bu test islenir, digerleri kayitli haliyle ekranda durur
+        # yalniz bu testler islenir, digerleri kayitli haliyle ekranda durur
+        again = [by_hand['test']] if by_hand else d.get('restart') or []
         block, final = d.get('restart_block'), bool(d.get('restart_final'))    # hicbir test analiz edilmez
         if block or final:
             if block and block not in (tests or known):
                 raise Bad('Test bulunamadı.', 404)
             args += ['--restart-block', block] if block else ['--restart-final']
         elif again:
-            if again not in (tests or known):
+            if not set(again) <= set(tests or known):
                 raise Bad('Test bulunamadı.', 404)
-            args += [] if by_hand else ['--restart', again]
+            args += [] if by_hand else ['--restart', ','.join(again)]
         elif demo:
             _ask_before_losing(card, known, demo, d)
             demo_model.reset()
             shutil.rmtree(DEMO_OUTPUT, ignore_errors=True)
-        lost = [again] if again and not by_hand else (tests or known) if d.get('force') and not demo else []
+        lost = again if again and not by_hand else (tests or known) if d.get('force') and not demo else []
         _ask_before_losing(card, lost, demo, d)
         if (d.get('force') or demo) and not (again or block or final):
             args.append('--force')
@@ -465,28 +466,45 @@ def start_run(d, port):
 
 
 def restart_test(d, port):
-    """Tek testi bastan analiz ettirir: analiz suruyorsa ona iletilir, surmuyorsa yeni kosu acilir.
+    """Testi bastan analiz ettirir: analiz suruyorsa ona iletilir, surmuyorsa yeni kosu acilir.
+    keys: toplu istek; elle duzenlenen veya onaylanan testler sorulmadan atlanir.
     what 'blok': icinde bu test olan blogun denetimi, 'son': son kontrol; testler yeniden analiz edilmez."""
     card, demo, what = safe(d.get('card'), 'kart numarası'), bool(d.get('demo')), d.get('what') or 'test'
     if what not in ('test', 'blok', 'son'):
         raise Bad('Geçersiz işlem.')
-    key = '' if what == 'son' else safe(d.get('test'), 'test')
+    many = what == 'test' and d.get('keys') is not None
+    key = '' if what == 'son' or many else safe(d.get('test'), 'test')
+    keys = _untouched(card, d['keys'], demo) if many else [key]
+    out = {'keys': keys} if many else {}
     cur = latest_run()
     if not cur or not cur['alive']:
-        job = {'test': {'restart': key}, 'blok': {'restart_block': key}, 'son': {'restart_final': True}}[what]
-        return dict(start_run(dict({'card': card, 'demo': demo, 'tests': d.get('tests') or ([key] if key else None),
-                                    'drop_manual': d.get('drop_manual')}, **job), port), started=True)
+        job = {'test': {'restart': keys}, 'blok': {'restart_block': key}, 'son': {'restart_final': True}}[what]
+        return dict(start_run(dict({'card': card, 'demo': demo, 'tests': d.get('tests') or ([k for k in keys if k] or None),
+                                    'drop_manual': d.get('drop_manual')}, **job), port), started=True, **out)
     if cur['card'] != card or cur['demo'] != demo:
         raise Bad('Şu an başka bir analiz sürüyor (%s). O bitince yeniden başlatabilirsiniz.' % cur['card'], 409)
     if key and key not in {t['key'] for t in card_tests(card)['tests']}:
         raise Bad('Test bulunamadı.', 404)
     if what == 'test':
-        _ask_before_losing(card, [key], demo, d)
+        _ask_before_losing(card, keys, demo, d)
     try:
-        open(os.path.join(runs_dir(), cur['id'], 'restart', {'test': '', 'blok': 'blok@', 'son': 'son@'}[what] + key), 'w').close()
+        for k in keys:
+            open(os.path.join(runs_dir(), cur['id'], 'restart', {'test': '', 'blok': 'blok@', 'son': 'son@'}[what] + k), 'w').close()
     except OSError:         # motor klasoru sildi: artik istek almiyor
         raise Bad('Analiz şu an kapanıyor. Birkaç saniye sonra yeniden deneyin.', 409) from None
-    return {'id': cur['id'], 'started': False}
+    return dict(out, id=cur['id'], started=False)
+
+
+def _untouched(card, keys, demo):
+    """Toplu yeniden baslatmada islenecek testler, kart sirasiyla ve birer kez."""
+    if not isinstance(keys, list):
+        raise Bad('Geçersiz istek.')
+    want = set(map(str, keys))
+    out = [t['key'] for t in card_tests(card)['tests']
+           if t['key'] in want and not manual.marks(_result(card, t['key'], demo) or {})]
+    if not out:
+        raise Bad('Yeniden başlatılacak test kalmadı.', 409)
+    return out
 
 
 def _ask_before_losing(card, keys, demo, d):

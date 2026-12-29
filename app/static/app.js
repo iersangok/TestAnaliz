@@ -184,7 +184,7 @@ const open = () => [...S.tasks.values()].filter(k => !k.t1);
 function counts() {
   const all = [...S.tests.values()];
   return {all: all.length, done: all.filter(t => t.done).length, cached: all.filter(t => t.cached).length, none: all.filter(t => t.st === 'none').length,
-    ok: all.filter(t => t.st === 'ok').length, review: all.filter(t => t.st === 'review' || t.st === 'error').length};
+    ok: all.filter(t => t.st === 'ok' && !again(t)).length, review: all.filter(t => (t.st === 'review' || t.st === 'error') && !again(t)).length};
 }
 function headline() {
   const c = counts(), o = open(), long = o.sort((a, b) => a.t0 - b.t0)[0], lim = S.info?.timeouts;
@@ -368,7 +368,7 @@ async function restartAudit(what, key, st) {
   asking = ''; if (S) S.dirty = true; render();
 }
 function drawMatrix(big) {
-  const all = [...S.tests.values()], n = st => all.filter(t => st.includes(t.st)).length;
+  const all = [...S.tests.values()], n = st => all.filter(t => st.includes(t.st) && !again(t)).length;
   const busy = new Set(open().filter(k => k.kind === 'blok').flatMap(k => k.tests || [])), blocks = S.chunks.length > 0;
   $('view-live').classList.toggle('big', big); $('matrix').classList.toggle('blocks', blocks);
   $('m-key').replaceChildren(...(big ? [['ok', 'onaylı', n(['ok'])], ['analist', 'analist', n(['analist'])], ['verifier', 'verifier', n(['verifier'])], ['review', 'incele', n(['review', 'error'])],
@@ -411,8 +411,8 @@ function render() {
   const [a, b] = headline(), c = counts();
   document.title = (live ? (S.stage === 'test' && c.all ? '%' + Math.floor(c.done / c.all * 100) + ' ' : '') + S.run.card + ' analizi sürüyor' : a) + ' - KartAI Test Analiz Asistanı';
   for (const x of ['h-main', 'rb-clock']) $(x).classList.toggle('lost', live && !!S.lost);
-  $('h-main').textContent = a; $('h-sub').textContent = b + (S.run.demo ? ' Bu bir demo, metinler gerçek analiz değildir.' : '');
-  if (view === 'results') drawBar();
+  $('h-main').textContent = S.run.card + ' - ' + a; $('h-sub').textContent = b + (S.run.demo ? ' Bu bir demo, metinler gerçek analiz değildir.' : '');
+  if (view === 'results') { drawBar(); drawRedo(); }
   if (view !== 'live') return;
   const act = (S.end || '') + S.run.id + !!S.report?.handoff?.ready; if ($('h-actions').dataset.s !== act) { $('h-actions').dataset.s = act; say('h-msg');
     $('h-actions').replaceChildren(...(S.report && S.end ? [el('button', {class: 'primary', onclick: () => showResults(S.run.card, S.run.demo)}, 'Sonuçları aç'), handoffButton(S.report.handoff, S.run.demo, t => say('h-msg', t))] : []),
@@ -427,7 +427,7 @@ function render() {
   if (tab === 'log') drawLog();
   if (tab !== 'tests') return;
   $('m-count').textContent = c.all > BIG ? c.all + ' test' : c.ok + ' onaylı' + (c.review ? ', ' + c.review + ' incelenecek' : '') + ', ' + (c.all - c.done - c.none) + ' kalan' + (c.none ? ', ' + c.none + ' bitmedi' : '');
-  drawMatrix(c.all > BIG);
+  drawRedo(); drawMatrix(c.all > BIG);
 }
 const slow = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1000 : 66;
 let lastDraw = 0;
@@ -744,20 +744,20 @@ function handoffButton(h, demo, tell, cls) {
       : 'Henüz aktarılmadı: Kart Hata Bulma Asistanı bu uygulamaya bağlı değil. Şimdilik Sonuçlar ekranından JSON raporunu indirebilirsiniz.')}, 'Kart Hata Bulma Asistanına aktar');
 }
 let R = {card: '', demo: false, doc: null, key: ''};
-async function showResults(c, demo) { R = {card: c, demo, doc: null, key: ''}; go('results'); }
+async function showResults(c, demo) { say('r-redo'); R = {card: c, demo, doc: null, key: ''}; go('results'); }
 /* Ekran acilinca ve bir kosu bitince cagrilir: secili test ve yazilmakta olan duzenleme yerinde kalir. */
 async function loadResults() {
   const me = R, opts = app.cards.filter(c => c.report).map(c => ({v: c.card, t: 'Kart ' + c.card}));
   if ((S?.run.demo && S.report) || R.demo) opts.push({v: 'demo', t: 'Demo sonucu'});
   if (!R.card && opts.length) { R.demo = opts[0].v === 'demo'; R.card = R.demo ? S.run.card : opts[0].v; }
   $('r-card').replaceChildren(...opts.map(o => el('option', {value: o.v, selected: o.v === (R.demo ? 'demo' : R.card)}, o.t))); $('r-card').hidden = !opts.length;
-  const empty = why => { R.doc = null; closeResult(); for (const id of ['r-list', 'r-dl', 'r-handoff', 'r-over']) $(id).replaceChildren(); $('r-sum').textContent = why; };
+  const empty = why => { R.doc = null; drawRedo(); closeResult(); for (const id of ['r-list', 'r-dl', 'r-handoff', 'r-over']) $(id).replaceChildren(); $('r-sum').textContent = why; };
   if (!R.card) return empty('Henüz rapor yok. Bir analiz bitince burada açılır.');
   if (!R.doc) empty('');
   const q = 'card=' + encodeURIComponent(R.card) + (R.demo ? '&demo=1' : ''); let doc;
   try { doc = await api('/api/report?' + q); } catch (e) { if (me === R) empty(e.message); return; }
   if (me !== R || view !== 'results') return;     // bu arada baska kart veya ekran secilmis olabilir
-  R.doc = doc;
+  R.doc = doc; say('r-redo'); drawRedo();
   const n = R.doc.counts; $('r-sum').textContent = n.tests + ' test, ' + n.needs_review + ' incelenecek' + (n.missing ? ', ' + n.missing + ' analiz edilmedi' : '') + '. ' + R.doc.generated_at;
   if (!window.TA_API) $('r-dl').replaceChildren(...['json', 'md'].map(k => el('a', {href: '/api/download?kind=' + k + '&' + q}, k === 'json' ? 'JSON indir' : 'Markdown indir')));
   const h = R.doc.handoff || {ready: false, reasons: ['Bu rapor eski sürümle yazılmış; analizi yeniden çalıştırın.']}, note = el('p', {class: 'msg', role: 'status'});
@@ -933,6 +933,36 @@ async function restart() {
   me.changed = false; me.first = me.note; if (!r.started) { const t = S.tests.get(me.key); if (t) t.again = true; } drawBar();
 }
 $('d-again').addEventListener('click', restart);
+/* "Incele" kalanlari toplu yeniden baslatma: Canli > Testler ve Sonuclar. Elle duzenlenen veya onaylanan metne dokunulmaz,
+   zaten sirada olan veya islenen test listeye girmez. */
+let redoing = false;
+function redoList() {
+  const live = view === 'live', of = live ? {card: S.run.card, demo: !!S.run.demo} : {card: R.card, demo: !!R.demo};
+  const mine = own(of), ts = live || mine && !S.end ? [...S.tests.values()] : (R.doc?.tests || []).map(row => boxTest({...of, key: row.key, row}));
+  const bad = ts.filter(t => (t.st === 'review' || t.st === 'error') && !again(t)), todo = bad.filter(t => !hand(t));
+  const all = mine && todo.every(t => S.tests.has(t.key)) ? [...S.tests.keys()] : ts.map(t => t.key);
+  return {of, todo: todo.map(t => t.key), skipped: bad.length - todo.length, all};
+}
+function drawRedo() {
+  const live = view === 'live', b = $(live ? 'm-again' : 'r-again'), on = live ? S : R.doc, l = on && redoList();
+  b.hidden = !l?.todo.length; if (b.hidden) return;
+  const why = elsewhere(l.of) ? 'Süren analiz bitince açılır.' : box?.form ? 'Önce açık düzenlemeyi kaydedin veya vazgeçin.' : '';
+  b.textContent = l.todo.length + ' testi yeniden başlat'; b.disabled = redoing || !!why;
+  b.title = why || 'İncelenecek testleri baştan analiz eder.' + (l.skipped ? ' Elle düzenlediğiniz ' + l.skipped + ' test atlanır.' : '');
+}
+async function redo() {
+  const l = redoList(), msg = view === 'live' ? 'm-msg' : 'r-redo', n = l.todo.length; if (!n || redoing) return;
+  if (!confirm('İncelenecek ' + n + ' test baştan analiz edilecek: ' + l.todo.slice(0, 12).map(label).join(', ') + (n > 12 ? ' ve ' + (n - 12) + ' test daha' : '') + '.'
+    + (l.skipped ? ' Elle düzenlediğiniz ' + l.skipped + ' test atlanacak.' : '') + ' Yeni sonuç gelene kadar eskisi durur. Başlatılsın mı?')) return;
+  redoing = true; say(msg); drawRedo();
+  try {
+    const r = await api('/api/restart', {...l.of, keys: l.todo, tests: l.all}, 60000);
+    if (r.started) { await refresh(); attach(app.run); } else for (const k of r.keys) { const t = S.tests.get(k); if (t) t.again = true; }
+    if (msg === 'r-redo') say(msg, r.keys.length + ' test yeniden başlatıldı. Canlı ekranından izleyebilirsiniz.', 'good');
+  } catch (x) { say(msg, x.message + (x.need === 'models' ? ' Modeller ekranından seçebilirsiniz.' : ''), 'err'); }
+  redoing = false; if (S) S.dirty = true; drawRedo(); render();
+}
+for (const id of ['m-again', 'r-again']) $(id).addEventListener('click', redo);
 $('d-check').addEventListener('click', () => send('/api/manual', {action: 'check'}));
 $('d-approve').addEventListener('click', () => send('/api/manual', {action: box.d.manual?.approved ? 'unapprove' : 'approve'}));
 $('d-restore').addEventListener('click', () => { if (confirm('Düzenlemeniz silinip modelin özgün metnine dönülsün mü?')) send('/api/manual', {action: 'restore'}); });

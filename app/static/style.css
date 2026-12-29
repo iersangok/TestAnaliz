@@ -193,3 +193,4 @@ dialog::backdrop{background:#0d0f1199}#d-close{float:right}.dbar{display:flex;ga
 @media(max-width:800px){.part{grid-template-columns:minmax(0,1fr);gap:4px}.tabbar{flex-wrap:wrap;gap:0}#last-ev{margin:0;text-align:left;max-width:100%}.mout{grid-template-columns:minmax(0,1fr)}.mout>.st-list{height:180px}}
 @media(max-width:640px){.scopebody{grid-template-columns:minmax(0,1fr)}.lanes{border:0;padding-top:0}.lanes li{height:auto!important}.view{padding:14px 16px}.top{padding:8px 16px;gap:10px}h1{font-size:27px}
 nav{overflow-x:auto}nav button{white-space:nowrap;padding:7px 10px}}
+#m-again{margin-left:auto}#r-again{width:100%;flex:none;margin-bottom:8px}#r-redo:empty{display:none}

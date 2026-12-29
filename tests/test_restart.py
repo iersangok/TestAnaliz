@@ -476,8 +476,38 @@ def test_screen_is_told_which_earlier_audits_will_be_used(go, model, data):
     card_info.save(DEMO, 'U1 dizilmiyor', '2002')                   # girdisi degisen test
     blocks, _finals = matches(go('--tests', '2001,2002,2003,3001')[1])
     assert blocks == ['kayitli', 'yenilenir']
-    blocks, _finals = matches(go('--tests', '2001,2002,2003,3001', '--force')[1], same_text=True)
-    assert blocks == ['kayitli', 'kayitli'], blocks
+    blocks, _finals = matches(go('--tests', '2001,2002,2003,3001', '--force')[1])
+    assert blocks == ['yenilenir', 'yenilenir'] and set(finals_of(DEMO)) == {'kayitli'}
+
+
+def finals_of(card):
+    return [c['state'] for c in final_control.plan(card, run_agentic.load_results(card), [])]
+
+
+def test_from_scratch_reads_every_new_text_and_resumes_where_it_stopped(go, model, monkeypatch):
+    """Kutu isaretliyken kayitli denetim kullanilmaz; yarida kalirsa devaminda biten blok ve bolum yinelenmez."""
+    keys = ('--tests', '2001,2002,3001')
+    go(*keys)
+    state = {'fail': True}
+
+    def step(kind, user):
+        if kind == 'blok' and '"3001"' in user and state['fail']:
+            raise ValueError('kesildi')
+    hook(model, monkeypatch, step)
+    model.calls.clear()
+    rows = go(*keys, '--force')[1]
+    assert model.count('analist') == 3 and model.count('son') == 1
+    assert not [e for e in rows if e['type'] == 'task' and e.get('changed')]        # hizli degil, tam denetim
+    done = {tuple(e['tests']): e['error'] for e in rows if e['type'] == 'block'}
+    assert not done[('2001', '2002')] and done[('3001',)]
+    state['fail'] = False
+    model.calls.clear()
+    rows = go(*keys)[1]
+    assert not model.count('analist') and not model.count('son') and model.count('blok') == 1
+    assert {tuple(e['tests']) for e in rows if e['type'] == 'block' and not e['cached']} == {('3001',)}
+    model.calls.clear()
+    go(*keys)
+    assert not model.calls
 
 
 def test_a_failing_audit_plan_does_not_stop_the_run(go, model, monkeypatch):

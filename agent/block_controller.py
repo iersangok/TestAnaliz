@@ -497,6 +497,9 @@ def quick_audit(card, desc, prev, cfg, logp=None):
         return None
     if any(_final_fixes(_read_result(card, k) or {}) and snap[k]['text'] == now[k]['text'] for k in changed):
         return None         # eski surum, son kontrolun yazdirdigi metni okumadan kaydetmis: karsilastirilacak hali yok
+    forced = {k: (_read_result(card, k) or {}).get('forced_at') for k in changed}
+    if any(at and at not in snap[k]['sig'] for k, at in forced.items()):
+        return None         # bastan analiz istendi: onceki denetime dayanilmaz
     dossier = _dossier(card, keys)
     context = _context_text(card, keys, dossier)
     left = [fd for fd in prev.get('findings') or [] if fd.get('occurrence_key') not in changed]
@@ -684,9 +687,9 @@ def _final_fixes(r):
 
 
 def _result_sig(r):
-    """Blogun yeniden denetlenmesini gerektiren her sey: girdi, yeniden baslatma, elle duzenleme ve son kontrolun
+    """Blogun yeniden denetlenmesini gerektiren her sey: girdi, yeniden baslatma, bastan analiz, elle duzenleme ve son kontrolun
     yazdirdigi yeni metin. Blogun kendi yazdirdigi metni kisa kontrol okur (check_fixes)."""
-    return [r.get('input_fingerprint')] + [r[k] for k in ('restarted_at', 'edited_at') if r.get(k)] + _final_fixes(r)
+    return [r.get('input_fingerprint')] + [r[k] for k in ('restarted_at', 'forced_at', 'edited_at') if r.get(k)] + _final_fixes(r)
 
 
 def _options():

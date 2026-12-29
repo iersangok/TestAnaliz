@@ -241,7 +241,7 @@ def test_text_without_turkish_letters_is_sent_back():
 def test_every_agent_gets_the_shared_role_and_reader():
     folder = os.path.join(agentic.ROOT, 'agent', 'prompts')
     names = [n for n in os.listdir(folder) if n.endswith('_system.md')]
-    assert len(names) == 7
+    assert len(names) == 8
     for name in names:
         text = agentic.system_prompt(name)
         own = open(os.path.join(folder, name), encoding='utf-8').read()

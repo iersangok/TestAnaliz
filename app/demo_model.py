@@ -90,6 +90,8 @@ def answer(body):
                    'entegresinin girişi atlanmış.', 'correction': 'Önce /VREF_IN kontrol edilmeli.'}]
         return kind, 6, think, json.dumps({'pass': not bad, 'issues': issues if bad else [],
                                            'corrections': [], 'det_reviews': []}, ensure_ascii=False), None
+    if system.startswith('# Blok Düzeltme'):
+        return kind, 6, think, json.dumps({'findings': []}), None
     if system.startswith('# Blok Değişiklik'):
         return kind, 7, think, json.dumps({'needs_full_audit': False, 'findings': []}), None
     if kind == 'blok':

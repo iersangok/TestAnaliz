@@ -58,6 +58,7 @@ const range = ts => testNo(ts[0]) + (ts.length > 1 ? '\u2013' + testNo(ts.at(-1)
 const parts = family => S.chunks.filter(c => c.family === family);
 const chunkLabel = (family, tests) => parts(family).length > 1 && tests?.length ? range(tests) + ', ' + familyName(family) : familyName(family);
 const familyName = f => f === 'MainSequence' && parts(f).every(c => c.tests.every(t => S.tests.get(t)?.group)) ? 'Grup başlıkları' : f;
+const audited = c => c.st === 'ok' || c.st === 'check';
 const chunkOf = key => S.chunks.find(c => c.tests.includes(key));
 const BIG = 60;   // bundan cok testte sikisik gorunum
 function grouped(tests) { const g = new Map(); for (const t of tests) { const s = t.sequence || 'Diğer'; g.has(s) || g.set(s, []); g.get(s).push(t); } return g; }
@@ -78,9 +79,9 @@ function apply(e) {
       const lab = e.key ? testNo(e.key) + (e.round > 1 ? ' T' + e.round : '') : e.family && chunkLabel(e.family, e.tests) || (e.tests ? e.tests.length + ' test' : 'Kart');
       S.tasks.set(e.id, {...e, t0: e.t, t1: null, label: lab, name: KIND[e.kind], base: e.timeout || S.info?.timeouts?.[{blok: 'block', son: 'final'}[e.kind] || 'main'], attempt: 1, rate: [], toolT: [], chars: 0, seen: e.t, back: !!e.source, tail: '', text: '', doing: 'cevap bekleniyor'});
       if (T) { T.st = e.kind; T.round = e.round || 1; if (e.kind === 'analist' && T.round === 1) T.again = false; }
-      if (e.kind === 'blok') { const c = chunkOf(e.tests[0]); if (c) Object.assign(c, {st: 'run', again: false}); }
+      if (e.kind === 'blok') { const c = chunkOf(e.tests[0]); if (c) Object.assign(c, {st: e.recheck ? 'check' : 'run', again: false, checkError: null}); }
       if (e.kind === 'son') S.finalAgain = false;
-      if (e.kind === 'blok') log(e, lab + (e.changed ? ': yalnız ' + e.changed.map(testNo).join(', ') + ' değişikliği denetleniyor.' : ' denetleniyor (' + e.tests.length + ' test).'));
+      if (e.kind === 'blok') log(e, lab + (e.recheck ? ': ' + e.recheck.map(testNo).join(', ') + ' düzeltmesi kontrol ediliyor.' : e.changed ? ': yalnız ' + e.changed.map(testNo).join(', ') + ' değişikliği denetleniyor.' : ' denetleniyor (' + e.tests.length + ' test).'));
       break; }
     case 'call': if (k) { if (e.n > 1) mark(k, '[' + e.n + '. çağrı]'); k.call = e.n; k.maxCall = e.max; k.seen = e.t; k.chars0 = 0; k.attempt = 1; k.limit = k.base; k.doing = 'cevap bekleniyor'; } break;
     case 'tool': if (k) { mark(k, '[' + (e.name === 'submit_analysis' ? 'analizi teslim etti' : 'araç: ' + e.name + ' ' + e.args) + ']'); k.toolT.push(e.t); k.seen = e.t; k.doing = e.name === 'submit_analysis' ? 'analizi teslim etti' : 'araç: ' + e.name + ' ' + e.args; } break;
@@ -105,7 +106,7 @@ function apply(e) {
       if (k.kind === 'verifier' && e.ok === false) { S.returns++; log(e, k.label + ': verifier ' + e.issues + ' sorun buldu' + quote(e.messages), 'back'); }
       if (e.full_audit && !e.error) log(e, k.label + ': değişiklik için tam denetim gerekiyor.');
       if (k.kind === 'son' && !e.error && !e.aborted) S.finalsDone++;
-      if (k.kind === 'blok' && e.aborted) { const c = chunkOf(k.tests[0]); if (c) c.st = 'wait'; }
+      if (k.kind === 'blok' && e.aborted) { const c = chunkOf(k.tests[0]); if (c) c.st = k.recheck ? 'check' : 'wait'; }
       if (e.error) log(e, k.label + ' ' + k.name + ' hatası: ' + e.error, true); } break;
     case 'rules': if (e.issues) log(e, testNo(e.key) + ': kural kontrolü ' + e.issues + ' bulgu' + quote(e.messages), 'back'); break;
     case 'test': if (T) {
@@ -127,10 +128,13 @@ function apply(e) {
     case 'sent_back': S.returns++; if (T) T.back = {source: e.source, st: 'open'};
       log(e, SOURCE[e.source] + ' ' + testNo(e.key) + ' testini analiste geri gönderdi.', 'back'); break;
     case 'blocks': S.chunks = e.chunks.map(c => ({...c, st: {hata: 'error', eski: 'old', yok: 'none'}[c.left] || 'wait'})); break;
-    case 'block': { const c = chunkOf(e.tests[0]); if (c) Object.assign(c, {st: e.error ? 'error' : 'ok', error: e.error, found: e.findings.length, again: false}); }
+    case 'block': { const c = chunkOf(e.tests[0]); if (c) Object.assign(c, {st: e.error ? 'error' : 'ok', error: e.error, checkError: e.check_error, found: e.findings.length, again: false}); }
       if (!e.cached) for (const f of e.findings) { const t = S.tests.get(f.occurrence_key);   // analiste donmeyi bekleyen test
-        if (t && !t.group && !t.edited && !t.approved && /major|critical/.test(f.severity) && t.back?.st !== 'open') t.back = {source: 'block_controller', st: 'caught'}; }
+        if (t && !t.edited && !t.approved && /major|critical/.test(f.severity) && t.back?.st !== 'open') t.back = {source: 'block_controller', st: 'caught'}; }
        log(e, chunkLabel(e.family, e.tests) + (e.error ? ' denetlenemedi: ' + e.error : (e.quick && !e.cached ? ' için değişiklik denetlendi, ' : ' denetlendi, ') + (e.findings.length ? e.findings.length + ' bulgu: ' + e.findings[0].issue : 'bulgu yok.')), !!e.error); break;
+    case 'block_check': { const c = chunkOf(e.tests[0]), no = e.checked.map(testNo).join(', '); if (c) Object.assign(c, {st: 'ok', checkError: e.error, again: false});
+      for (const f of e.findings) { const t = S.tests.get(f.occurrence_key); if (t && !t.edited && !t.approved && /major|critical/.test(f.severity)) t.back = {source: 'block_controller', st: 'caught'}; }
+      log(e, chunkLabel(e.family, e.tests) + ': ' + no + (e.error ? ' düzeltmesi kontrol edilemedi: ' + e.error : e.findings.length ? ' düzeltmesi yeterli değil: ' + e.findings[0].issue : ' düzeltmesi uygun.'), e.error ? true : e.findings.length ? 'back' : 'good'); break; }
     case 'timing': for (const [k, r] of Object.entries(e.kinds)) if (r.median != null) log(e, 'Süre, ' + KIND[k] + ': ' + r.calls + ' çağrı, ortanca ' + dur(r.median) + ', en uzun ' + dur(r.max) + (r.timeouts ? ', ' + r.timeouts + ' zaman aşımı' : '') + '.'); break;
     case 'restart_block': { const c = chunkOf(e.key); if (c) { c.again = !e.late; log(e, chunkLabel(c.family, c.tests) + (e.late ? ' denetimi bu arada bitti, yeniden başlatılmadı.' : ' denetimi yeniden başlatılıyor.')); } break; }
     case 'restart_final': S.finalAgain = !e.running; log(e, 'Son kontrol yeniden başlatılıyor.'); break;
@@ -177,7 +181,7 @@ function headline() {
   if (S.end === 'stopped') return ['Analiz durduruldu', c.done + ' / ' + c.all + ' test kayıtlı. Yeniden başlatınca kaldığı yerden sürer.'];
   if (S.end) { const r = S.report, n = c.review;
     return [n || c.none ? [n && n + ' test incelenmeli', c.none && c.none + ' test bitmedi', c.ok + ' test onaylı'].filter(Boolean).join(', ') : c.ok + ' testin hepsi onaylandı',
-      (bad => bad ? bad + ' ' : '')([S.chunks.some(x => x.st === 'error') && 'Blok kontrolcü ' + S.chunks.filter(x => x.st === 'error').length + ' bloğu denetleyemedi.', r?.errors?.length && 'Son kontrol tamamlanamadı.'].filter(Boolean).join(' ')) + 'Süre ' + dur(S.endT - S.run.started) + '. ' + (S.returns ? S.returns + ' kez düzeltmeye dönüldü. ' : '') + (r?.accuracy != null && !S.run.demo ? 'Beklenen cevaplarla uyum %' + r.accuracy.toLocaleString('tr') + '.' : '')]; }
+      (bad => bad ? bad + ' ' : '')([S.chunks.some(x => x.checkError) && 'Blok kontrolcü ' + S.chunks.filter(x => x.checkError).length + ' bloktaki düzeltmeyi kontrol edemedi.', S.chunks.some(x => x.st === 'error') && 'Blok kontrolcü ' + S.chunks.filter(x => x.st === 'error').length + ' bloğu denetleyemedi.', r?.errors?.length && 'Son kontrol tamamlanamadı.'].filter(Boolean).join(' ')) + 'Süre ' + dur(S.endT - S.run.started) + '. ' + (S.returns ? S.returns + ' kez düzeltmeye dönüldü. ' : '') + (r?.accuracy != null && !S.run.demo ? 'Beklenen cevaplarla uyum %' + r.accuracy.toLocaleString('tr') + '.' : '')]; }
   if (S.lost) return ['Ekranın bağlantısı koptu', 'Aşağıdakiler ' + hms(S.lost) + ' anındaki son durum. Analiz arka planda sürüyor olabilir. baslat.bat penceresi kapandıysa yeniden açın; bu ekran kendiliğinden devam eder.'];
   if (S.stage === 'on_analiz') return ['Ön analiz kartı okuyor', 'Kartın çalışma mantığı, beslemeleri ve test akışı özetleniyor.'];
   if (S.stage === 'test') {
@@ -216,7 +220,7 @@ function drawPath() {
   $('path').replaceChildren(
     node(0, 'on_analiz', 'Ön analiz', at > 0 || S.end === 'done' ? 'Hazır' : at === 0 ? 'Yazıyor' : 'Sırada', '', null, m.main),
     node(1, 'test', 'Analist ve verifier', c.done + ' / ' + c.all, 'test' + (c.cached ? ', ' + c.cached + ' kayıtlı' : ''), c.all ? c.done / c.all * 100 : 0, null, sub),
-    node(2, 'blok', 'Blok kontrolcü', S.chunks.length ? S.chunks.filter(c => c.st === 'ok').length + ' / ' + S.chunks.length : 'Sırada', S.chunks.length ? 'blok' : '', S.chunks.length ? S.chunks.filter(c => c.st === 'ok').length / S.chunks.length * 100 : null, m.block),
+    node(2, 'blok', 'Blok kontrolcü', S.chunks.length ? S.chunks.filter(audited).length + ' / ' + S.chunks.length : 'Sırada', S.chunks.length ? 'blok' : '', S.chunks.length ? S.chunks.filter(audited).length / S.chunks.length * 100 : null, m.block),
     node(3, 'son', 'Son kontrol', S.finals ? S.finalsDone + ' / ' + S.finals : S.report ? 'Hazır' : 'Sırada', S.finals ? 'bölüm' : '', S.finals ? S.finalsDone / S.finals * 100 : null, m.final),
     node(4, 'rapor', 'Rapor', S.report ? 'Hazır' : 'Sırada', '', null, null),
     ...[returnArrow('block_controller', 'r-blok'), returnArrow('final_control', 'r-son')].filter(Boolean));
@@ -307,9 +311,10 @@ const plain = x => x.replace('API hatasi (tum denemeler)', 'model sunucusu büt�
 const mins = s => s < 60 ? dur(s) : dur(Math.floor(s / 60) * 60);
 function blockState(c) {
   const k = open().find(k => k.kind === 'blok' && k.tests?.[0] === c.tests[0]);
-  if (k) return auditing([k]);
+  if (k) { const s = auditing([k]); return k.recheck ? {...s, t: s.t.replace('denetleniyor', 'düzeltme kontrolü')} : s; }
   if (c.again && !S.end) return {t: LATER(), c: 'run'};
-  if (c.st === 'ok') return {t: 'denetlendi, ' + found(c.found), c: 'ok'};
+  if (c.checkError || c.st === 'check' && S.end) return {t: 'düzeltme kontrol edilemedi', c: 'bad', why: c.checkError, btn: 'primary'};
+  if (audited(c)) return {t: 'denetlendi, ' + found(c.found), c: 'ok'};
   if (c.st === 'error') return {t: 'hata aldı', c: 'bad', why: c.error, btn: 'primary'};
   if (c.st === 'old') return {t: 'testi değişti, yeniden denetlenmedi', c: 'bad', btn: 'primary'};
   if (c.st === 'none' || S.end) return {t: 'denetlenmedi', c: 'bad', btn: 'primary'};

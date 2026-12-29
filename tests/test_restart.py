@@ -358,3 +358,25 @@ def test_failed_final_control_rereads_only_the_unread_part(go, model, monkeypatc
     _code, rows = go(*TESTS, '--restart-final')
     assert [c['kind'] for c in model.calls[n:]] == ['son'] and [
         e['reviewed'] for e in rows if e['type'] == 'report'] == [True]
+
+
+def test_check_of_a_fix_is_cut_and_repeated_from_the_screen(go, model, monkeypatch):
+    seen = []
+
+    def wait(kind, user):
+        if kind == 'blok' and 'DUZELTILENLER' in user:
+            seen.append(user)
+            if len(seen) == 1:
+                go.ask('blok@2003')
+                end = time.time() + 5
+                while time.time() < end:
+                    live.check()
+                    time.sleep(.01)
+    model.findings = ISSUE
+    hook(model, monkeypatch, wait)
+    code, rows = go()
+    audits = model.count('blok')
+    assert code == 0 and len(seen) == 2 and model.count('kontrol') == 1
+    done = [r for r in rows if r['type'] == 'block_check']
+    assert len(done) == 1 and not done[0]['error'] and '2003' in done[0]['checked']
+    assert audits == sum(1 for r in rows if r['type'] == 'block')      # blok bastan denetlenmedi

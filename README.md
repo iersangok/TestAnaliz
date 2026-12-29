@@ -453,6 +453,9 @@ internet gerekmez; uygulama yalnız bu bilgisayardan açılır.
 - **Yeniden başlat:** analiz sürerken de çalışır. "Bilgi ekle" ile yazılan teste özel bilgi yeni analizde kullanılır. Test o anda işleniyorsa çalışma kesilir ve baştan
   başlar. Biten testin eski sonucu yenisi tamamlanana kadar durur. Bloğu yeni sonuçla yeniden denetlenir; son kontrol
   sırasında istenirse rapor da yenilenir. Analiz bittikten sonra yalnız o test işlenir.
+- **Verifier'ı yeniden başlat:** testin verifier'ı çalışırken test penceresinde çıkar. Süren denetim kesilir; analistin metni, tur
+  sayısı ve önceki bulgular korunur, aynı denetim aynı kanalda hemen baştan yapılır. Aynı soru sıcaklık 0 ile aynı uzun cevaba
+  götürebildiği için yeniden sorulan denetim 0,6 sıcaklıkla sorulur (`agentic.RETRY_TEMPERATURE`); diğer çağrılar 0'da kalır.
 - **"N testi yeniden başlat":** "incele" veya "hata" durumundaki testlerin hepsini önce sorarak baştan başlatır. Canlı > Testler'de sayımın
   sağında, Sonuçlar'da "Yalnız incelenecekler" kutusunun altındadır. Elle düzenlenen veya onaylanan testler atlanır; sırada olan veya
   o anda işlenen test ikinci kez eklenmez. Böyle test yoksa düğme görünmez, başka bir kartın analizi sürerken kapalıdır.

@@ -104,24 +104,28 @@ class Aborted(Exception):
 
 
 @contextlib.contextmanager
-def abortable(name):
-    """Icindeki model cagrilari abort(name) ile kesilebilir."""
+def abortable(*names):
+    """Icindeki model cagrilari, adlardan biriyle abort(ad) denince kesilir."""
     token, old = threading.Event(), getattr(_local, 'token', None)
     with _lock:
-        _passes.setdefault(name, []).append(token)
+        for name in names:
+            _passes.setdefault(name, []).append(token)
+    if old and old.is_set():        # distaki is, bu acilirken kesildi
+        token.set()
     _local.token = token
     try:
         yield
     finally:
         _local.token = old
         with _lock:
-            _passes[name].remove(token)
-            if not _passes[name]:
-                del _passes[name]
+            for name in names:
+                _passes[name].remove(token)
+                if not _passes[name]:
+                    del _passes[name]
 
 
 def abort(name):
-    """Bu adla suren is varsa keser. Donen: surmekte olan is var miydi?"""
+    """Bu adla suren is varsa keser (once distaki). Donen: surmekte olan is var miydi?"""
     with _lock:
         tokens = list(_passes.get(name, ()))
     for t in tokens:

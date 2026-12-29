@@ -158,3 +158,18 @@ bugünkü sınır artışı kalır.
 
 **Ele alınırsa önce:** Eşiği ayarlamak için gerçek bir tekrar örneği gerekir; haklı olarak
 benzer satırlar yazan cevap kesilmemeli.
+
+### 8.4 Sonuçlar'da "Geçmiş" bölümü
+
+**Durum:** Kararlaştırılmadı, kodlanmadı; önce konuşulacak.
+
+**Bugün:** Sonuçlar ekranı testin yalnız son hâlini gösterir. Eski turlar ve koşular
+`output/agent/work/<kart>/<test>.jsonl` (analist) ve `<test>_verify.jsonl` (verifier)
+dosyalarının sonuna eklenir, silinmez; ama ham kayıttır ve tarih, saat taşımaz.
+
+**Öneri:** Sonuçlar'da testin altına "Geçmiş" bölümü eklenir: eski analizler ve
+verifier'ın itirazları tarihiyle, okunur hâlde çıkar.
+
+- Bunun için kayıtlara tarih ve saat eklenir; o güne kadarki kayıtlar tarihsiz görünür.
+- Yeniden başlatırken yarıda kesilen cevap bu dosyalara girmez, yalnız koşunun
+  `events.jsonl` dosyasındadır; Geçmiş'te gösterilip gösterilmeyeceği konuşulacak.

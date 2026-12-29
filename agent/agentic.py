@@ -6,6 +6,7 @@ Katman B: analist worker (tool-calling)
 Katman C: akilli verifier + repair
 Katman D: deterministik guardrail
 """
+import contextlib
 import hashlib
 import json
 import os
@@ -22,6 +23,7 @@ import device_state  # noqa: E402
 import evidence  # noqa: E402
 import limits  # noqa: E402
 import live  # noqa: E402
+import restarts  # noqa: E402
 import runner  # noqa: E402
 
 # TESTANALIZ_OUTPUT: demo kosusu gercek sonuclara karismasin diye ayri klasore yazar
@@ -944,11 +946,28 @@ Ikisi celisiyorsa kanita uy):
 %s'''
 
 
+# Yeniden baslatilan verifier ayni soruyu sicaklik 0 ile alirsa ayni uzun cevaba girebilir.
+RETRY_TEMPERATURE = 0.6
+
+
 def ai_verify(card, test, cc, analysis, cfg, ledger=None, thinking=False, det=None, asked=''):
+    """Kullanici yalniz verifier'i yeniden baslatirsa ayni metin, ayni turda bastan denetlenir."""
     live.note('rules', issues=len(det or []),
               messages=[str(i.get('message'))[:160] for i in (det or [])[:3]])
-    with live.task('verifier', thinking=thinking) as tk:
-        ver = _ai_verify(card, test, cc, analysis, cfg, ledger, thinking, det, asked)
+    key, again = live.current_key(), False
+    while True:
+        try:
+            with live.abortable(restarts.VERIFIER + key, key) if key else contextlib.nullcontext():
+                return _verify_task(card, test, cc, analysis, cfg, ledger, thinking, det, asked, again)
+        except live.Aborted:
+            live.check()        # test bastan baslatildiysa buradan cikilir
+            again = True
+
+
+def _verify_task(card, test, cc, analysis, cfg, ledger, thinking, det, asked, again):
+    with live.task('verifier', thinking=thinking, **({'again': True} if again else {})) as tk:
+        ver = _ai_verify(card, test, cc, analysis, cfg, ledger, thinking, det, asked,
+                         RETRY_TEMPERATURE if again else 0.0)
         bad = [i for i in ver.get('issues') or [] if isinstance(i, dict)
                and str(i.get('severity') or '').lower() in ('critical', 'major')]
         tk.result = {'ok': bool(ver.get('pass')), 'issues': len(bad),
@@ -956,7 +975,7 @@ def ai_verify(card, test, cc, analysis, cfg, ledger=None, thinking=False, det=No
         return ver
 
 
-def _ai_verify(card, test, cc, analysis, cfg, ledger, thinking, det, asked=''):
+def _ai_verify(card, test, cc, analysis, cfg, ledger, thinking, det, asked='', temperature=0.0):
     asked = BLOCK_ASK % asked if asked else ''
     logp = os.path.join(WORK, str(card), '%s_verify.jsonl' % test)
     defs, impls, _vledger = _tools(card)
@@ -970,7 +989,7 @@ def _ai_verify(card, test, cc, analysis, cfg, ledger, thinking, det, asked=''):
     content = runner.run_tool_loop(cfg, system_prompt('verifier_system.md'),
                                    user, defs, impls,
                                    max_rounds=3, log_path=logp, max_tokens=room,
-                                   thinking=thinking)
+                                   temperature=temperature, thinking=thinking)
     ver = runner.extract_json(content)
     if ver is None:
         # JSON gelmezse toolsuz son bir tur; thinking ayni sekilde korunur.
@@ -978,7 +997,7 @@ def _ai_verify(card, test, cc, analysis, cfg, ledger, thinking, det, asked=''):
             cfg, system_prompt('verifier_system.md'),
             user + '\nYALNIZ JSON verdict dondur; aciklama yazma.',
             [], {}, max_rounds=1, log_path=logp, max_tokens=room,
-            thinking=thinking)
+            temperature=temperature, thinking=thinking)
         ver = runner.extract_json(content2)
     if ver is None:
         return {'pass': False, 'issues': [{

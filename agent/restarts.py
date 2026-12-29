@@ -5,6 +5,7 @@ Kosu klasorundeki `restart/<ic anahtar>` dosyasi bir istektir. Klasor yoksa kosu
 motor bitmeden once bos klasoru siler, dolu klasor silinemedigi icin son anda gelen istek kaybolmaz.
 Test o sirada isleniyorsa surmekte olan gecis kesilir (live.abort).
 `blok@<ic anahtar>`: icinde bu test olan blogun denetimi, `son@`: son kontrol. Testler yeniden analiz edilmez.
+`verifier@<ic anahtar>`: testin suren verifier cagrisi; analistin metni ve tur sayisi korunur (agentic.ai_verify).
 """
 import os
 import threading
@@ -13,7 +14,7 @@ import time
 import live
 
 POLL_S = 1
-BLOCK, FINAL = 'blok@', 'son@'
+BLOCK, FINAL, VERIFIER = 'blok@', 'son@', 'verifier@'
 
 
 class Restarts:
@@ -57,6 +58,8 @@ class Restarts:
             if key == FINAL:
                 self.final, self.finals = True, self.finals + 1
                 return live.emit('restart_final', running=live.abort('son'))
+            if key.startswith(VERIFIER):        # ayni kanalda hemen yeniden sorulur; bittiyse istek dusurulur
+                return live.emit('restart_verifier', key=key[len(VERIFIER):], late=not live.abort(key))
             if key not in self.waiting:
                 self.waiting.append(key)
             live.emit('restart', key=key, running=live.abort(key))

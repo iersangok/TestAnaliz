@@ -471,6 +471,9 @@ internet gerekmez; uygulama yalnız bu bilgisayardan açılır.
 - **Blokta ve son kontrolcüde Yeniden başlat:** yalnız o denetim yapılır, testler yeniden analiz edilmez. Süren denetim
   kesilir; model hâlâ yazıyorsa önce sorulur. Son kontrolün okuduğu bölümler korunur, yalnız süren ve hata alan bölümler
   okunur. Analiz bittikten sonra da çalışır: blok denetlenir, ardından son kontrol ve rapor yenilenir.
+- **"N bloğu yeniden başlat":** Canlı > Testler'de "N testi yeniden başlat"ın yanındadır. Hata alan, duraksayan ve denetlenmemiş
+  blokların denetimini önce sorarak birlikte baştan başlatır; sorunsuz denetlenen ve normal süren bloklara dokunmaz, testleri yeniden
+  analiz etmez. Böyle blok yoksa düğme görünmez.
 - **Sonuçlar:** rapor ve test ayrıntıları. Sonuç metninde kartın malzeme adları sarı, hat adları mor yazılır; adlar
   şematik analizden alınır. Teste basınca test penceresindeki düğmeler (Düzenle, Onayla, Yeniden başlat, Bilgi ekle ve
   diğerleri) burada da aynı kurallarla çıkar; son çalıştırılan kart olmasa da kullanılır. Başlatılan denetim bitince rapor

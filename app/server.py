@@ -422,11 +422,11 @@ def start_run(d, port):
         by_hand = d.get('manual')       # elle duzenlenen veya ozgune donen test: yalniz denetimi yenilenir
         # yalniz bu testler islenir, digerleri kayitli haliyle ekranda durur
         again = [by_hand['test']] if by_hand else d.get('restart') or []
-        block, final = d.get('restart_block'), bool(d.get('restart_final'))    # hicbir test analiz edilmez
+        block, final = d.get('restart_block') or [], bool(d.get('restart_final'))    # hicbir test analiz edilmez
         if block or final:
-            if block and block not in (tests or known):
+            if not set(block) <= set(tests or known):
                 raise Bad('Test bulunamadı.', 404)
-            args += ['--restart-block', block] if block else ['--restart-final']
+            args += ['--restart-block', ','.join(block)] if block else ['--restart-final']
         elif again:
             if not set(again) <= set(tests or known):
                 raise Bad('Test bulunamadı.', 404)
@@ -467,21 +467,21 @@ def start_run(d, port):
 
 def restart_test(d, port):
     """Testi bastan analiz ettirir: analiz suruyorsa ona iletilir, surmuyorsa yeni kosu acilir.
-    keys: toplu istek; elle duzenlenen veya onaylanan testler sorulmadan atlanir.
+    keys: toplu istek; elle duzenlenen veya onaylanan testler sorulmadan atlanir. 'blok' ile: her bloktan bir test.
     what 'blok': icinde bu test olan blogun denetimi, 'son': son kontrol; testler yeniden analiz edilmez.
     'verifier': testin suren denetimi; analistin metni korunur, yalniz analiz surerken."""
     card, demo, what = safe(d.get('card'), 'kart numarası'), bool(d.get('demo')), d.get('what') or 'test'
     if what not in ('test', 'blok', 'son', 'verifier'):
         raise Bad('Geçersiz işlem.')
-    many = what == 'test' and d.get('keys') is not None
+    many = what in ('test', 'blok') and d.get('keys') is not None
     key = '' if what == 'son' or many else safe(d.get('test'), 'test')
-    keys = _untouched(card, d['keys'], demo) if many else [key]
+    keys = _many(card, d['keys'], demo, what) if many else [key]
     out = {'keys': keys} if many else {}
     cur = latest_run()
     if not cur or not cur['alive']:
         if what == 'verifier':
             raise Bad('Analiz sürmüyor; yeniden başlatılacak verifier yok.', 409)
-        job = {'test': {'restart': keys}, 'blok': {'restart_block': key}, 'son': {'restart_final': True}}[what]
+        job = {'test': {'restart': keys}, 'blok': {'restart_block': keys}, 'son': {'restart_final': True}}[what]
         return dict(start_run(dict({'card': card, 'demo': demo, 'tests': d.get('tests') or ([k for k in keys if k] or None),
                                     'drop_manual': d.get('drop_manual')}, **job), port), started=True, **out)
     if cur['card'] != card or cur['demo'] != demo:
@@ -498,15 +498,16 @@ def restart_test(d, port):
     return dict(out, id=cur['id'], started=False)
 
 
-def _untouched(card, keys, demo):
-    """Toplu yeniden baslatmada islenecek testler, kart sirasiyla ve birer kez."""
+def _many(card, keys, demo, what):
+    """Toplu yeniden baslatmada islenecek testler, kart sirasiyla ve birer kez. Blok denetimi metni silmez:
+    'blok' isteginde elle duzenlenen test atlanmaz."""
     if not isinstance(keys, list):
         raise Bad('Geçersiz istek.')
     want = set(map(str, keys))
     out = [t['key'] for t in card_tests(card)['tests']
-           if t['key'] in want and not manual.marks(_result(card, t['key'], demo) or {})]
+           if t['key'] in want and (what == 'blok' or not manual.marks(_result(card, t['key'], demo) or {}))]
     if not out:
-        raise Bad('Yeniden başlatılacak test kalmadı.', 409)
+        raise Bad('Yeniden başlatılacak %s kalmadı.' % what, 409)
     return out
 
 

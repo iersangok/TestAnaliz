@@ -376,6 +376,37 @@ def test_only_the_asked_block_is_audited_after_the_run(go, model, monkeypatch):
     assert summary()['chunk_errors'] == 0 and model.count('analist') == n
 
 
+def test_several_failed_blocks_are_redone_together(go, model, monkeypatch):
+    """Biri kosu surerken istenir, ikisi birden bittikten sonra; sorunsuz blok yeniden denetlenmez."""
+    broken = ['"2001"', '"3001"']
+
+    def fail(kind, user):
+        if kind == 'blok' and any(k in user for k in broken):
+            raise ValueError('sunucu hatasi')
+    hook(model, monkeypatch, fail)
+    tests = ('--tests', '1001,2001,2002,3001')          # uc blok
+    _code, rows = go(*tests)
+    assert summary()['chunk_errors'] == 2 and len(audits(rows)) == 3
+    broken.clear()
+    n = model.count('analist')
+    code, rows = go(*tests, '--restart-block', '2002,3001')
+    assert code == 0 and sorted(audits(rows)) == ['2001', '3001'] and model.count('analist') == n
+    assert summary()['chunk_errors'] == 0 and summary()['status'] == 'complete'
+
+    broken[:] = ['"2001"', '"3001"']
+
+    def once(kind, user):
+        if kind == 'son' and broken:            # ikisi de hatali kaldi, istekler birlikte geldi
+            broken.clear()
+            go.ask('blok@2001')
+            go.ask('blok@3001')
+            time.sleep(.1)
+        fail(kind, user)
+    hook(model, monkeypatch, once)
+    _code, rows = go(*tests, '--force')
+    assert sorted(audits(rows)) == ['1001', '2001', '2001', '3001', '3001'] and summary()['chunk_errors'] == 0
+
+
 def test_block_asked_during_the_final_control_runs_after_it_without_other_failed_blocks(go, model, monkeypatch):
     state = {'fail': True}
 

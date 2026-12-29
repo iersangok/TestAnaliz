@@ -368,6 +368,27 @@ async function restartAudit(what, key, st) {
   } catch (x) { say('m-msg', x.message + (x.need === 'models' ? ' Modeller ekranından seçebilirsiniz.' : ''), 'err'); }
   asking = ''; if (S) S.dirty = true; render();
 }
+/* Toplu blok denetimi: satirinda mavi "Yeniden baslat" olan bloklar (hata almis, duraksamis, denetlenmemis).
+   Sorunsuz denetlenen, normal suren ve istegi zaten gonderilmis bloklar girmez. */
+const blocksRedo = () => S.chunks.map(c => ({c, st: blockState(c)})).filter(x => x.st.btn === 'primary' && (S.end || !x.c.again));
+function drawBlocksRedo() {
+  const b = $('m-blocks'), n = blocksRedo().length; b.hidden = !n; if (!n) return;
+  const why = box?.form ? 'Önce açık düzenlemeyi kaydedin veya vazgeçin.' : '';
+  b.textContent = n + ' bloğu yeniden başlat'; b.disabled = !!asking || redoing || !!why;
+  b.title = why || 'Hata alan, duraksayan ve denetlenmemiş blokların denetimi baştan yapılır. Testler yeniden analiz edilmez.';
+}
+async function redoBlocks() {
+  const l = blocksRedo(), n = l.length; if (!n || asking || redoing) return;
+  if (!confirm(n + ' bloğun denetimi baştan yapılacak:\n' + l.slice(0, 12).map(x => chunkLabel(x.c.family, x.c.tests) + ': ' + x.st.t).join('\n') + (n > 12 ? '\nve ' + (n - 12) + ' blok daha' : '')
+    + '\n\nTestler yeniden analiz edilmez. Başlatılsın mı?')) return;
+  asking = 'bloklar'; say('m-msg'); S.dirty = true; render();
+  try {
+    const r = await api('/api/restart', {card: S.run.card, demo: !!S.run.demo, what: 'blok', keys: l.map(x => x.c.tests[0]), tests: [...S.tests.keys()]}, 60000);
+    if (r.started) { await refresh(); attach(app.run); } else for (const x of l) if (S.chunks.includes(x.c)) x.c.again = true;
+  } catch (x) { say('m-msg', x.message + (x.need === 'models' ? ' Modeller ekranından seçebilirsiniz.' : ''), 'err'); }
+  asking = ''; if (S) S.dirty = true; render();
+}
+$('m-blocks').addEventListener('click', redoBlocks);
 function drawMatrix(big) {
   const all = [...S.tests.values()], n = st => all.filter(t => st.includes(t.st) && !again(t)).length;
   const busy = new Set(open().filter(k => k.kind === 'blok').flatMap(k => k.tests || [])), blocks = S.chunks.length > 0;
@@ -428,7 +449,7 @@ function render() {
   if (tab === 'log') drawLog();
   if (tab !== 'tests') return;
   $('m-count').textContent = c.all > BIG ? c.all + ' test' : c.ok + ' onaylı' + (c.review ? ', ' + c.review + ' incelenecek' : '') + ', ' + (c.all - c.done - c.none) + ' kalan' + (c.none ? ', ' + c.none + ' bitmedi' : '');
-  drawRedo(); drawMatrix(c.all > BIG);
+  drawRedo(); drawBlocksRedo(); drawMatrix(c.all > BIG);
 }
 const slow = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1000 : 66;
 let lastDraw = 0;

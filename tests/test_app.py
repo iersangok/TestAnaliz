@@ -6,6 +6,7 @@ import subprocess
 import sys
 import threading
 import time
+import types
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -414,16 +415,19 @@ def test_at_most_ten_run_at_once(ui):
     assert page.count('min="1" max="%d"' % server.MAX_WORKERS) == 2
 
 
-def test_latest_run_is_right_when_two_start_in_the_same_second(tmp_path, monkeypatch):
-    monkeypatch.setattr(server, 'runs_dir', lambda: str(tmp_path))
-    second = 1_798_520_000 * 10**9
+def test_latest_run_is_right_when_two_start_in_the_same_second(ui, monkeypatch):
+    class Done:
+        def __init__(self, *a, **k): pass
+        def poll(self): return 0
+    monkeypatch.setattr(server.subprocess, 'Popen', Done)
+    clock = types.SimpleNamespace(localtime=lambda s=1798520000: time.localtime(s))
+    clock.strftime = lambda f, t=None: time.strftime(f, t or clock.localtime())
+    monkeypatch.setattr(server, 'time', clock)
     # rastgele son ek ters sirada: siralamayi yalniz baslama ani belirlemeli
-    for ns, tail in ((second + 5_000_000, 'ffff'), (second + 40_000_000, '8888'), (second + 900_000_000, '0000')):
-        monkeypatch.setattr(server.time, 'time_ns', lambda: ns)
-        monkeypatch.setattr(server.uuid, 'uuid4', lambda: type('U', (), {'hex': tail}))
-        rid = server.new_run_id()
-        (tmp_path / rid).mkdir()
-        (tmp_path / rid / 'meta.json').write_text(json.dumps({'id': rid}), encoding='utf-8')
+    for part, tail in ((0.005, 'ffff'), (0.040, '8888'), (0.900, '0000')):
+        clock.time = lambda: 1798520000 + part
+        monkeypatch.setattr(server.uuid, 'uuid4', lambda: types.SimpleNamespace(hex=tail))
+        rid = server.start_run({'demo': True}, 1)['id']
         assert server.latest_run()['id'] == rid
 
 

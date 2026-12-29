@@ -741,16 +741,25 @@ async function loadResults() {
   drawList(); drawBar();
 }
 const unfolded = new Set();
+/* Kalabalik kartta grubun adi, o grubun baslik testidir ("2000. Besleme Testleri"): kural evidence.is_container_step ile ayni. */
+function headOf(g, heads) {
+  const m = /^\[?(\d+)\]?[.\s]+(.*)$/.exec(g.trim()), low = x => (x || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('tr');
+  return heads.find(t => t.test === m?.[1]) || heads.find(t => low(t.description) && low(t.description) === low(m ? m[2] : g));
+}
 function drawList() {
   const only = $('r-only').checked, q = $('r-find').value.trim().toLocaleLowerCase('tr'), big = R.doc.tests.length > BIG;
   const hit = t => (!only || t.status === 'incele') && (!q || (label(t.key) + ' ' + (t.description || '')).toLocaleLowerCase('tr').includes(q));
   const shown = R.doc.tests.filter(hit), row = t => el('button', {class: t.status === 'incele' ? 'review' : '', 'aria-current': t.key === R.key ? 'true' : null, onclick: () => leaveForm() && pick(t.key)},
     el('b', {}, label(t.key)), t.description || '', el('span', {}, t.status === 'incele' ? 'incele' : t.manual ? t.manual.approved ? 'elle onaylı' : 'elle düzenlendi' : 'onaylı'));
+  /* Baslik testi kendi grubunun adinda durur; grubu bulunamayan baslik listede kalir. */
+  const groups = () => { const all = grouped(R.doc.tests), heads = R.doc.tests.filter(t => t.is_group), of = new Map([...all.keys()].map(g => [g, headOf(g, heads)])), used = new Set(of.values()), live = new Set(shown);
+    return [...all].map(([g, ts]) => [g, ts.filter(t => live.has(t) && !used.has(t)), of.get(g)]).filter(([, ts, h]) => ts.length || h && live.has(h)); };
   const top = $('r-list').scrollTop;
   $('r-list').replaceChildren(el('button', {'aria-current': R.key ? null : 'true', onclick: () => leaveForm() && overview()}, el('b', {}, 'Kart'), 'Kart özeti', el('span')),
-    ...(big ? [...grouped(shown)].map(([g, ts]) => { const bad = ts.filter(t => t.status === 'incele').length;
+    ...(big ? groups().map(([g, ts, h]) => { const bad = [...ts, ...(h && hit(h) ? [h] : [])].filter(t => t.status === 'incele').length;
+      const press = e => { if (!h || h.key === R.key) return; e.preventDefault(); if (leaveForm()) { unfolded.add(g); pick(h.key); } };   // ilk basis basligin sayfasini acar, sonrakiler grubu acip kapatir
       return el('details', {open: !!q || only || unfolded.has(g), ontoggle: e => { if (!q && !only) unfolded[e.target.open ? 'add' : 'delete'](g); }},
-        el('summary', {}, g, el('span', {class: 'num'}, ts.length + ' test' + (bad ? ', ' : ''), bad ? el('b', {}, bad + ' incele') : null)), ts.map(row)); }) : shown.map(row)),
+        el('summary', {'aria-current': h && h.key === R.key ? 'true' : null, onclick: press}, g, el('span', {class: 'num'}, [ts.length && ts.length + ' test', bad && ' '].filter(Boolean).join(','), bad ? el('b', {}, bad + ' incele') : null)), ts.map(row)); }) : shown.map(row)),
     shown.length ? '' : el('p', {class: 'muted'}, 'Eşleşen test yok.'));
   $('r-list').scrollTop = top;
 }
@@ -808,7 +817,7 @@ function detail(d, names) {
     d.original ? el('details', {}, el('summary', {}, 'Modelin özgün metni'), body(d.original)) : null);
 }
 /* Test sonucu ve dugmeleri (d-main): canli ekranda teste basinca acilan pencerede, Sonuclar ekraninda sagda durur.
-   row: Sonuclar'da testin rapordaki satiri; kosu baska karta aitse veya hic yoksa durum oradan okunur. */
+   row: Sonuclar'da testin rapordaki satiri; suren kosu bu kartin degilse durum oradan okunur. */
 let box = null;
 function openBox(host, of) {
   const me = box = {row: null, ver: null, d: null, form: null, note: null, changed: false, busy: false, ...of};
@@ -824,8 +833,8 @@ const own = b => !!S && S.run.card === b.card && !!S.run.demo === b.demo;     //
 const elsewhere = b => !!S && !S.end && !own(b);
 function boxTest(b) {
   const t = own(b) ? S.tests.get(b.key) : null, r = b.row;
-  if (t && (!r || !S.end || ['ok', 'review', 'error'].includes(t.st))) return t;      // yarida kalan kosuda test raporda bitmis olabilir
-  return r && {key: r.key, desc: r.description || '', limit: r.limit.limit_text, st: r.status === 'incele' ? 'review' : 'ok', edited: !!r.manual?.edited, approved: !!r.manual?.approved};
+  if (t && (!r || !S.end)) return t;
+  return r && {key: r.key, desc: r.description || '', limit: r.limit.limit_text, st: t?.st === 'error' ? 'error' : r.status === 'incele' ? 'review' : 'ok', error: t?.error, edited: !!r.manual?.edited, approved: !!r.manual?.approved};
 }
 async function loadBox(me, t) {
   me.ver = boxVer(t);

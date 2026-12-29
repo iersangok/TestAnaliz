@@ -78,7 +78,79 @@ def test_block_finding_returns_to_analyst_even_if_repairs_spent(model, spent):
     before = model.count('analist')
     s = block_controller.audit_card(DEMO, {})
     assert model.count('analist') == before + 1 and s['status'] == 'complete'
-    assert model.calls[-2]['thinking'] is True
+    assert model.order()[-3:] == ['analist', 'verifier', 'kontrol'] and model.calls[-3]['thinking'] is True
+
+
+def chunk():
+    s = json.load(open(block_controller.OUT + '/block_controller_summary_%s.json' % DEMO, encoding='utf-8'))
+    c = next(c for c in s['chunks'] if '2003' in c['occurrence_keys'])
+    return json.load(open(block_controller.OUT + '/' + c['file'], encoding='utf-8'))
+
+
+def test_fixed_text_is_read_once_with_its_finding(model):
+    for t in ('2001', '2002', '2003'):
+        run(t)
+    model.findings = FINDING + [dict(FINDING[0], test='2001')]
+    s = block_controller.audit_card(DEMO, {})
+    user = [c['user'] for c in model.calls if c['kind'] == 'kontrol']
+    assert len(user) == 1 and model.order()[-1] == 'kontrol'        # iki duzeltme de bitince, bir cagri
+    fixed, others = user[0].split('DUZELTILENLER:')[1].split('DIGER_TESTLER:')
+    rows = json.loads(fixed)
+    assert {r['key'] for r in rows} == {'2001', '2003'} and [r['key'] for r in json.loads(others)] == ['2002']
+    assert all(r['bulgular'][0]['issue'] == FINDING[0]['issue'] and r['eski'] and r['yeni'] for r in rows)
+    assert s['complete'] and 'check' not in chunk()
+    block_controller.audit_card(DEMO, {})
+    assert model.count('kontrol') == 1 and model.count('blok') == 1
+
+
+def test_finding_that_persists_returns_once_more_then_needs_review(model):
+    run()
+    before = model.count('analist')
+    model.findings, model.after_fix = FINDING, [FINDING, FINDING, FINDING]
+    s = block_controller.audit_card(DEMO, {})
+    assert model.count('analist') == before + 2 and model.count('kontrol') == 2
+    assert s['status'] == 'needs_review' and s['trigger_reconciliation']['match']
+    doc = final_control.finalize(DEMO, {}, lambda: run_agentic.load_results(DEMO), {}, ai=False)
+    assert next(t for t in doc['tests'] if t['key'] == '2003')['status'] == 'incele'
+
+
+def test_second_fix_can_resolve_the_finding(model):
+    run()
+    model.findings, model.after_fix = FINDING, [FINDING]
+    s = block_controller.audit_card(DEMO, {})
+    assert s['complete'] and model.count('kontrol') == 2
+
+
+def test_verifier_and_next_round_see_what_the_block_asked(model):
+    run()
+    n = len(model.calls)
+    model.verifier_fails, model.findings = 2, FINDING       # duzeltmenin ilk turuna itiraz eder
+    s = block_controller.audit_card(DEMO, {})
+    calls = [c for c in model.calls[n:] if c['kind'] in ('analist', 'verifier')]
+    assert [c['kind'] for c in calls] == ['analist', 'verifier'] * 2 and s['complete']
+    assert all(FINDING[0]['issue'] in c['user'] for c in calls)
+    assert all(('geri aldirma' in c['user']) == (c['kind'] == 'verifier') for c in calls)
+    assert 'BLOK KONTROLCUNUN' not in ''.join(c['user'] for c in model.calls[:n]) and 'bunu geri alma' in calls[2]['user']
+
+
+def test_fix_rejected_by_the_verifier_is_not_checked(model):
+    run()
+    model.verifier_fails, model.findings = 99, FINDING
+    s = block_controller.audit_card(DEMO, {})
+    assert s['failed'] == 1 and model.count('kontrol') == 0
+
+
+@pytest.mark.parametrize('bad', [[None], ['bozuk']])
+def test_failed_check_is_reported_and_only_it_is_repeated(model, bad):
+    run()
+    model.findings, model.after_fix = FINDING, bad
+    s = block_controller.audit_card(DEMO, {})
+    assert s['chunk_errors'] == 1 and not s['complete'] and chunk()['check']
+    assert block_controller.audit_card(DEMO, {}, asked=set())['chunk_errors'] == 1      # baskasinin istegi
+    n = model.count('analist'), model.count('blok'), model.count('kontrol')
+    s = block_controller.audit_card(DEMO, {}, asked={'2003'}, renew={'2003'})
+    assert s['complete'] and (model.count('analist'), model.count('blok')) == n[:2]
+    assert model.count('kontrol') == n[2] + 1 and 'check' not in chunk()
 
 
 @pytest.fixture
@@ -296,7 +368,7 @@ def header_audit(model, **kw):
 def test_group_header_returns_to_analyst_only_for_a_real_text_error(model, area, sent):
     s, n = header_audit(model, area=area)
     assert n == sent and s['status'] == 'complete' and s['counts']['findings'] == sent
-    assert model.count('blok') == 1             # duzeltilen metni blok kontrolcu yeniden okumaz
+    assert model.count('blok') == 1 and model.count('kontrol') == sent
     assert '"q3": "Amaç."' in next(c['user'] for c in model.calls if c['kind'] == 'blok')
 
 

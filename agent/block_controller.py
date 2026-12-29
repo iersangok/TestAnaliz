@@ -43,6 +43,7 @@ CHUNK = 15
 AUDIT_WORKERS = 6
 ESC_WORKERS = 4
 STATE_VERSION = 2
+AFTER_FIX = 'Düzeltmeden sonra: '      # kisa kontrolun bulgusu; ilk bulguyla ayni sayilmasin
 QUICK_MAX = 3           # daha cok test degistiyse fark degil, butun parca okunur
 
 TERMINAL_MAJOR = {'resolved', 'already_escalated', 'skipped_aggregate',
@@ -457,8 +458,8 @@ def _same_facts(card, key, old, new):
 def quick_audit(card, desc, prev, cfg, logp=None):
     """Onceki denetimden beri degisen testler gruptaki digerleriyle celisiyor mu? Tam denetim gerekiyorsa None."""
     keys, snap = desc['sub'], (prev or {}).get('snapshot') or {}
-    if not snap or prev.get('error') or list(prev.get('tests') or []) != list(keys) or set(snap) != set(keys) or \
-            prev.get('options') != _options():
+    if not snap or prev.get('error') or prev.get('check') or \
+            list(prev.get('tests') or []) != list(keys) or set(snap) != set(keys) or prev.get('options') != _options():
         return None
     now = _snapshot(card, keys)
     changed = [k for k in keys if k in now and now[k]['sig'] != snap[k]['sig']]
@@ -488,10 +489,44 @@ def quick_audit(card, desc, prev, cfg, logp=None):
     found, notes = _checked_findings(card, changed, out['findings'])
     if len(found) < len(out['findings']):       # kapsam disina cikti: karari guvenilir degil
         return None
-    res = {k: v for k, v in prev.items() if k not in ('snapshot', 'escalated', 'aggregate_skipped')}
+    res = {k: v for k, v in prev.items() if k not in ('snapshot', 'escalated', 'aggregate_skipped', 'check', 'check_error')}
     res.update(findings=left + found, family_notes=list(prev.get('family_notes') or []) + notes,
                quick={'tests': changed, 'at': time.strftime('%Y-%m-%d %H:%M:%S')}, esc_done=False)
     return res
+
+
+def check_fixes(card, desc, res, cfg, logp=None):
+    """Duzeltilen testlerde bloktaki bulgu gercekten giderildi mi, yeni celiski dogdu mu? Aracsiz tek cagri.
+    res['check']: {test anahtari: duzeltmeden onceki metin}. Donen: suren veya yeni bulgular."""
+    now = _snapshot(card, desc['sub'])
+    keys = [k for k in desc['sub'] if k in res['check'] and k in now and
+            not agentic.user_text(_read_result(card, k))]
+    if not keys:
+        return []
+    dossier = _dossier(card, desc['sub'])
+    context = _context_text(card, desc['sub'], dossier)
+    rows = [{'key': k, 'test': _display_test(k), 'aggregate': _is_aggregate(card, k),
+             'bulgular': [{'issue': fd.get('issue'), 'correction': fd.get('correction')}
+                          for fd in res.get('findings') or [] if fd.get('occurrence_key') == k and
+                          fd.get('status') in ('resolved', 'already_escalated')],
+             'eski': res['check'][k], 'yeni': now[k]['text']} for k in keys]
+    user = card_info.prompt(card, desc['sub']) + 'Aile: %s\n%sDUZELTILENLER:\n%s\nDIGER_TESTLER:\n%s' % (
+        desc['fam'], context, json.dumps(rows, ensure_ascii=False),
+        json.dumps([d for d in dossier if d['key'] not in keys], ensure_ascii=False))
+    bcfg, room = agent_decide.role_cfg(cfg, 'block'), runner.Room(agentic._out(cfg))
+    with live.task('blok', family=desc['fam'], tests=list(desc['sub']), thinking=True, timeout=bcfg.get('timeout'),
+                   recheck=keys) as tk:
+        out = runner.extract_json(runner.run_tool_loop(
+            bcfg, agentic.system_prompt('block_fix_system.md'), user, [], {}, max_rounds=1, log_path=logp,
+            max_tokens=room, thinking=True))
+        if not isinstance(out, dict) or not isinstance(out.get('findings'), list):
+            raise ValueError(room.why or 'model geçerli JSON döndürmedi')
+        tk.result = {'issues': len(out['findings'])}
+    found, notes = _checked_findings(card, keys, [
+        dict(fd, issue=AFTER_FIX + str(fd.get('issue') or '').replace(AFTER_FIX, ''))
+        for fd in out['findings'] if isinstance(fd, dict)])
+    res['family_notes'] = list(res.get('family_notes') or []) + notes
+    return found
 
 
 def _ensure_findings(card, keys, res):
@@ -669,6 +704,10 @@ def _kept_rows(card, keys):
     return list(rows.values())
 
 
+def _log_path(card, desc):
+    return os.path.join(agentic.WORK, str(card), '_block_controller_chunks', desc['fname'][:-5] + '.jsonl')
+
+
 def _audit_one(card, cfg, desc, force):
     fpath = desc['fpath']
     if os.path.exists(fpath) and not force:
@@ -688,8 +727,7 @@ def _audit_one(card, cfg, desc, force):
                 _derive_chunk_state(card, res)
                 _save_json(fpath, res)
                 return desc, res, True
-    logp = os.path.join(agentic.WORK, str(card), '_block_controller_chunks',
-                        desc['fname'][:-5] + '.jsonl')
+    logp = _log_path(card, desc)
     try:
         with live.abortable(desc['fname']):
             res = None if force else quick_audit(card, desc, _load_json(fpath), cfg, logp=logp)
@@ -757,12 +795,12 @@ def audit_card(card, cfg, chunk_size=CHUNK, escalate=True, family_filter=None,
         _derive_chunk_state(card, res)
         _save_json(descs[idx]['fpath'], res)
 
-    def _collect(idx):
-        """Biten parcanin duzeltilecek bulgulari: {test anahtari: [(parca, bulgu)]}."""
+    def _collect(idx, first=0):
+        """Biten parcanin duzeltilecek bulgulari: {test anahtari: [(parca, bulgu)]}. first: yalniz bu siradan sonrakiler."""
         tasks = {}
         res = results[idx]
         for fi, fd in enumerate(res.get('findings') or []):
-            if not isinstance(fd, dict):
+            if fi < first or not isinstance(fd, dict):
                 continue
             if not _is_major(fd.get('severity')):
                 continue
@@ -826,6 +864,7 @@ def audit_card(card, cfg, chunk_size=CHUNK, escalate=True, family_filter=None,
         finding_ids = sorted(entry_fids)
         eid = _row_eid(key, issue_strs)
         idx_ids = all_idx_ids
+        before = _snapshot(card, [key]).get(key, {}).get('text')
         with save_lock:
             for idx in idx_ids:
                 res = results.get(idx)
@@ -837,6 +876,7 @@ def audit_card(card, cfg, chunk_size=CHUNK, escalate=True, family_filter=None,
                         fd['attempts'] = int(fd.get('attempts') or 0) + 1
                         fd['eid'] = eid
                         fd['last_error'] = ''
+                res['check'] = dict(res.get('check') or {}, **{key: before})
                 _save_chunk_idx(idx)
         parts = []
         for fd in issues_list:
@@ -891,6 +931,8 @@ def audit_card(card, cfg, chunk_size=CHUNK, escalate=True, family_filter=None,
                     else:
                         fd['status'] = 'failed'
                         fd['last_error'] = 'verifier/det bulgusu kaldi'
+                if err or deferred or not st['ok']:         # zaten incelenecek; kisa kontrol gerekmez
+                    res['check'].pop(key, None)
                 _save_chunk_idx(idx)
         if deferred:
             print('  [BC] ertelendi (max tur) %s / %s' % (card, display), flush=True)
@@ -938,7 +980,13 @@ def audit_card(card, cfg, chunk_size=CHUNK, escalate=True, family_filter=None,
             return
         if res is None:
             return
-        live.emit('block', family=desc['fam'], tests=desc['sub'], cached=existing,
+        if existing and res.get('check'):       # onceki kosuda yapilamayan kisa kontrol
+            if renew is not None and not set(desc['sub']) & set(renew) or (
+                    asked is not None and res.get('check_error') and not set(desc['sub']) & set(asked)):
+                res.setdefault('check_error', 'analiz kapandığı için yapılmadı')
+            else:
+                res.pop('check_error', None)
+        live.emit('block', family=desc['fam'], tests=desc['sub'], cached=existing, check_error=res.get('check_error'),
                   error=res.get('error'), quick=(res.get('quick') or {}).get('tests'), findings=[
                       {k: fd.get(k) for k in ('occurrence_key', 'severity', 'issue')}
                       for fd in res.get('findings') or [] if isinstance(fd, dict)])
@@ -957,6 +1005,8 @@ def audit_card(card, cfg, chunk_size=CHUNK, escalate=True, family_filter=None,
     # Denetim ve duzeltme ayni havuzu paylasir: denetim surerken toplam is `workers` sayisini
     # asmaz. Bir test, icinde bulundugu parca denetlenirken degistirilmez ve ayni anda iki kez
     # duzeltilmez.
+    # Bir parcanin butun duzeltmeleri bitince kendi bulgusunun giderildigine kisa bir cagriyla bakilir ('kontrol').
+    # Suren veya yeni bulgu ayni yoldan analiste doner; test basina hak (MAX_ESCALATIONS) donguyu bitirir.
     # Yeniden baslatilan test siradaki bos kanala girer; blogu denetleniyorsa o denetim kesilir ve
     # yeni sonuctan sonra bastan yapilir. Yeni sonuc yazilamadiysa eski denetim gecerli kalir.
     workers, esc_workers = max(1, int(workers)), max(1, int(esc_workers))
@@ -964,7 +1014,40 @@ def audit_card(card, cfg, chunk_size=CHUNK, escalate=True, family_filter=None,
     todo = [d for d in descs if d['idx'] not in left]
     unfinished = {d['idx'] for d in todo}
     waiting, again = {}, []
-    running = {}            # is -> ('denetim', parca) | ('duzeltme', test) | ('yeniden', test)
+    running = {}            # is -> ('denetim' | 'kontrol', parca) | ('duzeltme' | 'yeniden', test)
+    PART = ('denetim', 'kontrol')
+
+    def _unchecked():
+        """Duzeltmeleri bitmis, kisa kontrolu bekleyen parcalar."""
+        busy = {owner.get(v) if kind not in PART else v for kind, v in running.values()} | {
+            owner.get(k) for k in list(waiting) + again}
+        return [i for i, res in results.items() if i not in unfinished and i not in busy and
+                escalate and res.get('check') and not res.get('check_error')]
+
+    def _check(d):
+        with live.abortable(d['fname']):
+            return check_fixes(card, d, results[d['idx']], cfg, logp=_log_path(card, d))
+
+    def _checked(d, fut):
+        res, error, found = results[d['idx']], '', []
+        try:
+            found = fut.result()
+        except Exception as e:
+            error = str(e)[:200] or type(e).__name__
+            print('  [BC] duzeltme kontrolu HATA %s / %s: %s' % (card, _slug(d['fam']), error), flush=True)
+        live.emit('block_check', family=d['fam'], tests=d['sub'], error=error or None,
+                  checked=[k for k in res['check'] if not agentic.user_text(_read_result(card, k))], findings=[
+                      {k: fd.get(k) for k in ('occurrence_key', 'severity', 'issue')} for fd in found])
+        with save_lock:
+            if error:
+                res['check_error'] = error
+            else:
+                first = len(res.get('findings') or [])
+                res.pop('check')
+                res['findings'] = list(res.get('findings') or []) + found
+                for key, refs in _collect(d['idx'], first).items():
+                    waiting.setdefault(key, []).extend(refs)
+            _save_chunk_idx(d['idx'])
 
     def _requeue(idx):
         for k in [k for k, refs in waiting.items() if refs[0][0] == idx]:
@@ -976,7 +1059,7 @@ def audit_card(card, cfg, chunk_size=CHUNK, escalate=True, family_filter=None,
     def _restart_audits():
         """Istenen bloklarin denetimi: suruyorsa kesilir, hata aldiysa siraya girer. Bu arada basariyla
         bitmisse yeniden yapilmaz."""
-        auditing = {v for kind, v in running.values() if kind == 'denetim'}
+        auditing = {v for kind, v in running.values() if kind in PART}
         for key in restarts.take_blocks():
             idx = owner.get(key)
             if idx in auditing:
@@ -984,11 +1067,14 @@ def audit_card(card, cfg, chunk_size=CHUNK, escalate=True, family_filter=None,
                     restarts.blocks.append(key)
             elif idx is not None and (idx not in results or results[idx].get('error')):
                 _requeue(idx)
+            elif idx not in unfinished and results[idx].pop('check_error', None):
+                pass                    # yalniz kisa kontrol yinelenir
             elif idx not in unfinished:
                 live.emit('restart_block', key=key, late=True)
 
     with ThreadPoolExecutor(max_workers=max(workers, esc_workers)) as ex:
-        while todo or waiting or running or again or (restarts and (restarts.waiting or restarts.blocks)):
+        while todo or waiting or running or again or (
+                restarts and (restarts.waiting or restarts.blocks)) or _unchecked():
             for key in restarts.take() if restarts else ():
                 if key not in again:
                     again.append(key)
@@ -997,8 +1083,8 @@ def audit_card(card, cfg, chunk_size=CHUNK, escalate=True, family_filter=None,
                     live.abort(descs[owner[key]]['fname'])
             if restarts:
                 _restart_audits()
-            fixing = {v for kind, v in running.values() if kind != 'denetim'}
-            auditing = {v for kind, v in running.values() if kind == 'denetim'}
+            fixing = {v for kind, v in running.values() if kind not in PART}
+            auditing = {v for kind, v in running.values() if kind in PART}
             limit = workers if unfinished else esc_workers
             for key in list(again):
                 if len(running) < limit and key not in fixing and owner.get(key) not in auditing:
@@ -1010,7 +1096,11 @@ def audit_card(card, cfg, chunk_size=CHUNK, escalate=True, family_filter=None,
                     break
                 fixing.add(key)
                 running[ex.submit(_run_esc_group, key, waiting.pop(key))] = ('duzeltme', key)
-            for d in [d for d in todo if not set(d['sub']) & (fixing | set(again))]:
+            for idx in _unchecked():
+                if len(running) >= limit:
+                    break
+                running[ex.submit(_check, descs[idx])] = ('kontrol', idx)
+            for d in [d for d in todo if d['idx'] not in auditing and not set(d['sub']) & (fixing | set(again))]:
                 if len(running) >= limit:
                     break
                 todo.remove(d)
@@ -1021,6 +1111,9 @@ def audit_card(card, cfg, chunk_size=CHUNK, escalate=True, family_filter=None,
                 if kind == 'denetim' and (isinstance(fut.exception(), live.Aborted) or
                                           set(descs[what]['sub']) & set(again)):
                     todo.insert(0, descs[what])
+                elif kind == 'kontrol':     # kesildiyse: ya yeniden yapilir ya da blok bastan denetlenir
+                    if what not in unfinished and not isinstance(fut.exception(), live.Aborted):
+                        _checked(descs[what], fut)
                 elif kind == 'yeniden':
                     if not fut.exception() and fut.result() and what not in owner:
                         restarts.unaudited.append(what)
@@ -1052,7 +1145,7 @@ def audit_card(card, cfg, chunk_size=CHUNK, escalate=True, family_filter=None,
             'file': d['fname'],
             'findings': len(fds),
             'notes': len(res.get('family_notes') or []),
-            'error': res.get('error'),
+            'error': res.get('error') or res.get('check_error'),
             'esc_done': bool(res.get('esc_done')),
             'legacy_unverified': bool(res.get('legacy_unverified')),
             'migrated_from_legacy': bool(res.get('migrated_from_legacy')),

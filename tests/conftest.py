@@ -79,12 +79,15 @@ class Model:
     def __init__(self):
         self.calls, self.verifier_fails, self.findings, self.break_analysis = [], 0, [], None
         self.states = lambda user: []
+        self.after_fix = []             # blok kontrolcunun duzeltme sonrasi kisa kontrolu
         self.final = {'issues': [], 'edits': []}
 
     def __call__(self, cfg, messages, **kw):
         system, user = messages[0]['content'], messages[1]['content']
         kind = {'# A': 'analist', '# V': 'verifier', '# B': 'blok', '# C': 'kart', '# S': 'son',
                 '# D': 'durum'}[system[:3]]
+        if system.startswith('# Blok Düzeltme'):
+            kind = 'kontrol'
         kwargs = (kw.get('extra') or {}).get('chat_template_kwargs') or {}
         self.calls.append({'kind': kind, 'thinking': kwargs.get('thinking'), 'system': system,
                            'user': user, 'same_key': kwargs.get('enable_thinking')})
@@ -95,6 +98,8 @@ class Model:
             return reply({'steps': self.states(user)})
         if kind == 'son':
             return reply(self.final)
+        if kind == 'kontrol':
+            return reply({'findings': self.after_fix.pop(0) if self.after_fix else []})
         if kind == 'blok':
             return reply({'findings': self.findings, 'family_notes': []})
         if kind == 'verifier':

@@ -99,7 +99,7 @@
     <p id="r-dl"></p>
     <div id="r-handoff"></div>
   </section>
-  <section class="panel grow" id="r-detail"></section>
+  <section class="panel grow" id="r-detail"><div id="r-over"></div></section>
 </main>
 
 <main id="view-models" class="view models" hidden>
@@ -152,9 +152,9 @@
   </form>
 </dialog>
 <dialog id="drawer" aria-label="Test ayrıntısı"><button id="d-close" class="link">Kapat</button>
-  <div class="dbar" id="d-bar"><button id="d-edit">Düzenle</button><button id="d-approve"></button><button id="d-check">Yeniden kontrol et</button><button id="d-again"></button><button id="d-note"></button><button id="d-restore" class="link">Modelin özgün metnine dön</button></div>
+  <div id="d-main"><div class="dbar" id="d-bar"><button id="d-edit">Düzenle</button><button id="d-approve"></button><button id="d-check">Yeniden kontrol et</button><button id="d-again"></button><button id="d-note"></button><button id="d-restore" class="link">Modelin özgün metnine dön</button></div>
   <p id="d-lock" class="muted"></p><p id="d-state" class="muted"></p><p id="d-msg" class="msg" role="status"></p>
-  <div id="d-body"></div></dialog>
+  <div id="d-body"></div></div></dialog>
 <script src="scope.js"></script>
 <script src="app.js"></script>
 </body>

@@ -155,7 +155,7 @@ async function poll(gen) {
     if (!d.alive && !d.events.length) {
       if (!S.end) { S.end = 'crash'; S.endT = S.last; S.console = d.console; S.dirty = true; sel = null; tab = 'model'; }
       for (const k of S.tasks.values()) k.t1 ??= S.endT;
-      refresh(); render(); return;
+      refresh(); render(); if (view === 'results' && R.doc) loadResults(); return;
     }
   } catch (e) { S.lost ||= S.last; wait = 3000; }
   setTimeout(poll, wait, gen);
@@ -380,6 +380,7 @@ function render() {
   document.title = (live ? (S.stage === 'test' && c.all ? '%' + Math.floor(c.done / c.all * 100) + ' ' : '') + S.run.card + ' analizi sürüyor' : a) + ' - KartAI Test Analiz Asistanı';
   for (const x of ['h-main', 'rb-clock']) $(x).classList.toggle('lost', live && !!S.lost);
   $('h-main').textContent = a; $('h-sub').textContent = b + (S.run.demo ? ' Bu bir demo, metinler gerçek analiz değildir.' : '');
+  if (view === 'results') drawBar();
   if (view !== 'live') return;
   const act = (S.end || '') + S.run.id + !!S.report?.handoff?.ready; if ($('h-actions').dataset.s !== act) { $('h-actions').dataset.s = act; say('h-msg');
     $('h-actions').replaceChildren(...(S.report && S.end ? [el('button', {class: 'primary', onclick: () => showResults(S.run.card, S.run.demo)}, 'Sonuçları aç'), handoffButton(S.report.handoff, S.run.demo, t => say('h-msg', t))] : []),
@@ -503,17 +504,17 @@ async function saveNote() {
   if (!of || text.trim() === of.saved) return;
   try { const d = await api('/api/card_info', {card: of.card, test: of.key, text}); of.saved = d.text;
     if (info.card === of.card) { info.tests = d.tests; drawNotes(); }
-    if (box?.key === of.key && S.run.card === of.card) { box.changed = of.saved !== box.first; box.note = of.saved; if (!box.form) box.ver = null; drawBar(); }
+    if (box?.key === of.key && box.card === of.card) { box.changed = of.saved !== box.first; box.note = of.saved; if (!box.form) box.ver = null; drawBar(); }
     if (note === of) { say('n-state', $('n-text').value.trim() === of.saved ? 'Kaydedildi' : '', 'good'); drawRefs('n-refs', d); } }
   catch (e) { if (note === of) say('n-state', 'Kaydedilemedi: ' + e.message, 'err'); throw e; }
 }
 /* Kaydedilemeyen metin kaybolmasin: pencere yalniz kayit bitince kapanir. */
 const closeNote = () => saveNote().then(() => $('note').close()).catch(() => {});
-/* Yeniden baslatma yalniz canli ekranda; onayli testte ancak kullanilmamis bilgi varsa anlamli. */
+/* Yeniden baslatma yalniz test penceresinde ve Sonuclar ekraninda; onayli testte ancak kullanilmamis bilgi varsa anlamli. */
 function drawNoteBar() {
-  const t = note?.box && S?.tests.get(note.key), b = $('n-again'); b.hidden = !t; $('n-close').textContent = t ? 'Yalnız kaydet' : 'Kaydet'; $('n-close').classList.toggle('primary', !t);
-  if (t) { b.disabled = again(t) || note.box.busy || (t.st === 'ok' && !note.box.d?.new_info && $('n-text').value.trim() === note.first);
-    b.title = b.disabled ? again(t) ? 'Yeniden başlatma zaten sırada.' : 'Yeni bilgi yazınca açılır.' : ''; }
+  const t = note?.box && boxTest(note.box), b = $('n-again'); b.hidden = !t; $('n-close').textContent = t ? 'Yalnız kaydet' : 'Kaydet'; $('n-close').classList.toggle('primary', !t);
+  if (t) { b.disabled = again(t) || note.box.busy || elsewhere(note.box) || (t.st === 'ok' && !note.box.d?.new_info && $('n-text').value.trim() === note.first);
+    b.title = b.disabled ? again(t) ? 'Yeniden başlatma zaten sırada.' : elsewhere(note.box) ? 'Süren analiz bitince açılır.' : 'Yeni bilgi yazınca açılır.' : ''; }
 }
 $('n-again').addEventListener('click', async () => { const me = note; try { await saveNote(); } catch { return; } $('note').close(); if (box && box === me.box) restart(); });
 $('n-text').addEventListener('input', () => { say('n-state'); drawNoteBar(); clearTimeout(noteTimer); noteTimer = setTimeout(() => saveNote().catch(() => {}), 700); });
@@ -710,30 +711,38 @@ function handoffButton(h, demo, tell, cls) {
 }
 let R = {card: '', demo: false, doc: null, key: ''};
 async function showResults(c, demo) { R = {card: c, demo, doc: null, key: ''}; go('results'); }
+/* Ekran acilinca ve bir kosu bitince cagrilir: secili test ve yazilmakta olan duzenleme yerinde kalir. */
 async function loadResults() {
-  const opts = app.cards.filter(c => c.report).map(c => ({v: c.card, t: 'Kart ' + c.card}));
-  if (S?.run.demo && S.report) opts.push({v: 'demo', t: 'Demo sonucu'});
+  const me = R, opts = app.cards.filter(c => c.report).map(c => ({v: c.card, t: 'Kart ' + c.card}));
+  if ((S?.run.demo && S.report) || R.demo) opts.push({v: 'demo', t: 'Demo sonucu'});
   if (!R.card && opts.length) { R.demo = opts[0].v === 'demo'; R.card = R.demo ? S.run.card : opts[0].v; }
   $('r-card').replaceChildren(...opts.map(o => el('option', {value: o.v, selected: o.v === (R.demo ? 'demo' : R.card)}, o.t))); $('r-card').hidden = !opts.length;
-  $('r-list').replaceChildren(); $('r-dl').replaceChildren(); $('r-handoff').replaceChildren(); $('r-detail').replaceChildren();
-  if (!R.card) { $('r-sum').textContent = 'Henüz rapor yok. Bir analiz bitince burada açılır.'; return; }
-  const q = 'card=' + encodeURIComponent(R.card) + (R.demo ? '&demo=1' : '');
-  try { R.doc = await api('/api/report?' + q); } catch (e) { $('r-sum').textContent = e.message; return; }
+  const empty = why => { R.doc = null; closeResult(); for (const id of ['r-list', 'r-dl', 'r-handoff', 'r-over']) $(id).replaceChildren(); $('r-sum').textContent = why; };
+  if (!R.card) return empty('Henüz rapor yok. Bir analiz bitince burada açılır.');
+  if (!R.doc) empty('');
+  const q = 'card=' + encodeURIComponent(R.card) + (R.demo ? '&demo=1' : ''); let doc;
+  try { doc = await api('/api/report?' + q); } catch (e) { if (me === R) empty(e.message); return; }
+  if (me !== R || view !== 'results') return;     // bu arada baska kart veya ekran secilmis olabilir
+  R.doc = doc;
   const n = R.doc.counts; $('r-sum').textContent = n.tests + ' test, ' + n.needs_review + ' incelenecek' + (n.missing ? ', ' + n.missing + ' analiz edilmedi' : '') + '. ' + R.doc.generated_at;
   if (!window.TA_API) $('r-dl').replaceChildren(...['json', 'md'].map(k => el('a', {href: '/api/download?kind=' + k + '&' + q}, k === 'json' ? 'JSON indir' : 'Markdown indir')));
   const h = R.doc.handoff || {ready: false, reasons: ['Bu rapor eski sürümle yazılmış; analizi yeniden çalıştırın.']}, note = el('p', {class: 'msg', role: 'status'});
   $('r-handoff').replaceChildren(handoffButton(h, R.demo, t => { note.textContent = t; }, 'neon'), note,
     ...(h.ready ? [] : [el('ul', {}, h.reasons.map(x => el('li', {}, x)))]));
-  drawList(); overview();
+  const row = R.doc.tests.find(t => t.key === R.key);
+  if (!row) return overview();
+  if (box?.key !== R.key) return pick(R.key);
+  box.row = row; if (!box.form) box.ver = null;
+  drawList(); drawBar();
 }
 const unfolded = new Set();
 function drawList() {
   const only = $('r-only').checked, q = $('r-find').value.trim().toLocaleLowerCase('tr'), big = R.doc.tests.length > BIG;
   const hit = t => (!only || t.status === 'incele') && (!q || (label(t.key) + ' ' + (t.description || '')).toLocaleLowerCase('tr').includes(q));
-  const shown = R.doc.tests.filter(hit), row = t => el('button', {class: t.status === 'incele' ? 'review' : '', 'aria-current': t.key === R.key ? 'true' : null, onclick: () => pick(t.key)},
+  const shown = R.doc.tests.filter(hit), row = t => el('button', {class: t.status === 'incele' ? 'review' : '', 'aria-current': t.key === R.key ? 'true' : null, onclick: () => leaveForm() && pick(t.key)},
     el('b', {}, label(t.key)), t.description || '', el('span', {}, t.status === 'incele' ? 'incele' : t.manual ? t.manual.approved ? 'elle onaylı' : 'elle düzenlendi' : 'onaylı'));
   const top = $('r-list').scrollTop;
-  $('r-list').replaceChildren(el('button', {'aria-current': R.key ? null : 'true', onclick: overview}, el('b', {}, 'Kart'), 'Kart özeti', el('span')),
+  $('r-list').replaceChildren(el('button', {'aria-current': R.key ? null : 'true', onclick: () => leaveForm() && overview()}, el('b', {}, 'Kart'), 'Kart özeti', el('span')),
     ...(big ? [...grouped(shown)].map(([g, ts]) => { const bad = ts.filter(t => t.status === 'incele').length;
       return el('details', {open: !!q || only || unfolded.has(g), ontoggle: e => { if (!q && !only) unfolded[e.target.open ? 'add' : 'delete'](g); }},
         el('summary', {}, g, el('span', {class: 'num'}, ts.length + ' test' + (bad ? ', ' : ''), bad ? el('b', {}, bad + ' incele') : null)), ts.map(row)); }) : shown.map(row)),
@@ -741,16 +750,17 @@ function drawList() {
   $('r-list').scrollTop = top;
 }
 async function overview() {
-  R.key = ''; drawList(); const me = R, o = R.doc.card_overview, names = await namesOf(R.card); if (me !== R || R.key) return;
+  R.key = ''; closeResult(); drawList(); const me = R, o = R.doc.card_overview, names = await namesOf(R.card); if (me !== R || R.key) return;
   const sec = [['Çalışma mantığı', 'working_logic_md'], ['Güç mimarisi', 'power_md'], ['Sinyal zinciri', 'signal_md'], ['Test akışı', 'test_flow_md']].filter(([, k]) => o[k]);
-  $('r-detail').replaceChildren(el('div', {class: 'doc'}, el('h2', {}, 'Kart ' + R.card), sec.length ? sec.map(([t, k]) => [el('h3', {}, t), el('p', {}, tint(o[k], names))]) : el('p', {class: 'muted'}, 'Kart özeti üretilmemiş.')));
+  $('r-over').replaceChildren(el('div', {class: 'doc'}, el('h2', {}, 'Kart ' + R.card), sec.length ? sec.map(([t, k]) => [el('h3', {}, t), el('p', {}, tint(o[k], names))]) : el('p', {class: 'muted'}, 'Kart özeti üretilmemiş.')));
 }
-async function pick(key) {
-  R.key = key; drawList(); const me = R, t = R.doc.tests.find(x => x.key === key), names = namesOf(R.card); let d = {};
-  try { d = await api('/api/test?card=' + encodeURIComponent(R.card) + '&key=' + encodeURIComponent(key) + (R.demo ? '&demo=1' : '')); } catch { /* rapor tek basina yeter */ }
-  const known = await names; if (me !== R || R.key !== key) return;    // bu arada baska test secilmis olabilir
-  $('r-detail').replaceChildren(detail({...d, test: t.test, key, description: t.description, sequence: t.sequence, limit: t.limit.limit_text, nets: t.nets, instrument: t.instrument, analysis: t.analysis, manual: t.manual, reasons: t.review_reasons, rounds: (t.repair_rounds || 0) + 1}, known));
+function pick(key) {
+  R.key = key; drawList(); $('r-over').replaceChildren(); $('d-main').hidden = false;
+  openBox($('r-detail'), {card: R.card, demo: !!R.demo, key, row: R.doc.tests.find(t => t.key === key)});
 }
+function closeResult() { if ($('d-main').parentElement === $('r-detail')) { box = null; $('d-main').hidden = true; } }
+/* Sonuc dosyasi okunamazsa rapordaki metin gosterilir. */
+const reported = t => ({key: t.key, description: t.description, sequence: t.sequence, limit: t.limit.limit_text, nets: t.nets, instrument: t.instrument, analysis: t.analysis, manual: t.manual, reasons: t.review_reasons, rounds: (t.repair_rounds || 0) + 1});
 /* Metinde gecen malzeme ve hat adlari renklenir. Adlar kartin sematiginden gelir: baska kelime boyanmaz. */
 const nameCache = new Map();
 function namesOf(c) {
@@ -792,29 +802,40 @@ function detail(d, names) {
     list(d.triggers).length ? [el('h3', {}, 'Geri gönderilme nedeni'), el('ul', {}, d.triggers.map(t => el('li', {}, (SOURCE[t.source] || t.source) + ': ', T((t.feedback || '').replace(/^\[[^\]]*\]\s*/, '')))))] : null,
     d.original ? el('details', {}, el('summary', {}, 'Modelin özgün metni'), body(d.original)) : null);
 }
-/* Canli ekranda teste basinca acilan pencere: sonuc, yeniden baslatma ve teste ozel bilgi. */
+/* Test sonucu ve dugmeleri (d-main): canli ekranda teste basinca acilan pencerede, Sonuclar ekraninda sagda durur.
+   row: Sonuclar'da testin rapordaki satiri; kosu baska karta aitse veya hic yoksa durum oradan okunur. */
 let box = null;
-$('matrix').addEventListener('click', e => {
-  const b = e.target.closest('[data-key]'); if (!b) return; b.blur();
-  const me = box = {key: b.dataset.key, ver: null, d: null, form: null, note: null, changed: false, busy: false};
-  say('d-msg'); $('d-body').replaceChildren(); drawBar(); $('drawer').showModal();
-  api('/api/card_info?card=' + encodeURIComponent(S.run.card) + '&test=' + encodeURIComponent(me.key)).then(d => { if (me === box) { me.note = me.first = d.text; drawBar(); } })
+function openBox(host, of) {
+  const me = box = {row: null, ver: null, d: null, form: null, note: null, changed: false, busy: false, ...of};
+  host.append($('d-main')); host.scrollTop = 0; say('d-msg'); $('d-body').replaceChildren(); drawBar();
+  api('/api/card_info?card=' + encodeURIComponent(me.card) + '&test=' + encodeURIComponent(me.key)).then(d => { if (me === box) { me.note = me.first = d.text; drawBar(); } })
     .catch(x => { if (me === box) say('d-msg', x.message, 'err'); });
+}
+$('matrix').addEventListener('click', e => {
+  const b = e.target.closest('[data-key]'); if (!b) return; b.blur(); $('d-main').hidden = false;
+  openBox($('drawer'), {card: S.run.card, demo: !!S.run.demo, key: b.dataset.key}); $('drawer').showModal();
 });
+const own = b => !!S && S.run.card === b.card && !!S.run.demo === b.demo;     // ekrandaki kosu bu kartin mi?
+const elsewhere = b => !!S && !S.end && !own(b);
+function boxTest(b) {
+  const t = own(b) ? S.tests.get(b.key) : null, r = b.row;
+  if (t && (!r || !S.end || ['ok', 'review', 'error'].includes(t.st))) return t;      // yarida kalan kosuda test raporda bitmis olabilir
+  return r && {key: r.key, desc: r.description || '', limit: r.limit.limit_text, st: r.status === 'incele' ? 'review' : 'ok', edited: !!r.manual?.edited, approved: !!r.manual?.approved};
+}
 async function loadBox(me, t) {
   me.ver = boxVer(t);
   const head = [el('h2', {}, label(t.key) + ' ' + t.desc), el('p', {class: 'muted'}, t.limit ? 'Limit ' + t.limit : '')]; let kids;
   let d = null; const ver = me.ver;
-  try { d = await api('/api/test?card=' + encodeURIComponent(S.run.card) + '&key=' + encodeURIComponent(t.key) + (S.run.demo ? '&demo=1' : '')); kids = [detail(d, await namesOf(S.run.card))]; }
-  catch (x) { kids = [...head, el('p', {}, x.message)]; }
+  try { d = await api('/api/test?card=' + encodeURIComponent(me.card) + '&key=' + encodeURIComponent(t.key) + (me.demo ? '&demo=1' : '')); kids = [detail(d, await namesOf(me.card))]; }
+  catch (x) { kids = me.row ? [detail(reported(me.row), await namesOf(me.card))] : [...head, el('p', {}, x.message)]; }
   if (me === box && me.ver === ver && !me.form) { me.d = d; $('d-body').replaceChildren(...kids); drawBar(); }
 }
 /* Kosu bitince rapor da yazilmistir: kilit ve itirazlar yeniden okunur. */
-const boxVer = t => (t.ver || 0) + '|' + (S.end || '') + S.run.id;
+const boxVer = t => (t.ver || 0) + '|' + (own(box) ? (S.end || '') + S.run.id : 'rapor');
 /* Basinca ne olacagi, basmadan once yazar. */
 function restartNote(t) {
+  if (!own(box) || S.end) return 'Yalnız bu test baştan analiz edilir, ardından bloğu ve rapor yenilenir.';
   const o = open(), mine = o.find(k => k.key === t.key), audited = o.some(k => k.kind === 'blok' && k.tests?.includes(t.key));
-  if (S.end) return 'Yalnız bu test baştan analiz edilir, ardından bloğu ve rapor yenilenir.';
   if (S.stage === 'on_analiz' || S.stage === 'hazirlik' || !S.stage) return 'Ön analiz bitince başlar.';
   if (S.stage === 'son' || S.stage === 'rapor') return 'Son kontrol bitince başlar; ardından bloğu ve rapor yenilenir. Yeni sonuç gelene kadar eskisi durur.';
   if (mine) return 'Şu an ' + mine.name + ' aşamasında, ' + dur(nowT() - mine.t0) + ' oldu. Yeniden başlatırsanız bu çalışma kesilir ve test baştan başlar.';
@@ -824,37 +845,38 @@ function restartNote(t) {
 }
 /* Dugmeler testin durumuna gore degisir: onayli testi ayni bilgiyle yeniden calistirmanin anlami yok. */
 function drawBar() {
-  const t = box && S?.tests.get(box.key); if (!t) return;
+  const t = box && boxTest(box); if (!t) return;
   $('d-bar').hidden = !!box.form; for (const id of ['d-lock', 'd-state']) $(id).hidden = !!box.form; if (box.form) return;
   const wait = again(t), n = $('d-note'), show = (id, on, off) => { $(id).hidden = !on; $(id).disabled = !!off; }, d = box.d || {};
-  const ok = t.st === 'ok' && !wait, result = ok || t.st === 'review', m = d.manual || {}, stuck = box.busy || !S.end;
-  const lock = !result || m.approved && ok ? '' : !S.end ? t.edited ? 'Metniniz kontrol ediliyor; Düzenle' + (ok ? '' : ' ve Onayla') + ' bitince açılır.' : 'Düzenle' + (ok ? '' : ' ve Onayla') + ', blok kontrolcü ve son kontrol bitince açılır; onlar bu metni hâlâ düzeltebilir.' : d.locked || '';
-  const fresh = box.changed || d.new_info ? 'Yeni bilgiyle yeniden başlat' : S.end && d.new_model ? 'Yeni modelle yeniden başlat' : '', why = fresh || (ok ? '' : 'Yeniden başlat');
+  const other = elsewhere(box), end = !S || !!S.end, off = box.busy || other;
+  const ok = t.st === 'ok' && !wait, result = ok || t.st === 'review', m = d.manual || {}, stuck = box.busy || !end;
+  const lock = other ? 'Şu an ' + (S.run.demo ? 'demo' : 'kart ' + S.run.card) + ' analizi sürüyor. Bitince bu testi de düzenleyebilir, onaylayabilir veya yeniden başlatabilirsiniz.' : !result || m.approved && ok ? '' : !end ? t.edited ? 'Metniniz kontrol ediliyor; Düzenle' + (ok ? '' : ' ve Onayla') + ' bitince açılır.' : 'Düzenle' + (ok ? '' : ' ve Onayla') + ', blok kontrolcü ve son kontrol bitince açılır; onlar bu metni hâlâ düzeltebilir.' : d.locked || '';
+  const fresh = box.changed || d.new_info ? 'Yeni bilgiyle yeniden başlat' : end && d.new_model ? 'Yeni modelle yeniden başlat' : '', why = fresh || (ok ? '' : 'Yeniden başlat');
   show('d-edit', result, stuck || !box.d || !!d.locked); $('d-edit').title = $('d-approve').title = lock;
   show('d-approve', t.st === 'review' && !wait || m.approved, stuck || (!m.approved && (!box.d || !!d.locked))); $('d-approve').textContent = m.approved ? 'Onayı geri al' : 'Onayla';
-  show('d-check', S.end && d.recheck, box.busy); show('d-restore', S.end && m.edited, box.busy); show('d-again', wait || why, wait || box.busy);
+  show('d-check', end && d.recheck, box.busy); show('d-restore', end && m.edited, box.busy); show('d-again', wait || why, wait || off);
   // mavi yalniz yapilacak asil is buysa: yeni bilgi veya model var, test hatali, yarim kalmis ya da modeli susmus
-  const silent = open().some(k => k.key === t.key && nowT() - k.seen > HUSH);
-  $('d-again').classList.toggle('primary', !wait && (!!fresh || t.st === 'error' || silent || !!S.end && !result));
-  $('d-again').textContent = wait ? 'Yeniden başlatma sırada' : t.st === 'wait' && !S.end ? 'Hemen başlat' : why;
+  const silent = own(box) && open().some(k => k.key === t.key && nowT() - k.seen > HUSH);
+  $('d-again').classList.toggle('primary', !wait && (!!fresh || t.st === 'error' || silent || end && !result));
+  $('d-again').textContent = wait ? 'Yeniden başlatma sırada' : t.st === 'wait' && !end ? 'Hemen başlat' : why;
   if (!n.firstChild) { n.innerHTML = NOTE_ICON; n.append(el('span')); }
   n.disabled = box.note == null; n.classList.toggle('has', !!box.note); n.title = box.note || ''; n.lastChild.textContent = box.note ? 'Özel bilgi var' : 'Bilgi ekle';
   $('d-lock').textContent = lock;
   $('d-state').textContent = (t.error ? (t.st === 'error' ? 'Analiz edilemedi: ' : t.edited ? 'Düzenlemeniz denetlenemedi, metniniz duruyor: ' : 'Son yeniden başlatma başarısız, eski sonuç duruyor: ') + plain(t.error) + '. ' : '')
     + (wait ? (['son', 'rapor', 'on_analiz'].includes(S.stage) ? 'Süren aşama bitince başlayacak.' : 'Boş kanal bekleniyor.')
-      : !why ? '' : (box.changed || d.new_info ? 'Özel bilgi bu sonuçta kullanılmadı. ' : why.startsWith('Yeni modelle') ? 'Bu sonuç başka bir modelle yazıldı, şimdi ' + d.new_model + ' seçili. ' : '') + restartNote(t));
+      : !why || other ? '' : (box.changed || d.new_info ? 'Özel bilgi bu sonuçta kullanılmadı. ' : why.startsWith('Yeni modelle') ? 'Bu sonuç başka bir modelle yazıldı, şimdi ' + d.new_model + ' seçili. ' : '') + restartNote(t));
   if (note?.box === box) drawNoteBar();
   if (box.ver !== boxVer(t)) loadBox(box, t);
 }
-$('d-note').addEventListener('click', () => { const t = S.tests.get(box.key); if (t) showNote(t, S.run.card, box.note); });
+$('d-note').addEventListener('click', () => { const t = boxTest(box); if (t) showNote(t, box.card, box.note); });
 /* Istegi gonderir; elle yapilan duzenleme veya onay silinecekse once sorar. */
 async function send(path, body) {
-  const me = box; me.busy = true; say('d-msg'); drawBar();
-  const go = x => api(path, {card: S.run.card, test: me.key, demo: !!S.run.demo, tests: [...S.tests.keys()], ...body, ...x}, 60000);
+  const me = box, tests = own(me) && S.tests.has(me.key) ? [...S.tests.keys()] : R.doc.tests.map(t => t.key); me.busy = true; say('d-msg'); drawBar();
+  const go = x => api(path, {card: me.card, test: me.key, demo: me.demo, tests, ...body, ...x}, 60000);
   let r = null;
   try {
     try { r = await go(); } catch (x) { if (!x.manual) throw x; if (confirm(x.message + ' Devam edilsin mi?')) r = await go({drop_manual: true}); }
-    if (r && (r.started || path === '/api/manual')) { me.form = null; await refresh(); attach(app.run); }
+    if (r && (r.started || path === '/api/manual')) { me.form = null; await refresh(); if (r.started || own(me)) attach(app.run); if (view === 'results' && !r.started) await loadResults(); }
   } catch (x) { r = null; if (me === box) say('d-msg', x.message + (x.need === 'models' ? ' Modeller ekranından seçebilirsiniz.' : ''), 'err'); }
   me.busy = false; drawBar(); return r;
 }
@@ -881,8 +903,8 @@ $('d-edit').addEventListener('click', () => {
     f.map(x => x.node), el('div', {}, el('label', {}, el('span', {}, 'Kontrol edilen malzemeler')), rows, el('button', {type: 'button', onclick: () => add().firstChild.focus()}, '+ Malzeme')),
     el('label', {}, el('span', {}, 'Test kalırsa kontrol sırası (her satır bir adım)'), steps), g.map(x => x.node),
     el('div', {class: 'nfoot'}, el('button', {type: 'button', onclick: () => { if (leaveForm()) { me.ver = null; drawBar(); } }}, 'Vazgeç'),
-      el('button', {type: 'button', class: 'primary', onclick: async e => { if (me.busy) return; const b = e.target; b.disabled = true; await send('/api/manual', {action: 'edit', fields: fields()}); b.disabled = false; $('drawer').scrollTop = 0; }}, 'Kaydet ve kontrol et'))));
-  me.form = {fields, first: JSON.stringify(fields())}; say('d-msg'); drawBar(); $('drawer').scrollTop = 0; f[0].x.focus();
+      el('button', {type: 'button', class: 'primary', onclick: async e => { if (me.busy) return; const b = e.target; b.disabled = true; await send('/api/manual', {action: 'edit', fields: fields()}); b.disabled = false; $('d-main').parentElement.scrollTop = 0; }}, 'Kaydet ve kontrol et'))));
+  me.form = {fields, first: JSON.stringify(fields())}; say('d-msg'); drawBar(); $('d-main').parentElement.scrollTop = 0; f[0].x.focus();
 });
 /* Kaydedilmemis metin sorulmadan silinmez. */
 function leaveForm() {
@@ -897,12 +919,12 @@ $('drawer').addEventListener('click', e => { if (e.target === $('drawer')) close
 
 // ---------------------------------------------------------------- baglama
 function go(v) {
-  view = v; for (const n of ['setup', 'live', 'results', 'models']) $('view-' + n).hidden = n !== v;
+  view = v; if (v !== 'results') closeResult(); for (const n of ['setup', 'live', 'results', 'models']) $('view-' + n).hidden = n !== v;
   document.querySelectorAll('#tabs button').forEach(b => b.dataset.view === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   if (S) S.dirty = true; if (v === 'results') loadResults(); if (v === 'live') render();
   if (v === 'models') for (const c of app.settings.connections) if (!lists[c.id] && c.key_source !== 'none') fetchModels(c.id).then(() => { drawModels(); drawRoles(); }).catch(() => {});
 }
-$('tabs').addEventListener('click', e => e.target.dataset.view && go(e.target.dataset.view));
+$('tabs').addEventListener('click', e => e.target.dataset.view && leaveForm() && go(e.target.dataset.view));
 /* Kanala tiklamak o ajanin yazdigini acar. Liste surekli yenilendigi icin click degil pointerdown. */
 const choose = e => { const b = e.target.closest('[data-task]'); if (!b || (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') || e.button > 0) return;
   if (e.type === 'keydown') e.preventDefault(); sel = b.dataset.task ? +b.dataset.task : null; setTab('model'); };
@@ -918,7 +940,7 @@ $('stop').addEventListener('click', async () => { if (!confirm('Analiz durduruls
 $('start').addEventListener('click', () => start(false)); $('demo').addEventListener('click', () => start(true));
 $('t-all').addEventListener('click', () => { picked = new Set(tree?.tests.map(t => t.key)); marks(); });
 $('t-none').addEventListener('click', () => { picked.clear(); marks(); });
-$('r-card').addEventListener('change', e => { const d = e.target.value === 'demo'; showResults(d ? S.run.card : e.target.value, d); });
+$('r-card').addEventListener('change', e => { if (!leaveForm()) { e.target.value = R.demo ? 'demo' : R.card; return; } const d = e.target.value === 'demo'; showResults(d ? S.run.card : e.target.value, d); });
 $('r-only').addEventListener('change', () => R.doc && drawList()); $('r-find').addEventListener('input', () => R.doc && drawList());
 $('legend').replaceChildren(...Object.entries(KIND).map(([k, t]) => el('span', {}, el('i', {class: 'sw', style: 'background:var(--' + k + ')'}), t)));
 setInterval(() => S && render(), 500); requestAnimationFrame(frame);

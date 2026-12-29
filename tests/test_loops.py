@@ -57,6 +57,37 @@ def test_repairs_stop_after_two_rounds(model):
     assert model.count('analist') == 3 and not r['verifier']['pass']
 
 
+def test_temperature_follows_thinking_and_the_round(model):
+    model.verifier_fails = 99
+    run()
+    assert [c['temperature'] for c in model.calls] == [0.0, 0.0, 0.6, 0.6, 1.0, 1.0]
+    model.calls.clear()
+    agentic.escalate_test(DEMO, '2003', {}, feedback='düzelt', key='2003')       # 4. tur
+    assert [c['temperature'] for c in model.calls] == [1.0, 1.0]
+
+
+def test_temperature_setting_does_not_expire_saved_results(model):
+    model.verifier_fails = 99
+    cfg = {'thinking_temperature': 0.7, 'thinking_temperature_late': 0.9}
+    run(cfg=cfg)
+    assert [c['temperature'] for c in model.calls] == [0.0, 0.0, 0.7, 0.7, 0.9, 0.9]
+    model.calls.clear()
+    run(cfg={})
+    assert not model.calls
+
+
+@pytest.mark.parametrize('lines, want', [
+    ('', (0.6, 1.0)), ('THINKING_TEMPERATURE=0,8\nTHINKING_TEMPERATURE_LATE=\n', (0.8, 1.0)),
+    ('THINKING_TEMPERATURE=0\nTHINKING_TEMPERATURE_LATE=0.9\n', (0.0, 0.9))])
+def test_temperatures_come_from_the_settings_file(tmp_path, monkeypatch, lines, want):
+    for k in ('THINKING_TEMPERATURE', 'THINKING_TEMPERATURE_LATE'):
+        monkeypatch.delenv(k, raising=False)
+    env = tmp_path / '.env'
+    env.write_text('WORKER_BASE_URL=http://x\nWORKER_API_KEY=k\nWORKER_MODEL=m\n' + lines, encoding='utf-8')
+    cfg = agent_decide.load_env(str(env))
+    assert (cfg['thinking_temperature'], cfg['thinking_temperature_late']) == want
+
+
 def test_verifier_cannot_dismiss_wrong_limit(data):
     det = [{'severity': 'critical', 'area': 'limit', 'message': 'limit degeri uyusmuyor'}]
     ver = {'det_reviews': [{'area': 'limit', 'message': 'limit degeri uyusmuyor',

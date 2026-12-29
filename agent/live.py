@@ -87,6 +87,11 @@ def current_key():
     return _ctx().get('key')
 
 
+def current_round():
+    """Islenen testin turu (1, 2, 3...); test turu olmayan iste None."""
+    return _ctx().get('round')
+
+
 @contextlib.contextmanager
 def context(**kw):
     """Bu is parcaciginda acilan islere eklenecek alanlar (key, round, source)."""

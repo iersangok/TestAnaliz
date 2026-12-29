@@ -516,6 +516,14 @@ def test_a_failing_audit_plan_does_not_stop_the_run(go, model, monkeypatch):
     assert code == 0 and not [e for e in rows if e['type'] == 'audit_plan'] and rows[-1]['type'] == 'run_end'
 
 
+def test_every_thinking_layer_uses_the_thinking_temperature(go, model):
+    model.findings = ISSUE
+    assert go()[0] == 0
+    on = {(c['kind'], c['temperature']) for c in model.calls if c['thinking']}
+    assert {k for k, _t in on} >= {'analist', 'verifier', 'blok', 'kontrol', 'son'} and {t for _k, t in on} == {0.6}
+    assert {c['temperature'] for c in model.calls if not c['thinking']} == {0.0}
+
+
 # ---- yalniz verifier -----------------------------------------------------------------------
 
 @pytest.fixture
@@ -541,7 +549,7 @@ def cut_verifier(go, model, monkeypatch):
 def test_only_the_verifier_starts_over(go, model, cut_verifier):
     temps = cut_verifier(1, 'verifier@2003')
     code, rows = go('--tests', '2003')
-    assert code == 0 and model.count('analist') == 1 and temps == [0.0, agentic.RETRY_TEMPERATURE]
+    assert code == 0 and model.count('analist') == 1 and temps == [0.0, 0.6]
     assert [e['late'] for e in rows if e['type'] == 'restart_verifier'] == [False]
     assert not [e for e in rows if e['type'] in ('restart', 'test_error')]
     tasks = [e for e in rows if e['type'] == 'task' and e['kind'] == 'verifier']
@@ -553,10 +561,16 @@ def test_verifier_of_a_repair_round_keeps_the_round_and_its_text(go, model, cut_
     model.verifier_fails = 1
     temps = cut_verifier(2, 'verifier@2003')
     code, rows = go('--tests', '2003')
-    assert code == 0 and model.count('analist') == 2 and temps == [0.0, 0.0, agentic.RETRY_TEMPERATURE]
+    assert code == 0 and model.count('analist') == 2 and temps == [0.0, 0.6, 0.6]
     assert [e['round'] for e in rows if e['type'] == 'task' and e['kind'] == 'verifier'] == [1, 2, 2]
     assert [c['thinking'] for c in model.calls if c['kind'] == 'verifier'] == [False, True]
     assert saved('2003')['repair_rounds'] == 1 and not saved('2003')['incomplete']
+
+
+def test_restarted_verifier_keeps_the_third_round_temperature(go, model, cut_verifier):
+    model.verifier_fails = 2
+    temps = cut_verifier(3, 'verifier@2003')
+    assert go('--tests', '2003')[0] == 0 and temps == [0.0, 0.6, 1.0, 1.0]
 
 
 def test_verifier_after_a_block_finding_starts_over_alone(go, model, cut_verifier):

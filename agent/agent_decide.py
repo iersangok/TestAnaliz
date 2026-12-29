@@ -25,11 +25,20 @@ ENV_KEYS = {p + k for p in ("WORKER_", "BLOCK_", "FINAL_") for k in (
     "BASE_URL", "API_KEY", "MODEL", "TIMEOUT", "THINKING_STYLE", "SSL_VERIFY")} | {
     "TIMEOUT_GROWTH", "WORKER_MAX_TOKENS", "WORKER_MAX_RETRIES", "WORKER_STREAM", "TEST_WORKERS", "BLOCK_WORKERS",
     "ANALYST_CARD_CONTEXT_TOKENS", "AGENT_INPUT_TOKENS", "AGENT_OUTPUT_TOKENS",
-    "SYNTHESIS_OUTPUT_TOKENS", "DEVICE_STATE", "NEIGHBOR_TESTS"}
+    "SYNTHESIS_OUTPUT_TOKENS", "DEVICE_STATE", "NEIGHBOR_TESTS",
+    "THINKING_TEMPERATURE", "THINKING_TEMPERATURE_LATE"}
 
 
 # 1: sertifikayi dogrula, 0: dogrulama yapma (guvenilen ic ag), yol: sirket CA dosyasi
 SSL_DEFAULT = "0"
+
+# Dusunen model dusuk sicaklikta ayni metni tekrarlayip durabilir; LATE: testin 3. ve sonraki turlari
+THINKING_TEMPERATURE, THINKING_TEMPERATURE_LATE, LATE_ROUND = 0.6, 1.0, 3
+
+
+def _decimal(text, default):
+    """Ayar dosyasinda 0.6 da 0,6 da yazilabilir; bos ise varsayilan."""
+    return float(text.replace(",", ".")) if text else default
 
 
 def load_env(path=None):
@@ -71,6 +80,8 @@ def load_env(path=None):
         "block_workers": int(cfg.get("BLOCK_WORKERS") or 6),
         # zaman asiminda bir sonraki deneme bu kat uzun bekler: 15, 30, 60, 120 dk
         "timeout_growth": float(cfg.get("TIMEOUT_GROWTH") or 2),
+        "thinking_temperature": _decimal(cfg.get("THINKING_TEMPERATURE"), THINKING_TEMPERATURE),
+        "thinking_temperature_late": _decimal(cfg.get("THINKING_TEMPERATURE_LATE"), THINKING_TEMPERATURE_LATE),
         "roles": {},
     }
     for role, prefix, timeout in (("block", "BLOCK_", 14400), ("final", "FINAL_", None)):
@@ -104,6 +115,15 @@ def thinking_params(cfg, on):
     if (cfg or {}).get("thinking_style") == "api":
         return {"thinking": {"type": "enabled" if on else "disabled"}}
     return {"chat_template_kwargs": {"thinking": bool(on), "enable_thinking": bool(on)}}
+
+
+def temperature(cfg, thinking, round_=None):
+    """Cagrinin sicakligi. Dusunmesi kapali cagri 0'da kalir. round_: testin turu; test turu olmayan is icin None."""
+    if not thinking:
+        return 0.0
+    if (round_ or 0) >= LATE_ROUND:
+        return (cfg or {}).get("thinking_temperature_late", THINKING_TEMPERATURE_LATE)
+    return (cfg or {}).get("thinking_temperature", THINKING_TEMPERATURE)
 
 
 def reasoning_of(msg):
@@ -251,6 +271,7 @@ def _timed_post(cfg, payload, limit, stream, attempt):
         raise
     finally:
         live.record_call(model=cfg["model"], attempt=attempt, limit_s=limit, status=status,
+                         temperature=payload["temperature"],
                          seconds=round(time.time() - t0, 1), stream=stream,
                          tokens_in=usage.get("prompt_tokens"),
                          tokens_out=usage.get("completion_tokens"))
@@ -389,7 +410,8 @@ def probe(cfg):
     for on in (True, False):
         try:
             data = chat(cfg, [{"role": "user", "content": "17*23 kac eder? Yalniz sayiyi yaz."}],
-                        max_tokens=2048, extra=thinking_params(cfg, on), timeout=180)
+                        max_tokens=2048, extra=thinking_params(cfg, on), timeout=180,
+                        temperature=temperature(cfg, on))
             msg = (data.get("choices") or [{}])[0].get("message") or {}
             result["thinking"]["acik" if on else "kapali"] = bool(
                 reasoning_of(msg) or "<think>" in (msg.get("content") or ""))

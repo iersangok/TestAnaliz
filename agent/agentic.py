@@ -880,11 +880,25 @@ def _confirm_det(det, ver):
     return confirmed, fps
 
 
-def ai_verify(card, test, cc, analysis, cfg, ledger=None, thinking=False, det=None):
+BLOCK_ASK = '''
+BLOK KONTROLCUNUN ISTEGI (bilgi; analist metni bu bulgu icin degistirdi):
+%s
+- Bu degisikligi kanit paketiyle celismiyorsa geri aldirma ve yalniz metin degisti diye hata yazma.
+- Kanitla celisiyorsa her zamanki gibi hata yaz ve dayanagini goster.
+- Diger testlerin metnini gormuyorsun: testler arasi celiskinin giderilip giderilmedigine sen karar verme,
+  bunun icin hata yazma. Ona blok kontrolcu yeniden bakar.
+'''
+BLOCK_KEEP = '''
+BLOK KONTROLCUNUN ISTEGI (onceki turda verildi, hala gecerli; yukaridaki hatalari duzeltirken bunu geri alma.
+Ikisi celisiyorsa kanita uy):
+%s'''
+
+
+def ai_verify(card, test, cc, analysis, cfg, ledger=None, thinking=False, det=None, asked=''):
     live.note('rules', issues=len(det or []),
               messages=[str(i.get('message'))[:160] for i in (det or [])[:3]])
     with live.task('verifier', thinking=thinking) as tk:
-        ver = _ai_verify(card, test, cc, analysis, cfg, ledger, thinking, det)
+        ver = _ai_verify(card, test, cc, analysis, cfg, ledger, thinking, det, asked)
         bad = [i for i in ver.get('issues') or [] if isinstance(i, dict)
                and str(i.get('severity') or '').lower() in ('critical', 'major')]
         tk.result = {'ok': bool(ver.get('pass')), 'issues': len(bad),
@@ -892,15 +906,16 @@ def ai_verify(card, test, cc, analysis, cfg, ledger=None, thinking=False, det=No
         return ver
 
 
-def _ai_verify(card, test, cc, analysis, cfg, ledger, thinking, det):
+def _ai_verify(card, test, cc, analysis, cfg, ledger, thinking, det, asked=''):
+    asked = BLOCK_ASK % asked if asked else ''
     logp = os.path.join(WORK, str(card), '%s_verify.jsonl' % test)
     defs, impls, _vledger = _tools(card)
     defs = [d for d in defs if (d.get('function') or {}).get('name') != 'submit_analysis']
     impls.pop('submit_analysis', None)
     limit = _card_limit(cfg, system_prompt('verifier_system.md'),
-                        budget.tokens(analysis) + budget.tokens(card_info.prompt(card, [card_info.key_of(cc)])) +
+                        budget.tokens(analysis) + budget.tokens(asked) + budget.tokens(card_info.prompt(card, [card_info.key_of(cc)])) +
                         budget.tokens(budget.ledger(ledger, budget.LEDGER_TOKENS)))
-    user = _user_verifier(cc, analysis, ledger, det=det, limit=limit)
+    user = _user_verifier(cc, analysis, ledger, det=det, limit=limit) + asked
     room = runner.Room(_out(cfg))
     content = runner.run_tool_loop(cfg, system_prompt('verifier_system.md'),
                                    user, defs, impls,
@@ -1025,8 +1040,9 @@ def _result_obj(card, test, cc, analysis, det, ver, rounds, ledger,
 
 def _repair_loop(card, test, occurrence, cfg, analysis, cc, ledger,
                  det, ver, rounds, max_repairs, first_feedback='', on_round=None,
-                 det_fp=None):
-    """Onarim/eskalasyon turu: analist + verifier thinking ACIK."""
+                 det_fp=None, asked=''):
+    """Onarim/eskalasyon turu: analist + verifier thinking ACIK. asked: blok kontrolcunun bulgusu; verifier'a
+    bilgi olarak gider, verifier itiraz ederse analist sonraki turda da gorur."""
     fb = first_feedback
     while rounds < max_repairs:
         if not fb and needs_repair(det, ver):
@@ -1047,12 +1063,12 @@ def _repair_loop(card, test, occurrence, cfg, analysis, cc, ledger,
         det_raw = deterministic_issues(cc, analysis)
         with live.context(round=rounds + 1):
             ver = ai_verify(card, test, cc, analysis, cfg, ledger=ledger,
-                            thinking=True, det=det_raw)
+                            thinking=True, det=det_raw, asked=asked)
         det, det_fp = _confirm_det(det_raw, ver)
         if on_round is not None:
             on_round(analysis, cc, ledger, det, ver, rounds, det_fp)
         if needs_repair(det, ver):
-            fb = _repair_feedback(det, ver)
+            fb = _repair_feedback(det, ver) + (BLOCK_KEEP % asked if asked else '')
     return analysis, cc, ledger, det, ver, rounds, det_fp
 
 
@@ -1237,7 +1253,7 @@ def escalate_test(card, test, cfg, feedback='', source='block_controller',
         analysis, cc, ledger, det, ver, rounds, det_fp = _repair_loop(
             card, test, occurrence, cfg, analysis, cc, ledger, det, ver,
             rounds, max_repairs, first_feedback=fb, on_round=_on_round,
-            det_fp=det_fp)
+            det_fp=det_fp, asked=feedback if source == 'block_controller' else '')
     final_incomplete = needs_repair(det, ver) and rounds < max_repairs
     out = _result_obj(card, test, cc, analysis, det, ver, rounds, ledger,
                       incomplete=final_incomplete, triggers=trig, det_fp=det_fp,

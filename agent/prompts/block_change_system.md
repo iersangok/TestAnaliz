@@ -13,6 +13,9 @@ analizi değişti. Tek bir soruya cevap ver: **bu değişiklik bir çelişki yar
 - Değişmeyen testleri yeniden denetleme; onlar için bulgu yazma. Üslup farkı bulgu değildir.
 - `yazan` alanı `kullanici` ise yeni metni kartı tanıyan mühendis yazdı. Yine de çelişkiyi yaz; metin
   değiştirilmez, mühendise uyarı olarak gösterilir.
+- `aggregate: true` olan kayıt grup başlığıdır, ölçüm yapmaz. Limit, ağ, malzeme veya ölçüm bilgisinin
+  bulunmaması başlıkta hata değildir. Metin hatası veya çelişki varsa bulgu yaz ve `area` alanına `metin`
+  ya da `celiski` yaz.
 - `KOMSU_TESTLER` yalnız akıştaki yeri gösterir, kanıt değildir.
 
 ## Emin değilsen

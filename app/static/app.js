@@ -148,6 +148,7 @@ function apply(e) {
       log(e, chunkLabel(e.family, e.tests) + ': ' + no + (e.error ? ' düzeltmesi kontrol edilemedi: ' + e.error : e.findings.length ? ' düzeltmesi yeterli değil: ' + e.findings[0].issue : ' düzeltmesi uygun.'), e.error ? true : e.findings.length ? 'back' : 'good'); break; }
     case 'timing': for (const [k, r] of Object.entries(e.kinds)) if (r.median != null) log(e, 'Süre, ' + KIND[k] + ': ' + r.calls + ' çağrı, ortanca ' + dur(r.median) + ', en uzun ' + dur(r.max) + (r.timeouts ? ', ' + r.timeouts + ' zaman aşımı' : '') + '.'); break;
     case 'restart_block': { const c = chunkOf(e.key); if (c) { c.again = !e.late; log(e, chunkLabel(c.family, c.tests) + (e.late ? ' denetimi bu arada bitti, yeniden başlatılmadı.' : ' denetimi yeniden başlatılıyor.')); } break; }
+    case 'restart_verifier': log(e, testNo(e.key) + (e.late ? ' verifier\u2019ı bu arada bitti, yeniden başlatılmadı.' : ' verifier\u2019ı yeniden başlatılıyor; analistin metni korunuyor.')); break;
     case 'restart_final': S.finalAgain = !e.running; log(e, 'Son kontrol yeniden başlatılıyor.'); break;
     case 'final_chunks': S.finals = e.count; S.finalsDone = 0; break;
     case 'error': S.errors++; log(e, 'Hata: ' + e.error, true); break;
@@ -880,12 +881,15 @@ async function loadBox(me, t) {
 }
 /* Kosu bitince rapor da yazilmistir: kilit ve itirazlar yeniden okunur. */
 const boxVer = t => (t.ver || 0) + '|' + (own(box) ? (S.end || '') + S.run.id : 'rapor');
+/* Testin suren verifier'i. Eski surumle baslamis kosu bu istegi tanimaz. */
+const verifying = t => own(box) && !S.end && S.info?.verifier_restart && !again(t) && open().find(k => k.key === t.key && k.kind === 'verifier');
 /* Basinca ne olacagi, basmadan once yazar. */
 function restartNote(t) {
   if (!own(box) || S.end) return 'Yalnız bu test baştan analiz edilir, ardından bloğu ve rapor yenilenir.';
   const o = open(), mine = o.find(k => k.key === t.key), audited = o.some(k => k.kind === 'blok' && k.tests?.includes(t.key));
   if (S.stage === 'on_analiz' || S.stage === 'hazirlik' || !S.stage) return 'Ön analiz bitince başlar.';
   if (S.stage === 'son' || S.stage === 'rapor') return 'Son kontrol bitince başlar; ardından bloğu ve rapor yenilenir. Yeni sonuç gelene kadar eskisi durur.';
+  if (mine && verifying(t)) return 'Şu an verifier aşamasında, ' + dur(nowT() - mine.t0) + ' oldu. Verifier’ı yeniden başlatırsanız analistin metni korunur, yalnız denetim baştan yapılır. Yeniden başlat derseniz analist de baştan yazar.';
   if (mine) return 'Şu an ' + mine.name + ' aşamasında, ' + dur(nowT() - mine.t0) + ' oldu. Yeniden başlatırsanız bu çalışma kesilir ve test baştan başlar.';
   if (t.st === 'wait') return 'Sırada bekliyor. Hemen başlat derseniz ilk boş kanala girer.';
   if (audited) return 'Bloğu şu an denetleniyor. Yeniden başlatırsanız denetim kesilir ve yeni sonuçtan sonra baştan yapılır.';
@@ -905,7 +909,9 @@ function drawBar() {
   show('d-check', end && d.recheck, box.busy); show('d-restore', end && m.edited, box.busy); show('d-again', wait || why, wait || off);
   // mavi yalniz yapilacak asil is buysa: yeni bilgi veya model var, test hatali, yarim kalmis ya da modeli susmus
   const silent = own(box) && open().some(k => k.key === t.key && nowT() - k.seen > HUSH);
-  $('d-again').classList.toggle('primary', !wait && (!!fresh || t.st === 'error' || silent || end && !result));
+  const ver = verifying(t); show('d-verify', ver, box.busy || ver?.asked);
+  $('d-verify').textContent = ver?.asked ? 'Verifier yeniden başlatılıyor' : 'Verifier’ı yeniden başlat'; $('d-verify').classList.toggle('primary', !!ver && silent && !ver.asked);
+  $('d-again').classList.toggle('primary', !wait && !(ver && !fresh) && (!!fresh || t.st === 'error' || silent || end && !result));
   $('d-again').textContent = wait ? 'Yeniden başlatma sırada' : t.st === 'wait' && !end ? 'Hemen başlat' : why;
   if (!n.firstChild) { n.innerHTML = NOTE_ICON; n.append(el('span')); }
   n.disabled = box.note == null; n.classList.toggle('has', !!box.note); n.title = box.note || ''; n.lastChild.textContent = box.note ? 'Özel bilgi var' : 'Bilgi ekle';
@@ -933,6 +939,10 @@ async function restart() {
   me.changed = false; me.first = me.note; if (!r.started) { const t = S.tests.get(me.key); if (t) t.again = true; } drawBar();
 }
 $('d-again').addEventListener('click', restart);
+$('d-verify').addEventListener('click', async () => {
+  const k = verifying(boxTest(box)); if (!k) return drawBar();
+  if (await send('/api/restart', {what: 'verifier'})) { k.asked = true; drawBar(); }
+});
 /* "Incele" kalanlari toplu yeniden baslatma: Canli > Testler ve Sonuclar. Elle duzenlenen veya onaylanan metne dokunulmaz,
    zaten sirada olan veya islenen test listeye girmez. */
 let redoing = false;

@@ -134,7 +134,7 @@ def _announce(card, tests, cfg, workers):
                      'limit': (cc.get('facts') or {}).get('limit_text') or '',
                      'mode': cc.get('mode') or '', 'info': bool(card_info.text(card, t))})
     roles = {r: agent_decide.role_cfg(cfg, r) for r in ('main', 'block', 'final')}
-    live.emit('run', card=str(card), tests=rows, workers=workers,
+    live.emit('run', card=str(card), tests=rows, workers=workers, verifier_restart=True,
               block_workers=cfg.get('block_workers'),
               card_info=bool(card_info.text(card)),
               models={r: c.get('model') for r, c in roles.items()},

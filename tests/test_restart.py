@@ -514,3 +514,72 @@ def test_a_failing_audit_plan_does_not_stop_the_run(go, model, monkeypatch):
     monkeypatch.setattr(block_controller, 'plan', lambda *a: 1 / 0)
     code, rows = go('--tests', '2001')
     assert code == 0 and not [e for e in rows if e['type'] == 'audit_plan'] and rows[-1]['type'] == 'run_end'
+
+
+# ---- yalniz verifier -----------------------------------------------------------------------
+
+@pytest.fixture
+def cut_verifier(go, model, monkeypatch):
+    """cut_verifier(n, istek...): n. verifier cagrisi surerken ekrandan istek gelir. Donen: sicakliklar."""
+    def arm(n, *asks):
+        temps = []
+
+        def chat(cfg, messages, **kw):
+            if messages[0]['content'].startswith('# V'):
+                temps.append(kw.get('temperature'))
+                if len(temps) == n:
+                    for a in asks:
+                        go.ask(a)
+                    time.sleep(.3)
+                    live.check()
+            return model(cfg, messages, **kw)
+        monkeypatch.setattr(runner, 'chat', chat)
+        return temps
+    return arm
+
+
+def test_only_the_verifier_starts_over(go, model, cut_verifier):
+    temps = cut_verifier(1, 'verifier@2003')
+    code, rows = go('--tests', '2003')
+    assert code == 0 and model.count('analist') == 1 and temps == [0.0, agentic.RETRY_TEMPERATURE]
+    assert [e['late'] for e in rows if e['type'] == 'restart_verifier'] == [False]
+    assert not [e for e in rows if e['type'] in ('restart', 'test_error')]
+    tasks = [e for e in rows if e['type'] == 'task' and e['kind'] == 'verifier']
+    assert [bool(e.get('again')) for e in tasks] == [False, True] and tasks[0]['lane'] == tasks[1]['lane']
+    assert saved('2003')['verifier']['pass'] and saved('2003')['repair_rounds'] == 0
+
+
+def test_verifier_of_a_repair_round_keeps_the_round_and_its_text(go, model, cut_verifier):
+    model.verifier_fails = 1
+    temps = cut_verifier(2, 'verifier@2003')
+    code, rows = go('--tests', '2003')
+    assert code == 0 and model.count('analist') == 2 and temps == [0.0, 0.0, agentic.RETRY_TEMPERATURE]
+    assert [e['round'] for e in rows if e['type'] == 'task' and e['kind'] == 'verifier'] == [1, 2, 2]
+    assert [c['thinking'] for c in model.calls if c['kind'] == 'verifier'] == [False, True]
+    assert saved('2003')['repair_rounds'] == 1 and not saved('2003')['incomplete']
+
+
+def test_verifier_after_a_block_finding_starts_over_alone(go, model, cut_verifier):
+    model.findings = ISSUE
+    cut_verifier(2, 'verifier@2003')
+    code, rows = go('--tests', '2003')
+    assert code == 0 and len([e for e in rows if e['type'] == 'restart_verifier' and not e['late']]) == 1
+    assert [e['kind'] for e in rows if e['type'] == 'task'][1:7] == ['analist', 'verifier', 'blok', 'analist', 'verifier', 'verifier']
+
+
+@pytest.mark.parametrize('asks', [['2003'], ['2003', 'verifier@2003']])
+def test_full_restart_during_the_verifier_still_calls_the_analyst(go, model, cut_verifier, asks):
+    temps = cut_verifier(1, *asks)
+    code, _rows = go('--tests', '2003')
+    assert code == 0 and model.count('analist') == 2 and temps == [0.0, 0.0]
+
+
+def test_verifier_request_without_a_running_verifier_is_dropped(go, model, monkeypatch):
+    def ask(kind, user):
+        if kind == 'blok':
+            go.ask('verifier@2003')
+            time.sleep(.3)
+    hook(model, monkeypatch, ask)
+    code, rows = go('--tests', '2003')
+    assert code == 0 and all(e['late'] for e in rows if e['type'] == 'restart_verifier')
+    assert model.count('verifier') == model.count('analist') == 1

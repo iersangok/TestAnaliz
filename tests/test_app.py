@@ -479,6 +479,18 @@ def test_block_and_final_control_can_be_restarted_from_the_screen(ui):
         assert sum(e['type'] == 'block' for e in rows) == 4 and [e['reviewed'] for e in rows if e['type'] == 'report'] == [True]
 
 
+def test_only_the_verifier_restarts_from_the_screen(ui, monkeypatch):
+    monkeypatch.setattr(server.demo_model, 'SPEED', 6)
+    me = {'card': '90000001', 'demo': True, 'test': '2001', 'what': 'verifier'}
+    assert ui('/api/restart', me)[0] == 409
+    rid = ui('/api/start', {'demo': True})[1]['id']
+    _follow(ui, rid, lambda e: e['type'] == 'task' and e['kind'] == 'verifier' and e['key'] == '2001')
+    assert ui('/api/restart', me) == (200, {'id': rid, 'started': False})
+    rows = _follow(ui, rid)
+    assert [(e['key'], e['late']) for e in rows if e['type'] == 'restart_verifier'] == [('2001', False)] and rows[-1]['code'] == 0
+    assert [e['kind'] for e in rows if e['type'] == 'task' and e.get('key') == '2001'][:3] == ['analist', 'verifier', 'verifier']
+
+
 def test_all_tests_left_for_review_restart_together(ui):
     """Kosu surerken de bittikten sonra da: elle onaylanan metne dokunulmaz, tekrar eden test bir kez islenir."""
     me = {'card': '90000001', 'demo': True}

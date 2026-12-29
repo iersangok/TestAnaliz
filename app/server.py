@@ -468,9 +468,10 @@ def start_run(d, port):
 def restart_test(d, port):
     """Testi bastan analiz ettirir: analiz suruyorsa ona iletilir, surmuyorsa yeni kosu acilir.
     keys: toplu istek; elle duzenlenen veya onaylanan testler sorulmadan atlanir.
-    what 'blok': icinde bu test olan blogun denetimi, 'son': son kontrol; testler yeniden analiz edilmez."""
+    what 'blok': icinde bu test olan blogun denetimi, 'son': son kontrol; testler yeniden analiz edilmez.
+    'verifier': testin suren denetimi; analistin metni korunur, yalniz analiz surerken."""
     card, demo, what = safe(d.get('card'), 'kart numarası'), bool(d.get('demo')), d.get('what') or 'test'
-    if what not in ('test', 'blok', 'son'):
+    if what not in ('test', 'blok', 'son', 'verifier'):
         raise Bad('Geçersiz işlem.')
     many = what == 'test' and d.get('keys') is not None
     key = '' if what == 'son' or many else safe(d.get('test'), 'test')
@@ -478,6 +479,8 @@ def restart_test(d, port):
     out = {'keys': keys} if many else {}
     cur = latest_run()
     if not cur or not cur['alive']:
+        if what == 'verifier':
+            raise Bad('Analiz sürmüyor; yeniden başlatılacak verifier yok.', 409)
         job = {'test': {'restart': keys}, 'blok': {'restart_block': key}, 'son': {'restart_final': True}}[what]
         return dict(start_run(dict({'card': card, 'demo': demo, 'tests': d.get('tests') or ([k for k in keys if k] or None),
                                     'drop_manual': d.get('drop_manual')}, **job), port), started=True, **out)
@@ -489,7 +492,7 @@ def restart_test(d, port):
         _ask_before_losing(card, keys, demo, d)
     try:
         for k in keys:
-            open(os.path.join(runs_dir(), cur['id'], 'restart', {'test': '', 'blok': 'blok@', 'son': 'son@'}[what] + k), 'w').close()
+            open(os.path.join(runs_dir(), cur['id'], 'restart', {'test': '', 'blok': 'blok@', 'son': 'son@', 'verifier': 'verifier@'}[what] + k), 'w').close()
     except OSError:         # motor klasoru sildi: artik istek almiyor
         raise Bad('Analiz şu an kapanıyor. Birkaç saniye sonra yeniden deneyin.', 409) from None
     return dict(out, id=cur['id'], started=False)

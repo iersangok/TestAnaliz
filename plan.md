@@ -151,9 +151,12 @@ farklıdır: orada hiç veri gelmez.
 **Durum:** Ertelendi, kodlanmadı. **Neden:** gerçekten düşünen bir ajanı yanlışlıkla
 durdurma riski.
 
-**Gözlem (29 Aralık 2026, iç hat):** İkinci turda düşünmesi açık bir verifier 1,5 saati
-geçti, çıktısında aynı metni tekrar tekrar yazıyordu. Cevap 100.000 token sınırında kesildi ve
-150.000 ile yeniden soruldu.
+**Gözlem (29 Aralık 2026, iç hat):** Aynı gün iki kez görüldü.
+
+1. İkinci turda düşünmesi açık bir verifier 1,5 saati geçti, sürekli aynı şeyleri yazıyordu.
+   Cevap 100.000 token sınırında kesildi ve 150.000 ile yeniden soruldu; yeni cevap da aynı
+   metni tekrarlayınca elle yeniden başlatmaya karar verildi.
+2. Daha sonra uzun süre oyalanan bir verifier'ın da aynı biçimde takılı kaldığı görüldü.
 
 **Bugün:** Tekrar yalnız cevap sınırda kesilince aranır ve yalnız neredeyse birebir tekrar
 yakalanır (`runner._repeats`). Yakalanmazsa soru sınırın 1,5, sonra 2 katıyla yinelenir.
@@ -185,8 +188,8 @@ verifier'ın itirazları tarihiyle, okunur hâlde çıkar.
 **Durum:** Bekliyor. **Zamanı:** yeni sıcaklık ayarıyla iç hatta yapılacak ilk koşudan sonra.
 
 **Sorun:** 8.3'te anlatılan döngü: verifier denetimi bitirip sonuç vermek yerine aynı metni
-tekrar tekrar yazar ve test orada takılı kalır. İlk kez 29 Aralık 2026'da görüldü, ilk önlem
-olarak sıcaklık artırıldı. Bu madde, önlemin işe yarayıp yaramadığına ikinci kez bakmaktır.
+tekrar tekrar yazar ve test orada takılı kalır. 29 Aralık 2026'da iki kez görüldü, ilk önlem
+olarak sıcaklık artırıldı. Bu madde, önlemin işe yarayıp yaramadığına bakmaktır.
 
 **Bugün:** Düşünen çağrılar 29 Aralık 2026'dan beri 0 yerine 0,6, testin üçüncü ve sonraki
 turları 1,0 sıcaklıkla gider (`THINKING_TEMPERATURE`, `THINKING_TEMPERATURE_LATE`). Bunun

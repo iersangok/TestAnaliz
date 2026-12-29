@@ -178,8 +178,10 @@ yönlendirmedir.
    `agentic.escalate_test(...)` ile thinking açık onarım turu başlatılır; feedback
    bulgudan üretilir, sonuca `triggers` (source=`block_controller`, `eid`, `finding_ids`)
    işlenir. Aynı test 2 kez geri gönderildiyse eskalasyon `deferred_escalations`'a yazılır,
-   bulgu `deferred_max_rounds`, kart durumu `needs_review` olur. Aggregate/container testlerine ait major bulgular
-   tek ölçüm gibi ele alınmaz, `skipped_aggregate` olarak not edilir.
+   bulgu `deferred_max_rounds`, kart durumu `needs_review` olur. Grup başlıkları da
+   aynı yoldan geri gönderilir; limit veya ölçüm eksikliği başlıkta bulgu sayılmaz (`area: eksik`, aile notuna yazılır).
+   `skipped_aggregate` yalnız bu kuraldan önceki kayıtlarda bulunur.
+   Düzeltmeyi verifier ve kural kontrolü onaylar; blok kontrolcü düzeltilen metni yeniden okumaz.
    Elle düzenlenen veya onaylanan test geri gönderilmez: bulgu `user_text` olur ve uyarı olarak gösterilir.
 7. **Hızlı denetim:** denetimi bitmiş parçada en çok 3 test değiştiyse (yeniden analiz veya elle düzenleme) yalnız
    eski ve yeni metin diğer testlerle karşılaştırılır (`prompts/block_change_system.md`, araçsız tek çağrı). Limit, hat

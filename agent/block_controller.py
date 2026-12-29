@@ -283,6 +283,8 @@ def _dossier(card, keys):
             'test': str(d.get('test') or _display_test(key)),
             'aggregate': _is_aggregate(card, key),
             'desc': _short(ex.get('description') or occ.get('description'), 90),
+            # baslikta malzeme ve ariza sirasi cogu kez yoktur; denetlenecek metin bunlardir
+            **({k: _short(a.get(k), 400) for k in ('q1', 'q3')} if _is_aggregate(card, key) else {}),
             'sequence': occ.get('sequence'),
             'order': occ.get('order'),
             'mode': cc.get('mode'),
@@ -408,6 +410,10 @@ def _checked_findings(card, keys, rows):
             notes.append('kapsam disi bulgu yok sayildi: %s %s' % (
                 fd.get('test'), _short(fd.get('issue'), 80)))
             continue
+        if str(fd.get('area') or '').strip().lower() == 'eksik' and _is_aggregate(card, key):
+            notes.append('grup basligi olcum yapmaz, eksik bulgusu yok sayildi: %s %s' % (
+                fd.get('test'), _short(fd.get('issue'), 80)))
+            continue
         alien = _cites_neighbor(card, keys, key, fd)
         if alien:
             notes.append('komsu teste dayanan bulgu yok sayildi: %s -> %s %s' % (
@@ -461,7 +467,7 @@ def quick_audit(card, desc, prev, cfg, logp=None):
     dossier = _dossier(card, keys)
     context = _context_text(card, keys, dossier)
     left = [fd for fd in prev.get('findings') or [] if fd.get('occurrence_key') not in changed]
-    rows = [{'key': k, 'test': _display_test(k),
+    rows = [{'key': k, 'test': _display_test(k), 'aggregate': _is_aggregate(card, k),
              'yazan': 'kullanici' if (_read_result(card, k) or {}).get('edit') else 'analist',
              'acik_bulgular': [fd.get('issue') for fd in prev.get('findings') or []
                                if fd.get('occurrence_key') == k and fd.get('status') in OPEN_MAJOR],
@@ -515,9 +521,6 @@ def _derive_chunk_state(card, res):
         if str(fd.get('severity') or '').lower() == 'minor':
             fd['status'] = 'minor'
             continue
-        if _is_aggregate(card, key) and fd.get('status') in (
-                'major_open', 'escalated', 'failed', None, ''):
-            fd['status'] = 'skipped_aggregate'
     majors = [fd for fd in findings if _is_major(fd.get('severity'))]
     res['esc_done'] = all(fd.get('status') in TERMINAL_MAJOR for fd in majors)
     res['aggregate_skipped'] = [
@@ -766,9 +769,6 @@ def audit_card(card, cfg, chunk_size=CHUNK, escalate=True, family_filter=None,
             if fd.get('status') in TERMINAL_MAJOR:
                 continue
             key = fd.get('occurrence_key') or str(fd.get('test') or '')
-            if _is_aggregate(card, key):
-                fd['status'] = 'skipped_aggregate'
-                continue
             st = _result_state(card, key)
             if not st['exists']:
                 fd['status'] = 'failed'

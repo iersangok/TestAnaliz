@@ -129,7 +129,7 @@ function apply(e) {
     case 'blocks': S.chunks = e.chunks.map(c => ({...c, st: {hata: 'error', eski: 'old', yok: 'none'}[c.left] || 'wait'})); break;
     case 'block': { const c = chunkOf(e.tests[0]); if (c) Object.assign(c, {st: e.error ? 'error' : 'ok', error: e.error, found: e.findings.length, again: false}); }
       if (!e.cached) for (const f of e.findings) { const t = S.tests.get(f.occurrence_key);   // analiste donmeyi bekleyen test
-        if (t && !t.group && !t.edited && !t.approved && /major|critical/.test(f.severity) && t.back?.st !== 'open') t.back = {source: 'block_controller', st: 'caught'}; }
+        if (t && !t.edited && !t.approved && /major|critical/.test(f.severity) && t.back?.st !== 'open') t.back = {source: 'block_controller', st: 'caught'}; }
        log(e, chunkLabel(e.family, e.tests) + (e.error ? ' denetlenemedi: ' + e.error : (e.quick && !e.cached ? ' için değişiklik denetlendi, ' : ' denetlendi, ') + (e.findings.length ? e.findings.length + ' bulgu: ' + e.findings[0].issue : 'bulgu yok.')), !!e.error); break;
     case 'timing': for (const [k, r] of Object.entries(e.kinds)) if (r.median != null) log(e, 'Süre, ' + KIND[k] + ': ' + r.calls + ' çağrı, ortanca ' + dur(r.median) + ', en uzun ' + dur(r.max) + (r.timeouts ? ', ' + r.timeouts + ' zaman aşımı' : '') + '.'); break;
     case 'restart_block': { const c = chunkOf(e.key); if (c) { c.again = !e.late; log(e, chunkLabel(c.family, c.tests) + (e.late ? ' denetimi bu arada bitti, yeniden başlatılmadı.' : ' denetimi yeniden başlatılıyor.')); } break; }

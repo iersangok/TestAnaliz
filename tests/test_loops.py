@@ -13,6 +13,7 @@ import agent_decide
 import agentic
 import block_controller
 import evidence
+import final_control
 import run_agentic
 import runner
 from conftest import DEMO, reply
@@ -281,3 +282,31 @@ def test_bad_request_is_not_retried(monkeypatch):
     with pytest.raises(ValueError, match='context length'):
         agent_decide.chat(cfg, [])
     assert len(n) == 1
+
+
+def header_audit(model, **kw):
+    for t in ('1000', '2000', '3000'):
+        run(t)
+    model.findings = [dict(FINDING[0], test='2000', **kw)]
+    n = model.count('analist')
+    return block_controller.audit_card(DEMO, {}), model.count('analist') - n
+
+
+@pytest.mark.parametrize('area,sent', [('celiski', 1), ('metin', 1), ('', 1), ('eksik', 0)])
+def test_group_header_returns_to_analyst_only_for_a_real_text_error(model, area, sent):
+    s, n = header_audit(model, area=area)
+    assert n == sent and s['status'] == 'complete' and s['counts']['findings'] == sent
+    assert model.count('blok') == 1             # duzeltilen metni blok kontrolcu yeniden okumaz
+    assert '"q3": "Amaç."' in next(c['user'] for c in model.calls if c['kind'] == 'blok')
+
+
+def test_group_header_that_stays_wrong_needs_review(model):
+    for t in ('1000', '2000', '3000'):
+        run(t)
+    model.verifier_fails = 99
+    model.findings = [dict(FINDING[0], test='2000', area='celiski')]
+    s = block_controller.audit_card(DEMO, {})
+    doc = final_control.finalize(DEMO, {}, lambda: run_agentic.load_results(DEMO), {}, ai=False)
+    t = next(t for t in doc['tests'] if t['key'] == '2000')
+    assert s['status'] == 'incomplete' and t['is_group'] and t['status'] == 'incele'
+    assert any(x.startswith('Blok Denetleyici') for x in t['review_reasons'])

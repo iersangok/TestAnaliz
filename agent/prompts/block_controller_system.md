@@ -60,8 +60,11 @@ testlerin analiz özetlerini topluca denetlersin. Tekil verifier'ın göremediğ
   için **kesin kanıttır**. Limiti nominal değer veya kardeş test gerekçesiyle
   değiştirme yönünde major bulgu üretme; gözlemi `family_notes`'a yaz. Bant her zaman
   `facts.limit_text` ile birebir kullanılmalıdır.
-- `aggregate: true` olan kayıtlar (grup/container başlığı veya alt-sekans çağıran özet
-  adım) tek ölçüm gibi değerlendirilmez; bunlarla ilgili gözlemleri `family_notes`'a yaz.
+- `aggregate: true` olan kayıtlar (grup başlığı) ölçüm yapmaz, altındaki testleri çağırır. Metninde gerçek
+  bir hata veya başka kayıtla çelişki varsa öbür testler gibi bulgu yaz; başlık da analiste döner.
+  Limit, birim, ağ, malzeme veya ölçüm bilgisinin bulunmaması başlıkta hata **değildir**; bunun için bulgu yazma.
+  Başlık bulgusunda `area` alanını doldur: `metin` (yanlış ifade), `celiski` (kayıtlar birbirini tutmuyor) veya
+  `eksik` (bir bilgi yazılmamış). `eksik` olanlar işleme alınmaz.
 - Bir testin önceki kanıtı yalnız **kendi** `prior_tests`/`preconditions` listesidir.
   Kardeş testin prior listesindeki bir testi bu testin önceki kanıtı gibi önerme.
 - Düzeltme (`correction`) metnine örnek test-id listesi koyma; hedef test kendi
@@ -79,7 +82,8 @@ testlerin analiz özetlerini topluca denetlersin. Tekil verifier'ın göremediğ
   "family_notes": ["Aile geneli gözlem/öneri (major değil)"],
   "findings": [
     {"test": "2003", "occurrence": "<gerekiyorsa kaydin key degeri>",
-     "severity": "major|minor", "issue": "...", "correction": "..."}
+     "severity": "major|minor", "area": "<yalnız grup başlığında: metin|celiski|eksik>",
+     "issue": "...", "correction": "..."}
   ],
   "confidence": 0.0
 }

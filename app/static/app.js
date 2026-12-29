@@ -268,7 +268,7 @@ function drawModel(k, live) {
   box.replaceChildren(el('button', {'data-task': '', 'aria-pressed': String(sel == null)}, el('b', {}, 'Kendiliğinden'), el('span', {}, 'yazan ajanı izler')),
     ...(o.length ? [el('h3', {}, 'Çalışanlar'), ...o.map(item)] : []), ...(past.length ? [el('h3', {}, 'Son bitenler'), ...past.map(item)] : []));
   if (had != null) box.querySelector('[data-task="' + had + '"]')?.focus({preventScroll: true});
-  $('st-who').textContent = k ? k.label + ' ' + k.name + ', ' + (k.t1 ? (k.error ? 'hata: ' + k.error : 'bitti, ' + dur(k.t1 - k.t0) + ' sürdü') : k.doing) + (k.chars ? ', ' + fmt(k.chars) + ' karakter' : '') : '';
+  $('st-who').textContent = k ? k.label + ' ' + k.name + ', ' + (k.t1 ? (k.error ? 'hata: ' + k.error : 'bitti, ' + dur(k.t1 - k.t0) + ' sürdü') : doing(k)) + (k.chars ? ', ' + fmt(k.chars) + ' karakter' : '') : '';
   const text = k ? k.text || (k.t1 ? 'Bu iş için kayıtlı metin yok.' : 'Modelden ilk parça bekleniyor.') : S.console && S.end === 'crash' ? S.console : live ? 'Şu an çalışan model çağrısı yok.' : 'Analiz bitti. Soldan biten bir işi seçin.';
   const p = $('st-text'), same = p.dataset.k === String(k?.id), end = !same || p.scrollHeight - p.scrollTop - p.clientHeight < 40;
   if (p.textContent !== text) p.textContent = text;     // yukari kaydirip okuyani asagi cekme
@@ -282,6 +282,14 @@ function drawLog() {
 }
 const hms = t => new Date(t * 1000).toLocaleTimeString('tr', {hour: '2-digit', minute: '2-digit', second: '2-digit'});
 const HUSH = 600;   // sn: model bu kadar susarsa duraksamis sayilir; ic hatta kisa suskunluk olagandir
+const PAUSE = 120;  // sn: bu kadar yeni metin gelmezse "yaziyor" denmez, beklenen sure yazilir
+/* Acik cagrinin durumu. Arac calisirken ve teslimden sonra modelden metin beklenmez, o yazi degismez. */
+function doing(k) {
+  const quiet = nowT() - k.seen, waits = k.doing.endsWith('bekleniyor');
+  if (quiet > HUSH) return mins(quiet) + ' sessiz';
+  if (quiet < PAUSE || !waits && k.doing !== 'düşünüyor' && k.doing !== 'cevap yazıyor') return k.doing;
+  return (waits ? k.doing : 'cevap bekleniyor') + ', ' + mins(quiet);
+}
 function drawLanes(n, h) {
   const now = nowT(), by = new Map(open().map(k => [k.lane, k])), cur = chosen()?.id;
   $('lanes').replaceChildren(...Array.from({length: n}, (_, l) => {
@@ -289,7 +297,7 @@ function drawLanes(n, h) {
     const quiet = now - k.seen;
     return el('li', {style: 'height:' + h + 'px', class: quiet > HUSH ? 'quiet' : ''}, el('button', {'aria-pressed': String(k.id === cur), 'data-task': k.id, style: 'border-left-color:var(--' + k.kind + ')'},
       el('span', {class: 'l1'}, el('b', {class: k.back ? 'backed' : ''}, (k.back ? '← ' : '') + k.label), el('span', {class: quiet > HUSH ? 'hush' : ''}, h > 40 ? k.name : quiet > HUSH ? dur(Math.floor(quiet / 60) * 60) + ' sessiz' : k.attempt > 1 ? k.attempt + '. deneme' : k.name), el('span', {class: 'num'}, clock(now - k.t0))),
-      h > 40 ? el('small', {class: 'num'}, S.lost ? 'bağlantı yok, son durum' : (k.attempt > 1 ? k.attempt + '. deneme, ' : '') + (quiet > HUSH ? dur(quiet) + ' sessiz, sınır ' + dur(k.limit || k.base) : k.doing + (k.chars ? ', ' + fmt(k.chars) + ' karakter' : ''))) : null));
+      h > 40 ? el('small', {class: 'num'}, S.lost ? 'bağlantı yok, son durum' : (k.attempt > 1 ? k.attempt + '. deneme, ' : '') + (quiet > HUSH ? dur(quiet) + ' sessiz, sınır ' + dur(k.limit || k.base) : doing(k) + (k.chars && quiet < PAUSE ? ', ' + fmt(k.chars) + ' karakter' : ''))) : null));
   }));
 }
 const CELL = {none: 'bitmedi', wait: 'bekliyor', wait2: 'düzeltilecek', analist: 'analist', verifier: 'verifier', ok: 'onaylı', review: 'incele', error: 'hata'};

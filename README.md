@@ -425,7 +425,8 @@ internet gerekmez; uygulama yalnız bu bilgisayardan açılır.
   okunur ve dosyalar `data/` altına uygulamanın beklediği adla kopyalanır. Sonra varsa Karta Özel Bilgiler'i yazın, testleri seçin, başlatın. "Demoyu izle" sahte modelle çalışır,
   çıktısını `output/agent/demo/` altına yazar.
 - **Canlı:** aşamalar, paralel kanallar ve altta üç sekme: Testler, Model terminali, Olaylar. Bir kanala
-  veya grafikteki bir işe tıklayınca o ajanın yazdığı metin açılır; son biten işlerin metni de okunur. Kanal içindeki iz modelin yazma hızıdır; model susarsa düzleşir. Grafik sola sağa sürüklenerek
+  veya grafikteki bir işe tıklayınca o ajanın yazdığı metin açılır; son biten işlerin metni de okunur. Kanal içindeki iz modelin yazma hızıdır; model susarsa düzleşir. 2 dakika yeni metin gelmezse durum
+  "cevap bekleniyor, 3 dk" gibi süreyle yazılır, metin gelince "cevap yazıyor" veya "düşünüyor"a döner; 10 dakikadan sonra "sessiz" yazar. Grafik sola sağa sürüklenerek
   (veya ◀ ▶ ile) geçmişe kaydırılır, "Şimdiye dön" canlı izlemeye döner. Pencere kapansa da analiz sürer.
   `baslat.bat` penceresi kapanırsa ekran bağlantının koptuğunu yazar; yeniden açılınca kaldığı yerden sürer.
 - **Test penceresi:** Testler sekmesinde bir teste basınca açılır. Düğmeler testin durumuna göre değişir:

@@ -11,6 +11,7 @@ import agent_decide
 import agentic
 import block_controller
 import card_info
+import final_control
 import live
 import restarts
 import run_agentic
@@ -233,3 +234,127 @@ def test_late_request_is_never_lost(tmp_path):
     assert r.close() is True and not d.exists()
     with pytest.raises(OSError):
         (d / '2001').touch()            # sunucu "kapaniyor" der, istek sessizce kaybolmaz
+
+
+# --- blok ve son kontrol: testler yeniden analiz edilmez
+
+TESTS = ('--tests', '2001,2002,3001')          # iki blok
+
+
+def audits(rows):
+    return [e['tests'][0] for e in rows if e['type'] == 'task' and e['kind'] == 'blok']
+
+
+def summary():
+    return json.load(open(os.path.join(block_controller.OUT, 'block_controller_summary_%s.json' % DEMO), encoding='utf-8'))
+
+
+def test_running_block_audit_is_cut_and_redone_alone(go, model, monkeypatch):
+    asked = []
+
+    def wait(kind, user):
+        if kind == 'blok' and '"3001"' in user and not asked:
+            asked.append(1)
+            go.ask('blok@3001')
+            for _ in range(100):
+                time.sleep(.02)
+                live.check()
+    hook(model, monkeypatch, wait)
+    code, rows = go(*TESTS)
+    assert code == 0 and sorted(audits(rows)) == ['2001', '3001', '3001'] and model.count('analist') == 3
+    assert [e['error'] for e in rows if e['type'] == 'task_end' and e.get('aborted')] == [None]
+    assert summary()['chunk_errors'] == 0 and summary()['status'] == 'complete'
+
+
+def test_failed_block_is_redone_during_the_run_and_a_finished_one_is_not(go, model, monkeypatch):
+    seen = []
+
+    def step(kind, user):
+        if kind == 'blok' and '"3001"' in user:
+            seen.append(1)
+            if len(seen) == 1:
+                raise ValueError('sunucu hatasi')
+        elif kind == 'blok':
+            time.sleep(.3)                  # 3001 hata alip kapandi, bu blok hala suruyor
+            go.ask('blok@3001')
+            time.sleep(.3)
+    hook(model, monkeypatch, step)
+    _code, rows = go(*TESTS)
+    assert len(seen) == 2 and [bool(e['error']) for e in rows if e['type'] == 'block' and e['tests'] == ['3001']] == [True, False]
+
+    def late(kind, user):
+        if kind == 'son':
+            go.ask('blok@2001')             # blok coktan basariyla bitti
+            time.sleep(.1)
+            monkeypatch.setattr(runner, 'chat', model)
+    hook(model, monkeypatch, late)
+    n = model.count('analist')
+    _code, rows = go(*TESTS, '--restart-final')
+    assert model.count('analist') == n and not audits(rows)
+
+
+def test_only_the_asked_block_is_audited_after_the_run(go, model, monkeypatch):
+    """Iki blok da hata aldi: biri yeniden denetlenir, oburu ekranda ve ozette hatali kalir."""
+    def fail(kind, user):
+        if kind == 'blok':
+            raise ValueError('sunucu hatasi')
+    hook(model, monkeypatch, fail)
+    go(*TESTS)
+    assert summary()['chunk_errors'] == 2
+    monkeypatch.setattr(runner, 'chat', model)
+    n = model.count('analist')
+    code, rows = go(*TESTS, '--restart-block', '3001')
+    assert code == 0 and audits(rows) == ['3001'] and model.count('analist') == n
+    left = [(c['tests'], c.get('left')) for e in rows if e['type'] == 'blocks' for c in e['chunks']]
+    assert sorted(left) == [(['2001', '2002'], 'hata'), (['3001'], None)] and summary()['chunk_errors'] == 1
+    go(*TESTS, '--restart-block', '2002')           # bloktaki herhangi bir test blogu gosterir
+    assert summary()['chunk_errors'] == 0 and model.count('analist') == n
+
+
+def test_block_asked_during_the_final_control_runs_after_it_without_other_failed_blocks(go, model, monkeypatch):
+    state = {'fail': True}
+
+    def step(kind, user):
+        if kind == 'blok' and state['fail']:
+            raise ValueError('sunucu hatasi')
+        if kind == 'son' and state['fail']:
+            state['fail'] = False
+            go.ask('blok@3001')
+            time.sleep(.1)
+    hook(model, monkeypatch, step)
+    _code, rows = go(*TESTS)
+    assert audits(rows).count('3001') == 2 and audits(rows).count('2001') == 1 and model.count('analist') == 3
+    assert [e['name'] for e in rows if e['type'] == 'stage'][-4:] == ['blok', 'son', 'blok', 'son']
+
+
+def test_final_control_is_cut_and_redone(go, model, monkeypatch):
+    asked = []
+
+    def wait(kind, user):
+        if kind == 'son' and not asked:
+            asked.append(1)
+            go.ask('son@')
+            for _ in range(100):
+                time.sleep(.02)
+                live.check()
+    hook(model, monkeypatch, wait)
+    code, rows = go(*TESTS)
+    assert code == 0 and sum(e['type'] == 'task' and e['kind'] == 'son' for e in rows) == 2
+    assert [e['reviewed'] for e in rows if e['type'] == 'report'] == [True] and model.count('analist') == 3
+
+
+def test_failed_final_control_rereads_only_the_unread_part(go, model, monkeypatch):
+    monkeypatch.setattr(final_control, 'CHUNK', 2)
+    model.final = {'issues': [], 'edits': []}
+
+    def fail(kind, user):
+        if kind == 'son' and '"3001"' in user.split('TESTLER:')[1]:
+            raise ValueError('sunucu hatasi')
+    hook(model, monkeypatch, fail)
+    _code, rows = go(*TESTS)
+    assert [(e['reviewed'], len(e['errors'])) for e in rows if e['type'] == 'report'] == [(False, 1)]
+    monkeypatch.setattr(runner, 'chat', model)
+    n = len(model.calls)
+    _code, rows = go(*TESTS, '--restart-final')
+    assert [c['kind'] for c in model.calls[n:]] == ['son'] and [
+        e['reviewed'] for e in rows if e['type'] == 'report'] == [True]

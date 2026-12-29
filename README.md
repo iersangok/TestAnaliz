@@ -448,7 +448,8 @@ internet gerekmez; uygulama yalnız bu bilgisayardan açılır.
   sırasında istenirse rapor da yenilenir. Analiz bittikten sonra yalnız o test işlenir.
 - **Blok satırları:** blok kontrolcü başlayınca Testler sekmesindeki satırlar birlikte denetlenen bloklara dönüşür (kalabalık
   grubun parçaları grup adının yanında Blok 1, Blok 2 diye alt alta durur), en altta "Son kontrolcü" satırı durur. Durumlar: sırada, denetleniyor, duraksadı
-  (10 dakika sessizlik), hata aldı, denetlendi. Blokta "incele" yoktur; bulgu teste yazılır.
+  (10 dakika sessizlik), hata aldı, denetlendi. Blokta "incele" yoktur; bulgu teste yazılır. Sonucu olmayan test bloğa girmez; kendi grubunda
+  ayrı bir satırda "sonucu yok, yeniden başlatın" diye durur.
 - **Blokta ve son kontrolcüde Yeniden başlat:** yalnız o denetim yapılır, testler yeniden analiz edilmez. Süren denetim
   kesilir; model hâlâ yazıyorsa önce sorulur. Son kontrolün okuduğu bölümler korunur, yalnız süren ve hata alan bölümler
   okunur. Analiz bittikten sonra da çalışır: blok denetlenir, ardından son kontrol ve rapor yenilenir.
@@ -477,8 +478,10 @@ Sınır, modelin hiç veri göndermediği süredir; yazmaya devam eden cevap kes
 | Ön analizci, analist, verifier, son kontrol | 15 dk (`WORKER_TIMEOUT`) | 30, 60, 120 dk (`TIMEOUT_GROWTH=2`) |
 | Blok Denetleyici | 4 saat (`BLOCK_TIMEOUT`) | aynı süreyle bir kez daha |
 
-Bağlantı hatası, 429 ve 5xx kısa beklemeyle denenir, süreyi uzatmaz. Bütün denemeleri
-API hatasıyla biten test, öbür testler bitince blok kontrolcüden önce bir kez daha denenir. Her çağrının süresi
+Hata alan çağrı 5, 15 ve 60 saniye beklenerek yeniden denenir; bağlantı hatası, 429 ve 5xx süreyi uzatmaz. Bütün
+denemeleri API hatasıyla biten test, sırada bekleyen test kalmayınca ilk boş kanalda bir kez daha denenir. Analistin
+biten metni verifier'dan önce saklanır (`output/agent/work/<kart>/<test>_taslak.json`); verifier hata alırsa veya koşu
+durursa analist aynı metni yeniden yazmaz. Her çağrının süresi
 `output/agent/call_times.jsonl` dosyasına (içeriksiz) yazılır; koşu sonunda ajan başına özet basılır.
 
 ### Komut satırı

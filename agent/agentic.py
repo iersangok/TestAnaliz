@@ -6,6 +6,7 @@ Katman B: analist worker (tool-calling)
 Katman C: akilli verifier + repair
 Katman D: deterministik guardrail
 """
+import hashlib
 import json
 import os
 import re
@@ -401,21 +402,70 @@ def card_context(card, cfg):
             'araç sonucuyla çelişirse onları esas al ve özetten limit/ref/net aktarma.\n' + body)
 
 
+def _draft_path(card, key):
+    return os.path.join(WORK, str(card), '%s_taslak.json' % key)
+
+
+def _partial_path(card, key):
+    """Yeniden baslatilan testin yarim turu: bitmis eski sonucun yerine yazilmaz, burada bekler."""
+    return os.path.join(WORK, str(card), '%s_yarim.json' % key)
+
+
+def _remove(path):
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+
+
+def drop_draft(card, key):
+    _remove(_draft_path(card, key))
+    _remove(_partial_path(card, key))
+
+
 def analyst(card, test, occurrence, cfg, feedback=None, previous=None, thinking=False):
-    with live.task('analist', thinking=thinking):
-        return _analyst(card, test, occurrence, cfg, feedback, previous, thinking)
-
-
-def _analyst(card, test, occurrence, cfg, feedback, previous, thinking):
+    """Biten metin, verifier'dan once taslak olarak saklanir (_save_result siler). Verifier hata alir veya kosu
+    durursa ayni istek modele yeniden sorulmaz."""
     cc = evidence.condition_card(card, test, occurrence)
     if cc.get('error'):
         return {'error': cc['error']}, cc, []
-    defs, impls, ledger = _tools(card)
-    logp = os.path.join(WORK, str(card), '%s.jsonl' % test)
+    system, user = _analyst_prompt(card, cc, cfg, feedback, previous)
+    path = _draft_path(card, live.current_key() or occurrence or test)
+    sig = hashlib.sha256(json.dumps([system, user, bool(thinking), (cfg or {}).get('model')],
+                                    ensure_ascii=False).encode('utf-8')).hexdigest()
+    try:
+        with open(path, encoding='utf-8') as f:
+            draft = json.load(f)
+        if draft['sig'] == sig:
+            live.note('draft')
+            return draft['analysis'], cc, draft['ledger']
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    with live.task('analist', thinking=thinking):
+        analysis, ledger = _analyst(card, test, cc, cfg, system, user, thinking)
+    if not analysis.get('error'):
+        _write_json(path, {'sig': sig, 'analysis': analysis, 'ledger': ledger})
+    return analysis, cc, ledger
+
+
+def _write_json(path, obj):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f:
+        json.dump(obj, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, path)
+
+
+def _analyst_prompt(card, cc, cfg, feedback, previous):
     system = system_prompt('analyst_system.md') + card_context(card, cfg)
     limit = _card_limit(cfg, system, budget.tokens([previous or '', feedback or '']) +
                         budget.tokens(card_info.prompt(card, [card_info.key_of(cc)])))
-    user = _user_analyst(cc, feedback, previous, limit)
+    return system, _user_analyst(cc, feedback, previous, limit)
+
+
+def _analyst(card, test, cc, cfg, system, user, thinking):
+    defs, impls, ledger = _tools(card)
+    logp = os.path.join(WORK, str(card), '%s.jsonl' % test)
     room = runner.Room(_out(cfg))
     content = runner.run_tool_loop(
         cfg, system, user,
@@ -441,7 +491,7 @@ def _analyst(card, test, occurrence, cfg, feedback, previous, thinking):
                          # ekran, sonucun eski modelle veya eski bilgiyle yazildigini buradan anlar
                          'model': (cfg or {}).get('model'),
                          'test_info': card_info.mark(card_info.text(card, card_info.key_of(cc)))}
-    return analysis, cc, ledger
+    return analysis, ledger
 
 
 def _told(cc):
@@ -995,6 +1045,14 @@ def _read_result(card, key):
         return None
 
 
+def saved_at(card, key):
+    """Kaydin yazilma ani (dosya), yoksa None."""
+    try:
+        return os.stat(os.path.join(RESULTS, str(card), '%s.json' % key)).st_mtime_ns
+    except OSError:
+        return None
+
+
 def _save_result(card, test, result, key=None, restart=0):
     """restart: test yeniden baslatildi (baslama ani). Yarim turu, bitmis eski sonucun yerine yazilmaz.
     An kayitta kalir ki blok denetimi yeni analizi gorsun (block_controller._results_sig)."""
@@ -1008,11 +1066,10 @@ def _save_result(card, test, result, key=None, restart=0):
     for path in () if keep else (
             os.path.join(CACHE, str(card), '%s.json' % rk),
             os.path.join(RESULTS, str(card), '%s.json' % rk)):
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        tmp = path + '.tmp'
-        with open(tmp, 'w', encoding='utf-8') as f:
-            json.dump(result, f, ensure_ascii=False, indent=1)
-        os.replace(tmp, path)
+        _write_json(path, result)
+    drop_draft(card, rk)
+    if keep:
+        _write_json(_partial_path(card, rk), result)
     live.emit('test', key=rk, rounds=result.get('repair_rounds') or 0,
               incomplete=bool(result.get('incomplete')),
               ok=accepted(result), **flags(result))
@@ -1124,23 +1181,34 @@ def verify_edit(card, key, cfg):
     return res
 
 
-def restart_test(card, key, cfg):
-    """Testi, teste ozel bilginin son haliyle bastan analiz eder. Yarida kalirsa eski sonuc durur."""
+def restart_test(card, key, cfg, retry=False):
+    """Testi, teste ozel bilginin son haliyle bastan analiz eder. Yarida kalirsa eski sonuc durur.
+    retry: API hatasindan sonraki ikinci sans; hatadan once biten analist metni kullanilir."""
     card_info.refresh(card, key)
+    if not retry:
+        drop_draft(card, key)
     with live.context(key=key, round=1):
-        res = _run_test(card, key.split('__')[0], key, cfg, True, 2, key, restart=time.time())
+        res = _run_test(card, key.split('__')[0], key, cfg, True, 2, key, restart=time.time(), resume=retry)
     if res.get('incomplete'):
         raise ValueError('yeni analiz tamamlanamadı: %s' % (
             (res.get('analysis') or {}).get('error') or 'düzeltme turu cevap üretmedi'))
     return res
 
 
-def _run_test(card, test, occurrence, cfg, force, max_repairs, result_key, restart=0):
+def _run_test(card, test, occurrence, cfg, force, max_repairs, result_key, restart=0, resume=False):
     key = str(result_key or test)
     fresh = evidence.condition_card(card, test, occurrence)
     if fresh.get('error'):
         raise ValueError('%s: %s' % (fresh['error'], test))
     cached = None if force else load_cached(card, key, fresh)
+    if resume:
+        try:
+            with open(_partial_path(card, key), encoding='utf-8') as f:
+                cached = json.load(f)
+            if cached.get('input_fingerprint') != evidence.input_fingerprint(fresh):
+                cached = None
+        except (OSError, ValueError):
+            pass
     if cached is not None and not cached.get('incomplete'):
         return cached
     triggers = None

@@ -141,11 +141,11 @@ def _announce(card, tests, cfg, workers):
               timeouts={r: c.get('timeout') for r, c in roles.items()})
 
 
-def _process(card, key, cfg, failed, force=False, restart=False):
-    """Tek testin analizi. Donen: yeni sonuc yazildi mi? Hata, kosuyu durdurmaz."""
+def _process(card, key, cfg, failed, force=False, restart=False, retry=False):
+    """Tek testin analizi. Donen: yeni sonuc yazildi mi, API hatasi aldiysa 'lost'. Hata, kosuyu durdurmaz."""
     t0 = time.time()
     try:
-        res = (agentic.restart_test(card, key, cfg) if restart else
+        res = (agentic.restart_test(card, key, cfg, retry=retry) if restart else
                agentic.run_test(card, key.split('__')[0], key, cfg, force=force, result_key=key))
     except live.Aborted:
         raise
@@ -157,7 +157,7 @@ def _process(card, key, cfg, failed, force=False, restart=False):
             failed[key] = e
         live.emit('test_error', key=key, error=str(e)[:300], kept=kept)
         print('  %-7s HATA %s%s' % (key, str(e)[:180], ' (eski sonuc duruyor)' if kept else ''), flush=True)
-        return False
+        return 'lost' if isinstance(e, agent_decide.ApiError) else False
     failed.pop(key, None)
     print('  %-7s %5.1fs det=%d ver=%s %s' % (
         key, time.time() - t0, len(res.get('deterministic_issues') or []),
@@ -168,25 +168,37 @@ def _process(card, key, cfg, failed, force=False, restart=False):
 
 def _analyze(todo, redo, run, workers, restarts):
     """Testleri paralel isler. redo: bastan analiz edilecekler. Kosu surerken yeniden baslatilan test
-    siradaki bos kanala girer; o anda isleniyorsa gecisi kesilmistir ve hemen bastan baslar."""
+    siradaki bos kanala girer; o anda isleniyorsa gecisi kesilmistir ve hemen bastan baslar.
+    API hatasi alan test, sirada bekleyen kalmayinca ilk bos kanalda bir kez daha denenir."""
     todo, redo, running = list(todo), set(redo), {}
+    lost, retried, fresh = [], set(), set()     # fresh: bastan analiz edilirken islenenler
     with ThreadPoolExecutor(max_workers=workers) as ex:
-        while todo or running:
-            while todo and len(running) < workers:
+        while todo or running or lost:
+            while (todo or lost) and len(running) < workers:
+                if not todo:
+                    key = lost.pop(0)
+                    retried.add(key)
+                    live.emit('retry_failed', keys=[key])
+                    print('  %-7s API hatasi almisti, bir kez daha deneniyor' % key, flush=True)
+                    running[ex.submit(run, key, restart=key in fresh, retry=True)] = key
+                    continue
                 key = todo.pop(0)
+                (fresh.add if key in redo else fresh.discard)(key)
                 running[ex.submit(run, key, restart=key in redo)] = key
                 redo.discard(key)
             done = wait(running, timeout=restarts.poll(), return_when=FIRST_COMPLETED).done
             for key in restarts.take():
                 redo.add(key)
+                retried.discard(key)
+                lost = [k for k in lost if k != key]
                 if key not in running.values():
                     todo = [key] + [k for k in todo if k != key]
             for fut in done:
                 key = running.pop(fut)
                 if key in redo:
                     todo.insert(0, key)
-                else:
-                    fut.result()
+                elif fut.result() == 'lost' and key not in retried:
+                    lost.append(key)
 
 
 def main():
@@ -330,17 +342,20 @@ def _main():
                 print('  (max-tests: ilk %d test islenecek)' % args.max_tests)
                 todo = todo[:args.max_tests]
 
-            def run(key, restart=True):
-                return _process(card, key, cfg, failed, force=args.force, restart=restart)
-            restarts.run = run
+            before = {}
+
+            def run(key, restart=True, retry=False):
+                force = args.force
+                if force and not restart:
+                    now = agentic.saved_at(card, key)
+                    if not retry:
+                        before[key] = now
+                        agentic.drop_draft(card, key)
+                    force = now == before.get(key)      # bu kosuda biten turlar yeniden denemede korunur
+                return _process(card, key, cfg, failed, force=force, restart=restart, retry=retry)
+            restarts.run = lambda key: run(key) is True
             first = restarts.take()
             _analyze(first + [t for t in todo if t not in first], first + redo, run, workers, restarts)
-            # API hatasi alan testler, sunucuya zaman kazandirip bloktan once bir kez daha denenir
-            lost = [k for k in tests if isinstance(failed.get(k), agent_decide.ApiError)]
-            if lost:
-                live.emit('retry_failed', keys=lost)
-                print('  %d test API hatasi aldi, bir kez daha deneniyor' % len(lost), flush=True)
-                _analyze(lost, (), run, workers, restarts)
 
         def audit_blocks(renew, asked):
             try:

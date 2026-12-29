@@ -82,6 +82,11 @@ def _ctx():
     return getattr(_local, 'ctx', {})
 
 
+def current_key():
+    """Bu is parcaciginda islenen testin ic anahtari."""
+    return _ctx().get('key')
+
+
 @contextlib.contextmanager
 def context(**kw):
     """Bu is parcaciginda acilan islere eklenecek alanlar (key, round, source)."""

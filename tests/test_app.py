@@ -512,6 +512,25 @@ def test_all_tests_left_for_review_restart_together(ui):
     assert next(t for t in ui('/api/report?card=90000001&demo=1')[1]['tests'] if t['key'] == '2002')['manual']['approved']
 
 
+def test_several_blocks_restart_together_from_the_screen(ui):
+    """Kosu surerken de bittikten sonra da: yalniz istenen bloklar denetlenir, testler analiz edilmez, elle onay durur."""
+    me = {'card': '90000001', 'demo': True, 'what': 'blok'}
+    rid = ui('/api/start', {'demo': True})[1]['id']
+    _follow(ui, rid, lambda e: e['type'] == 'task' and e['kind'] == 'blok')
+    assert ui('/api/restart', dict(me, keys='2001'))[0] == 400 and ui('/api/restart', dict(me, keys=['yok']))[0] == 409
+    assert ui('/api/restart', dict(me, keys=['3001', '2001', '3001'])) == (
+        200, {'id': rid, 'started': False, 'keys': ['2001', '3001']})
+    rows = _follow(ui, rid)
+    assert {e['key'] for e in rows if e['type'] == 'restart_block'} == {'2001', '3001'} and rows[-1]['code'] == 0
+    keys = [t['key'] for t in next(e for e in rows if e['type'] == 'run')['tests']]
+    assert ui('/api/manual', dict(me, test='2001', action='approve'))[0] == 200
+    code, r = ui('/api/restart', dict(me, tests=keys, keys=['2001', '3001']))
+    assert code == 200 and r['started'] and r['keys'] == ['2001', '3001']
+    rows = _follow(ui, r['id'])
+    assert not [e for e in rows if e['type'] == 'task' and e['kind'] in ('analist', 'verifier')] and rows[-1]['code'] == 0
+    assert next(t for t in ui('/api/report?card=90000001&demo=1')[1]['tests'] if t['key'] == '2001')['manual']['approved']
+
+
 def test_edit_and_approval_from_the_screen(ui):
     """Kosu surerken kapali; bitince duzenleme denetlenir, onay hicbir kosu baslatmaz, yeniden analiz once sorar."""
     me = {'card': '90000001', 'test': '2003', 'demo': True}

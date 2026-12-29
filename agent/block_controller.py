@@ -1121,7 +1121,7 @@ def audit_card(card, cfg, chunk_size=CHUNK, escalate=True, family_filter=None,
         """Istenen bloklarin denetimi: suruyorsa kesilir, hata aldiysa siraya girer. Bu arada basariyla
         bitmisse yeniden yapilmaz."""
         auditing = {v for kind, v in running.values() if kind in PART}
-        for key in restarts.take_blocks():
+        for key in reversed(restarts.take_blocks()):    # her biri basa eklenir: toplu istek sirasiyla islensin
             idx = owner.get(key)
             if idx in auditing:
                 if not live.abort(descs[idx]['fname']):     # tam bitti veya baslamak uzere: sonraki turda bakilir

@@ -140,13 +140,19 @@ eşit dağıtılır:
 denetimleri yeni bloklara uymaz ve bir kez yeniden yapılır. Test analizleri yeniden
 yapılmaz.
 
-### 8.3 Kendini tekrar eden cevabı erken kesme
+### 8.3 Aynı cevabı tekrar tekrar yazmaya takılan modeli erken durdurma
+
+**Sorun:** Model bir cevabı yazarken veya düşünürken döngüye girer: aynı cümleleri ya da
+aynı muhakemeyi baştan baştan yazar, sonuca varıp cevabı bitiremez. Sürekli veri gönderdiği
+için zaman aşımına uğramaz; ekranda çalışıyor görünür ama ilerlemez. Test, cevap token
+sınırına gelene kadar bekler, bu saatler sürebilir. Bu, modelin sustuğu durumdan (8.1)
+farklıdır: orada hiç veri gelmez.
 
 **Durum:** Ertelendi, kodlanmadı. **Neden:** gerçekten düşünen bir ajanı yanlışlıkla
 durdurma riski.
 
 **Gözlem (29 Aralık 2026, iç hat):** İkinci turda düşünmesi açık bir verifier 1,5 saati
-geçti, çıktısı sürekli kendini tekrar ediyordu. Cevap 100.000 token sınırında kesildi ve
+geçti, çıktısında aynı metni tekrar tekrar yazıyordu. Cevap 100.000 token sınırında kesildi ve
 150.000 ile yeniden soruldu.
 
 **Bugün:** Tekrar yalnız cevap sınırda kesilince aranır ve yalnız neredeyse birebir tekrar
@@ -174,17 +180,22 @@ verifier'ın itirazları tarihiyle, okunur hâlde çıkar.
 - Yeniden başlatırken yarıda kesilen cevap bu dosyalara girmez, yalnız koşunun
   `events.jsonl` dosyasındadır; Geçmiş'te gösterilip gösterilmeyeceği konuşulacak.
 
-### 8.5 Verifier tekrarının ikinci kontrolü
+### 8.5 Verifier hâlâ aynı cevabı tekrar tekrar yazmaya takılıyor mu? (ikinci kontrol)
 
 **Durum:** Bekliyor. **Zamanı:** yeni sıcaklık ayarıyla iç hatta yapılacak ilk koşudan sonra.
 
+**Sorun:** 8.3'te anlatılan döngü: verifier denetimi bitirip sonuç vermek yerine aynı metni
+tekrar tekrar yazar ve test orada takılı kalır. İlk kez 29 Aralık 2026'da görüldü, ilk önlem
+olarak sıcaklık artırıldı. Bu madde, önlemin işe yarayıp yaramadığına ikinci kez bakmaktır.
+
 **Bugün:** Düşünen çağrılar 29 Aralık 2026'dan beri 0 yerine 0,6, testin üçüncü ve sonraki
 turları 1,0 sıcaklıkla gider (`THINKING_TEMPERATURE`, `THINKING_TEMPERATURE_LATE`). Bunun
-tekrarı azaltması beklenir, bitireceği kesin değildir; gerçek modelle henüz ölçülmedi.
+döngüyü azaltması beklenir, bitireceği kesin değildir; gerçek modelle henüz ölçülmedi.
 
 **Bakılacak:**
 
-1. Canlı ekranda uzun süren bir verifier yine aynı metni yineliyor mu?
+1. Canlı ekranda uzun süren bir verifier'ın yazdığı metin ilerliyor mu, yoksa aynı cümleler
+   dönüp duruyor mu? Uzun sürmesi tek başına döngü sayılmaz.
 2. `output/agent/call_times.jsonl` içinde `kind` alanı `verifier` olan satırlar: 0 ve 0,6 /
    1,0 sıcaklıkta süre (`seconds`) ve çıktı (`tokens_out`) nasıl değişti? Sıcaklık yazmayan
    eski satırlar 0 sayılır; yalnız elle yeniden başlatılan verifier 0,6 ile gitmiş olabilir.
@@ -193,5 +204,5 @@ tekrarı azaltması beklenir, bitireceği kesin değildir; gerçek modelle henü
 
 | Görülen | Yapılacak |
 |---------|-----------|
-| Tekrar yok | Bu madde ve 8.3 kapanır |
-| Tekrar sürüyor | Tekrar eden metin örnek olarak saklanır, 8.3 (erken kesme) yeniden ele alınır |
+| Takılan verifier yok | Bu madde ve 8.3 kapanır |
+| Yine takılıyor | Dönüp duran metin örnek olarak saklanır, 8.3 (erken durdurma) yeniden ele alınır |

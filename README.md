@@ -191,6 +191,8 @@ yönlendirmedir.
 7. **Hızlı denetim:** denetimi bitmiş parçada en çok 3 test değiştiyse (yeniden analiz veya elle düzenleme) yalnız
    eski ve yeni metin diğer testlerle karşılaştırılır (`prompts/block_change_system.md`, araçsız tek çağrı). Limit, hat
    veya malzeme değiştiyse ya da model emin değilse parça baştan denetlenir. Eski hâl, parça dosyasındaki `snapshot`tır.
+   Baştan denetimde değişen (en çok 3) ve elle yazılmış testlerin metni özetlenmez: eski ve yeni tam metin ile limit
+   `DEGISEN_METINLER` olarak eklenir, böylece metinde değişen bir sayı veya bant da görülür.
 8. **Kalıcılık:** mevcut chunk dosyaları tekrar koşuda cache'ten okunur; `force=True`
    yeniden denetler. Legacy (eski `layer_e`) dosyalar migration ile taşınır
    (`--legacy-scan`).
@@ -211,6 +213,8 @@ Tüm testler ve Blok Denetleyici bittikten sonra çalışır:
   bir kez geri gönderir, dil hatalarını düzeltir. Sayı, birim, malzeme, ağ veya olumsuzluk
   değiştiren düzeltme uygulanmaz, `rejected_edits` altında raporlanır.
 - `docs/analysis/<kart>/agentic_<kart>.json` (arayüzün okuyacağı tek dosya) ve `.md` yazar.
+- Analiste düzelttirdiği testlerin bloğu rapordan önce yeniden denetlenir; blok kontrolcü eski ve yeni metni karşılaştırır.
+  Blok kontrolcü de metni değiştirtirse son kontrol o bölümü bir daha okur. Son kontrol bir testi en çok bir kez geri gönderir.
 - Bir test değişince yalnız onun bulunduğu 20'lik bölüm yeniden okunur.
 - `--no-final-control` yalnız AI adımını atlar.
 

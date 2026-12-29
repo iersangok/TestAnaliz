@@ -357,7 +357,8 @@ def _context_text(card, keys, dossier):
     return text
 
 
-def audit_chunk(card, fam, keys, cfg, logp=None):
+def audit_chunk(card, fam, keys, cfg, logp=None, changed=()):
+    """changed: tam metni de verilecek testler (_changed_rows); ozet, metindeki her cumleyi tasimaz."""
     dossier = _dossier(card, keys)
     if not dossier:
         return None
@@ -372,6 +373,8 @@ def audit_chunk(card, fam, keys, cfg, logp=None):
             'alanina ilgili kaydin `key` degerini kopyala. Supheli ref/net/pin icin '
             'tool kullan. Sonunda YALNIZ JSON dondur.\n' % fam + context + 'AILE_OZETI:\n' +
             json.dumps(dossier, ensure_ascii=False))
+    if changed:
+        user += '\nDEGISEN_METINLER:\n' + json.dumps(changed, ensure_ascii=False)
     user = card_info.prompt(card, keys) + user
     room = runner.Room(agentic._out(cfg))
     bcfg = agent_decide.role_cfg(cfg, 'block')      # ayri model ve uzun zaman asimi
@@ -455,6 +458,33 @@ def _same_facts(card, key, old, new):
     return not (_read_result(card, key) or {}).get('edited_at') or _names(card, old['text']) == _names(card, new['text'])
 
 
+def _row(card, key, text):
+    """Tam metniyle okunacak test: limiti ve bugunku metni."""
+    r = _read_result(card, key) or {}
+    f = (r.get('condition_card') or {}).get('facts') or {}
+    return {'key': key, 'test': _display_test(key), 'aggregate': _is_aggregate(card, key),
+            'yazan': 'kullanici' if r.get('edit') else 'analist',
+            'limit': {k: f.get(k) for k in ('limit_text', 'unit') if f.get(k)}, 'yeni': text}
+
+
+def _changed_rows(card, keys, prev):
+    """Tam denetimde butun metni okunacak testler: elle yazilanlar ve onceki denetimden beri degisen az sayida
+    test. Cogu degistiyse blok zaten bastan yazilmistir; ozetler yeter."""
+    snap, now = (prev or {}).get('snapshot') or {}, _snapshot(card, keys)
+    changed = {k for k in now if k in snap and now[k]['sig'] != snap[k]['sig']}
+    if len(changed) > QUICK_MAX:
+        changed = set()
+    rows = []
+    for k in now:
+        edit = (_read_result(card, k) or {}).get('edit')
+        if k not in changed and not edit:
+            continue
+        first = ((edit or {}).get('original') or {}).get('analysis') or {}
+        old = snap[k]['text'] if k in changed else {f: first.get(f) for f in now[k]['text']} if first else None
+        rows.append(dict(_row(card, k, now[k]['text']), **({'eski': old} if old else {})))
+    return rows
+
+
 def quick_audit(card, desc, prev, cfg, logp=None):
     """Onceki denetimden beri degisen testler gruptaki digerleriyle celisiyor mu? Tam denetim gerekiyorsa None."""
     keys, snap = desc['sub'], (prev or {}).get('snapshot') or {}
@@ -465,14 +495,14 @@ def quick_audit(card, desc, prev, cfg, logp=None):
     changed = [k for k in keys if k in now and now[k]['sig'] != snap[k]['sig']]
     if not 0 < len(changed) <= QUICK_MAX or set(now) != set(keys) or not all(_same_facts(card, k, snap[k], now[k]) for k in changed):
         return None
+    if any(_final_fixes(_read_result(card, k) or {}) and snap[k]['text'] == now[k]['text'] for k in changed):
+        return None         # eski surum, son kontrolun yazdirdigi metni okumadan kaydetmis: karsilastirilacak hali yok
     dossier = _dossier(card, keys)
     context = _context_text(card, keys, dossier)
     left = [fd for fd in prev.get('findings') or [] if fd.get('occurrence_key') not in changed]
-    rows = [{'key': k, 'test': _display_test(k), 'aggregate': _is_aggregate(card, k),
-             'yazan': 'kullanici' if (_read_result(card, k) or {}).get('edit') else 'analist',
+    rows = [{**_row(card, k, now[k]['text']), 'eski': snap[k]['text'],
              'acik_bulgular': [fd.get('issue') for fd in prev.get('findings') or []
-                               if fd.get('occurrence_key') == k and fd.get('status') in OPEN_MAJOR],
-             'eski': snap[k]['text'], 'yeni': now[k]['text']} for k in changed]
+                               if fd.get('occurrence_key') == k and fd.get('status') in OPEN_MAJOR]} for k in changed]
     user = card_info.prompt(card, keys) + 'Aile: %s\n%sDEGISENLER:\n%s\nDIGER_TESTLER:\n%s' % (
         desc['fam'], context, json.dumps(rows, ensure_ascii=False),
         json.dumps([d for d in dossier if d['key'] not in changed], ensure_ascii=False))
@@ -648,8 +678,15 @@ def _normalize_loaded(card, data):
     return True
 
 
+def _final_fixes(r):
+    """Son kontrolun testi analiste geri gonderdigi anlar."""
+    return ['son %s' % t.get('at') for t in _triggers_of(r) if t.get('source') == 'final_control']
+
+
 def _result_sig(r):
-    return [r.get('input_fingerprint')] + [r[k] for k in ('restarted_at', 'edited_at') if r.get(k)]
+    """Blogun yeniden denetlenmesini gerektiren her sey: girdi, yeniden baslatma, elle duzenleme ve son kontrolun
+    yazdirdigi yeni metin. Blogun kendi yazdirdigi metni kisa kontrol okur (check_fixes)."""
+    return [r.get('input_fingerprint')] + [r[k] for k in ('restarted_at', 'edited_at') if r.get(k)] + _final_fixes(r)
 
 
 def _options():
@@ -727,12 +764,13 @@ def _audit_one(card, cfg, desc, force):
                 _derive_chunk_state(card, res)
                 _save_json(fpath, res)
                 return desc, res, True
-    logp = _log_path(card, desc)
+    logp, prev = _log_path(card, desc), None if force else _load_json(fpath)
     try:
         with live.abortable(desc['fname']):
-            res = None if force else quick_audit(card, desc, _load_json(fpath), cfg, logp=logp)
+            res = None if force else quick_audit(card, desc, prev, cfg, logp=logp)
             if res is None:
-                res = audit_chunk(card, desc['fam'], desc['sub'], cfg, logp=logp)
+                rows = _changed_rows(card, desc['sub'], prev)
+                res = audit_chunk(card, desc['fam'], desc['sub'], cfg, logp=logp, **({'changed': rows} if rows else {}))
         if res is not None:
             res['escalated'] = _kept_rows(card, desc['sub'])
     except live.Aborted:            # icindeki test yeniden baslatildi; blok sonra bastan denetlenir
@@ -741,6 +779,8 @@ def _audit_one(card, cfg, desc, force):
         res = {'family': desc['fam'], 'tests': desc['sub'], 'error': str(e)[:200],
                'findings': [], 'family_notes': [], 'escalated': [],
                'aggregate_skipped': []}
+        if (prev or {}).get('snapshot'):        # sonraki deneme neyin degistigini bilsin
+            res['snapshot'] = prev['snapshot']
     if res is None:
         return desc, None, False
     res['tests'] = list(res.get('tests') or desc['sub'])

@@ -9,6 +9,7 @@ analizi değişti. Tek bir soruya cevap ver: **bu değişiklik bir çelişki yar
 - `DEGISENLER` listesindeki her testin `eski` ve `yeni` metnini karşılaştır, yalnız farka bak.
 - Yeni metnin değişen ifadesini `DIGER_TESTLER` ile karşılaştır: aynı ağ, malzeme, cihaz durumu veya
   arıza kontrol sırası için birbirini tutmayan iddia oluştu mu?
+- `limit` testin kesin sınırıdır. Yeni metindeki sayı, bant veya birim bununla uyuşmuyorsa major bulgu yaz.
 - `acik_bulgular` varsa, yeni metnin bu bulguyu giderip gidermediğine de bak. Giderilmeyen bulguyu yeniden yaz.
 - Değişmeyen testleri yeniden denetleme; onlar için bulgu yazma. Üslup farkı bulgu değildir.
 - `yazan` alanı `kullanici` ise yeni metni kartı tanıyan mühendis yazdı. Yine de çelişkiyi yaz; metin

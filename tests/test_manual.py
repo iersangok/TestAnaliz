@@ -188,3 +188,94 @@ def test_final_control_reads_only_changed_parts(go, model, monkeypatch, tmp_path
     act(go, tmp_path, '2003', 'edit', '--all-numbered', fields={'q3': 'Yeni amaç.'})
     assert model.count('son') == n + 1 and doc()['final_control']['reviewed'] and doc()['handoff']['ready']
     assert block_controller.TERMINAL_MAJOR
+
+
+def rows_of(user, name):
+    return json.JSONDecoder().raw_decode(user.split(name + ':\n', 1)[1])[0]
+
+
+def test_full_audit_reads_the_whole_edited_text_with_its_limit(go, model, tmp_path):  # noqa: F811
+    go(*TESTS)
+    assert 'DEGISEN_METINLER' not in model.calls[-2]['user'] + model.calls[-1]['user']
+    text = 'Çıkış ölçülür. ' * 40 + 'Kabul bandı 4,5 V ile 5,5 V arasıdır.'
+    act(go, tmp_path, '2003', 'edit', *TESTS, fields={'q1': text})
+    call = [c for c in model.calls if c['kind'] == 'blok'][-1]
+    row_, = rows_of(call['user'], 'DEGISEN_METINLER')
+    limit = saved('2003')['condition_card']['facts']['limit_text']
+    assert blocks(model)[-1] == 'tam' and row_['key'] == '2003' and row_['yazan'] == 'kullanici'
+    assert row_['yeni']['q1'] == text and row_['eski']['q1'] == 'Ölçüm yapılır.' and row_['limit']['limit_text'] == limit
+
+
+def test_failed_audit_still_knows_what_changed(go, model, monkeypatch):  # noqa: F811
+    go(*TESTS)
+
+    def fail(kind, user):
+        if kind == 'blok':
+            raise RuntimeError('API hatasi')
+    with monkeypatch.context() as m:
+        hook(model, m, fail)
+        go(*TESTS, '--restart', '2003')
+    go(*TESTS)
+    user = [c for c in model.calls if c['kind'] == 'blok'][-1]['user']
+    assert [r['key'] for r in rows_of(user, 'DEGISEN_METINLER')] == ['2003'] and '"eski"' in user
+
+
+def rewrite(model, monkeypatch, block=(), text='Son kontrolün istediği amaç.'):
+    """Son kontrol 2003'u bir kez geri gonderir, analist metni degistirir; blok hizli kontrolde `block` bulur."""
+    import runner
+    from conftest import reply
+    n = [0]
+
+    def chat(cfg, messages, **kw):
+        out, (system, user) = model(cfg, messages, **kw), [m['content'] for m in messages[:2]]
+        if system.startswith('# Son'):
+            n[0] += 1
+            return reply({'issues': [{'key': '2003', 'issue': 'çelişki', 'correction': 'düzelt'}] if n[0] == 1 else [],
+                          'edits': []})
+        if system.startswith(QUICK):
+            return reply({'needs_full_audit': False, 'findings': list(block)})
+        if system.startswith('# A') and ('son_kontrol' in user or 'block_controller' in user):
+            a = json.loads(out['choices'][0]['message']['content'])
+            a['q3'] = text if 'son_kontrol' in user else 'Bloğun istediği amaç.'
+            return reply(a)
+        return out
+    monkeypatch.setattr(runner, 'chat', chat)
+
+
+def test_block_reads_what_the_final_control_had_rewritten(go, model, monkeypatch):  # noqa: F811
+    rewrite(model, monkeypatch)
+    _c, rows = go(*TESTS)
+    assert blocks(model) == ['tam', 'hizli'] and model.count('son') == 1
+    change, = rows_of([c for c in model.calls if c['kind'] == 'blok'][-1]['user'], 'DEGISENLER')
+    assert change['eski']['q3'] == 'Amaç.' and change['yeni']['q3'] == 'Son kontrolün istediği amaç.'
+    assert row('2003')['status'] == 'onayli' and [e['type'] for e in rows].count('report') == 1
+    n = len(model.calls)
+    go(*TESTS)
+    assert len(model.calls) == n
+
+
+def test_final_control_rereads_what_the_block_changed_after_it(go, model, monkeypatch):  # noqa: F811
+    rewrite(model, monkeypatch, ISSUE)
+    go(*TESTS)
+    assert blocks(model) == ['tam', 'hizli'] and model.count('son') == 2 and model.count('kontrol') == 1
+    t = row('2003')
+    assert t['status'] == 'onayli' and t['analysis']['q3'] == 'Bloğun istediği amaç.'
+    assert 'Bloğun istediği' in [c for c in model.calls if c['kind'] == 'son'][-1]['user']
+
+
+def test_final_control_does_not_call_blocks_when_they_are_off(go, model, monkeypatch):  # noqa: F811
+    rewrite(model, monkeypatch)
+    go(*TESTS, '--no-block-controller')
+    assert blocks(model) == [] and row('2003')['analysis']['q3'] == 'Son kontrolün istediği amaç.'
+
+
+def test_text_an_older_version_saved_unread_gets_a_full_audit(go, model, monkeypatch):  # noqa: F811
+    go(*TESTS)
+    p = os.path.join(agentic.RESULTS, DEMO, '2003.json')
+    r = saved('2003')
+    r['triggers'] = [{'source': 'final_control', 'at': '2026-12-01 10:00:00'}]
+    json.dump(r, open(p, 'w', encoding='utf-8'), ensure_ascii=False)
+    sure(model, monkeypatch)
+    go(*TESTS)
+    go(*TESTS)
+    assert blocks(model) == ['tam', 'tam']

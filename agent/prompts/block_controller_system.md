@@ -47,6 +47,16 @@ testlerin analiz özetlerini topluca denetlersin. Tekil verifier'ın göremediğ
 7. **Kanıtsız ref/değer:** `condition_card`'da ve tool kanıtında olmayan ref/net/değer
    iddiası.
 
+## Değişen metinler
+
+`DEGISEN_METINLER` verildiyse bu testlerin metni önceki denetimden sonra değişti veya elle yazıldı. Aile özeti kısaltılmıştır;
+bu testler için `yeni` alanındaki tam metni **baştan sona** oku, `eski` varsa farka bak:
+
+- Metindeki sayı, bant ve birimler kaydın `limit` alanıyla uyuşuyor mu? Uyuşmuyorsa major bulgu yaz.
+- Metindeki ağ, malzeme ve cihaz durumu aynı kaydın kontrol listesiyle ve ailedeki öbür testlerle uyuşuyor mu?
+- `yazan` alanı `kullanici` ise metni kartı tanıyan mühendis yazdı. Yine de çelişkiyi yaz; metin değiştirilmez,
+  mühendise uyarı olarak gösterilir.
+
 ## Sınırlar
 
 - Yalnız **yüksek güvenli**, somut düzeltmesi olan bulgular üret; en fazla 3 major bulgu.

@@ -342,6 +342,26 @@ def _main():
                 print('  %d test API hatasi aldi, bir kez daha deneniyor' % len(lost), flush=True)
                 _analyze(lost, (), run, workers, restarts)
 
+        def audit_blocks(renew, asked):
+            try:
+                import block_controller as _bc
+                while True:
+                    _bc.audit_card(card, cfg, only_keys=tests, restarts=restarts, renew=renew, asked=asked)
+                    if not restarts.unaudited:
+                        break
+                    # sonucu ilk kez olusan test icin bloklar yeniden kurulur; digerleri kayitli
+                    asked = set(restarts.unaudited)
+                    renew = renew if renew is None else renew | asked
+                    restarts.unaudited = []
+            except Exception as e:
+                live.emit('error', where='blok', error=str(e)[:300])
+                print('  BLOK-DENETLEYICI HATA %s' % str(e)[:200])
+
+        def reread(keys):
+            live.emit('stage', name='blok')
+            audit_blocks(set(keys), set(keys))
+            live.emit('stage', name='son')
+
         while True:
             if not args.render_only:
                 # eksik kalan
@@ -351,20 +371,7 @@ def _main():
                 print('  ilerleme: %d/%d tamam' % (len(tests) - len(missing), len(tests)))
                 if not args.no_block_controller:
                     live.emit('stage', name='blok')
-                    try:
-                        import block_controller as _bc
-                        while True:
-                            _bc.audit_card(card, cfg, only_keys=tests, restarts=restarts, renew=renew,
-                                           asked=asked)
-                            if not restarts.unaudited:
-                                break
-                            # sonucu ilk kez olusan test icin bloklar yeniden kurulur; digerleri kayitli
-                            asked = set(restarts.unaudited)
-                            renew = renew if renew is None else renew | asked
-                            restarts.unaudited = []
-                    except Exception as e:
-                        live.emit('error', where='blok', error=str(e)[:300])
-                        print('  BLOK-DENETLEYICI HATA %s' % str(e)[:200])
+                    audit_blocks(renew, asked)
 
             if not (args.render_only or args.no_render):
                 live.emit('stage', name='son')
@@ -402,7 +409,7 @@ def _main():
                 doc = final_control.finalize(
                     card, cfg, lambda: load_results(card), agentic.load_synthesis(card), val,
                     workers=workers, ai=not (args.render_only or args.no_final_control),
-                    restarts=restarts)
+                    restarts=restarts, blocks=None if args.no_block_controller else reread)
                 fc = doc['final_control']
                 live.emit('report', status=doc['status'], counts=doc['counts'],
                           edits=len(fc['applied_edits']), rejected=len(fc['rejected_edits']),

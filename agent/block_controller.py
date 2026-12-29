@@ -370,17 +370,18 @@ def audit_chunk(card, fam, keys, cfg, logp=None):
             'tool kullan. Sonunda YALNIZ JSON dondur.\n' % fam + context + 'AILE_OZETI:\n' +
             json.dumps(dossier, ensure_ascii=False))
     user = card_info.prompt(card, keys) + user
+    room = runner.Room(agentic._out(cfg))
     bcfg = agent_decide.role_cfg(cfg, 'block')      # ayri model ve uzun zaman asimi
     with live.task('blok', family=fam, tests=list(keys), thinking=True,
                    timeout=bcfg.get('timeout')) as tk:
         content = runner.run_tool_loop(
             bcfg, agentic.system_prompt('block_controller_system.md'), user, defs, impls,
-            max_rounds=4, log_path=logp, max_tokens=agentic._out(cfg), thinking=True)
+            max_rounds=4, log_path=logp, max_tokens=room, thinking=True)
         rows = (runner.extract_json(content) or {}).get('findings') or []
         tk.result = {'issues': len(rows)}
     out = runner.extract_json(content)
     if not isinstance(out, dict):
-        out = {'error': 'JSON alinamadi', 'findings': [], 'family_notes': []}
+        out = {'error': room.why or 'JSON alinamadi', 'findings': [], 'family_notes': []}
     out['family'] = fam
     out['tests'] = list(keys)
     out['state_version'] = STATE_VERSION

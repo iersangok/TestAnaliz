@@ -27,6 +27,7 @@ import manual
 import runner
 
 CHUNK = 20
+OUTPUT_TOKENS = 64000      # cevap + dusunme; kesilirse artar (runner.Room)
 FIELDS = ('q1', 'q2', 'q3', 'q5', 'q6_prev', 'q6_next')
 SOURCE = 'final_control'
 _NEG = re.compile(r'\b(?:değil\w*|yok\w*|hiç\w*|asla|\w+m[ae]z(?:se|sa|lar|ler)?'
@@ -95,16 +96,17 @@ def _review_chunk(card, cfg, idx, results):
                      'intent': cc.get('intent'), 'nets': cc.get('nets'),
                      'q4': [x.get('ref') for x in a.get('q4') or [] if isinstance(x, dict)],
                      **{k: a.get(k) for k in FIELDS}})
+    room = runner.Room(OUTPUT_TOKENS)
     with live.task('son', tests=[r['key'] for r in rows], thinking=True) as tk:
         content = runner.run_tool_loop(
             agent_decide.role_cfg(cfg, 'final'), agentic.system_prompt('final_control_system.md'),
             card_info.prompt(card, [r['key'] for r in rows]) + 'TESTLER:\n' + json.dumps(rows, ensure_ascii=False), [], {}, max_rounds=1,
             log_path=os.path.join(agentic.WORK, str(card), '_final_control_%02d.jsonl' % idx),
-            max_tokens=32000, thinking=True)
+            max_tokens=room, thinking=True)
         out = runner.extract_json(content)
         tk.result = {'issues': len((out or {}).get('issues') or []) if isinstance(out, dict) else 0}
     if not isinstance(out, dict):
-        raise ValueError('son kontrol gecerli JSON dondurmedi')
+        raise ValueError(room.why or 'son kontrol gecerli JSON dondurmedi')
     return out
 
 

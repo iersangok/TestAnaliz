@@ -435,7 +435,7 @@ internet gerekmez; uygulama yalnız bu bilgisayardan açılır.
   başlar. Biten testin eski sonucu yenisi tamamlanana kadar durur. Bloğu yeni sonuçla yeniden denetlenir; son kontrol
   sırasında istenirse rapor da yenilenir. Analiz bittikten sonra yalnız o test işlenir.
 - **Blok satırları:** blok kontrolcü başlayınca Testler sekmesindeki satırlar birlikte denetlenen bloklara dönüşür (kalabalık
-  grup "1/3" gibi parçalara ayrılır), en altta "Son kontrolcü" satırı durur. Durumlar: sırada, denetleniyor, duraksadı
+  grubun parçaları grup adının yanında Blok 1, Blok 2 diye alt alta durur), en altta "Son kontrolcü" satırı durur. Durumlar: sırada, denetleniyor, duraksadı
   (10 dakika sessizlik), hata aldı, denetlendi. Blokta "incele" yoktur; bulgu teste yazılır.
 - **Blokta ve son kontrolcüde Yeniden başlat:** yalnız o denetim yapılır, testler yeniden analiz edilmez. Süren denetim
   kesilir; model hâlâ yazıyorsa önce sorulur. Son kontrolün okuduğu bölümler korunur, yalnız süren ve hata alan bölümler

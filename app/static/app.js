@@ -327,10 +327,9 @@ function finalState() {
 }
 /* what: 'blok' | 'son'. Gonderilen istek, motorun olayi gelene kadar dugmeyi kapatir. */
 let asking = '';
-function auditHead(name, st, what, key) {
+function auditCell(name, st, what, key, no = '') {
   const only = what === 'blok' ? 'Yalnız bu bloğun denetimi baştan yapılır.' : 'Son kontrol yeniden okur; okuduğu bölümler korunur.';
-  return el('header', {}, el('h3', {title: name}, name),
-    el('div', {class: 'audit'}, el('p', {class: 'num ' + (st.c || ''), title: st.why || null}, st.t),
+  return el('div', {}, el('div', {class: 'audit'}, el('b', {class: 'num'}, no), el('p', {class: 'num ' + (st.c || ''), title: st.why || null}, st.t),
       st.btn ? el('button', {class: st.btn === 'primary' ? 'primary' : null, disabled: !!asking, 'aria-label': name + ' denetimini yeniden başlat', title: only + ' Testler yeniden analiz edilmez.',
         onclick: e => { e.currentTarget.blur(); restartAudit(what, key, st); }}, 'Yeniden başlat') : null),
     st.why ? el('p', {class: 'why', title: st.why}, plain(st.why)) : null);
@@ -354,10 +353,11 @@ function drawMatrix(big) {
   const cells = ts => el('div', {class: 'cells'}, ts.map(t => cell(t, big, busy.has(t.key))));
   if (!blocks) return $('matrix').replaceChildren(...[...grouped(all)].map(([g, ts]) => el('section', {}, big ? groupHead(g, ts) : el('h3', {}, g), cells(ts))));
   const inside = new Set(S.chunks.flatMap(c => c.tests)), out = all.filter(t => !inside.has(t.key)), last = finalState();
-  $('matrix').replaceChildren(...S.chunks.map(c => { const ps = parts(c.family);
-    return el('section', {}, auditHead(familyName(c.family) + (ps.length > 1 ? ', ' + (ps.indexOf(c) + 1) + '/' + ps.length : ''), blockState(c), 'blok', c.tests[0]), cells(c.tests.map(k => S.tests.get(k)).filter(Boolean))); }),
-    ...(out.length ? [el('section', {}, el('header', {}, el('h3', {}, 'Bloğa girmeyen testler'), el('p', {}, 'sonucu olmadığı için denetlenmez')), cells(out))] : []),
-    el('section', {class: 'final'}, auditHead('Son kontrolcü', last, 'son'), el('p', {class: 'muted num'}, ['Bütün testleri yürütme sırasıyla birlikte okur.', last.part].filter(Boolean).join(' '))));
+  const group = (name, rows, cls) => el('section', {class: cls}, el('h3', {title: name}, name), el('div', {class: 'parts' + (rows.length > 1 ? ' many' : '')}, rows.map(r => el('div', {class: 'part'}, r))));
+  $('matrix').replaceChildren(...[...new Set(S.chunks.map(c => c.family))].map(f => group(familyName(f),
+    parts(f).map((c, i) => [auditCell(chunkLabel(f, c.tests), blockState(c), 'blok', c.tests[0], 'Blok ' + (i + 1)), cells(c.tests.map(k => S.tests.get(k)).filter(Boolean))]))),
+    ...(out.length ? [group('Bloğa girmeyen testler', [[el('p', {class: 'muted lone'}, 'sonucu olmadığı için denetlenmez'), cells(out)]])] : []),
+    group('Son kontrolcü', [[auditCell('Son kontrolcü', last, 'son'), el('p', {class: 'muted num'}, ['Bütün testleri yürütme sırasıyla birlikte okur.', last.part].filter(Boolean).join(' '))]], 'final'));
 }
 const BACK = {caught: 'blokta hata bulundu, analiste dönecek', open: 'analiste geri döndü', fixed: 'geri dönüp düzeldi', failed: 'geri döndü, düzelmedi'};
 const again = t => t.again && !S.end;

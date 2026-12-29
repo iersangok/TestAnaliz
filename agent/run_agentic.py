@@ -209,7 +209,7 @@ def _analyze(todo, redo, run, workers, restarts):
                 running[ex.submit(run, key, restart=key in redo)] = key
                 redo.discard(key)
             done = wait(running, timeout=restarts.poll(), return_when=FIRST_COMPLETED).done
-            for key in restarts.take():
+            for key in reversed(restarts.take()):       # her biri basa eklenir: toplu istek kart sirasiyla islensin
                 redo.add(key)
                 retried.discard(key)
                 lost = [k for k in lost if k != key]

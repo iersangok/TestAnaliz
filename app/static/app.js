@@ -740,26 +740,31 @@ async function loadResults() {
   box.row = row; if (!box.form) box.ver = null;
   drawList(); drawBar();
 }
-const unfolded = new Set();
-/* Kalabalik kartta grubun adi, o grubun baslik testidir ("2000. Besleme Testleri"): kural evidence.is_container_step ile ayni. */
+/* unfolded: acik gruplar. Arama veya suzgec varken gruplar acik gelir, kapatilanlar folded'da durur. */
+const unfolded = new Set(), folded = new Set();
+/* Grubun adi, o grubun baslik testidir ("2000. Besleme Testleri"): kural evidence.is_container_step ile ayni. */
 function headOf(g, heads) {
   const m = /^\[?(\d+)\]?[.\s]+(.*)$/.exec(g.trim()), low = x => (x || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('tr');
   return heads.find(t => t.test === m?.[1]) || heads.find(t => low(t.description) && low(t.description) === low(m ? m[2] : g));
 }
 function drawList() {
-  const only = $('r-only').checked, q = $('r-find').value.trim().toLocaleLowerCase('tr'), big = R.doc.tests.length > BIG;
+  const only = $('r-only').checked, q = $('r-find').value.trim().toLocaleLowerCase('tr'), all = q || only;
   const hit = t => (!only || t.status === 'incele') && (!q || (label(t.key) + ' ' + (t.description || '')).toLocaleLowerCase('tr').includes(q));
   const shown = R.doc.tests.filter(hit), row = t => el('button', {class: t.status === 'incele' ? 'review' : '', 'aria-current': t.key === R.key ? 'true' : null, onclick: () => leaveForm() && pick(t.key)},
     el('b', {}, label(t.key)), t.description || '', el('span', {}, t.status === 'incele' ? 'incele' : t.manual ? t.manual.approved ? 'elle onaylı' : 'elle düzenlendi' : 'onaylı'));
   /* Baslik testi kendi grubunun adinda durur; grubu bulunamayan baslik listede kalir. */
-  const groups = () => { const all = grouped(R.doc.tests), heads = R.doc.tests.filter(t => t.is_group), of = new Map([...all.keys()].map(g => [g, headOf(g, heads)])), used = new Set(of.values()), live = new Set(shown);
-    return [...all].map(([g, ts]) => [g, ts.filter(t => live.has(t) && !used.has(t)), of.get(g)]).filter(([, ts, h]) => ts.length || h && live.has(h)); };
+  const groups = () => { const by = grouped(R.doc.tests), heads = R.doc.tests.filter(t => t.is_group), of = new Map([...by.keys()].map(g => [g, headOf(g, heads)])), used = new Set(of.values()), live = new Set(shown);
+    return [...by].map(([g, ts]) => [g, ts.filter(t => live.has(t) && !used.has(t)), of.get(g)]).filter(([, ts, h]) => ts.length || h && live.has(h)); };
   const top = $('r-list').scrollTop;
   $('r-list').replaceChildren(el('button', {'aria-current': R.key ? null : 'true', onclick: () => leaveForm() && overview()}, el('b', {}, 'Kart'), 'Kart özeti', el('span')),
-    ...(big ? groups().map(([g, ts, h]) => { const bad = [...ts, ...(h && hit(h) ? [h] : [])].filter(t => t.status === 'incele').length;
-      const press = e => { if (!h || h.key === R.key) return; e.preventDefault(); if (leaveForm()) { unfolded.add(g); pick(h.key); } };   // ilk basis basligin sayfasini acar, sonrakiler grubu acip kapatir
-      return el('details', {open: !!q || only || unfolded.has(g), ontoggle: e => { if (!q && !only) unfolded[e.target.open ? 'add' : 'delete'](g); }},
-        el('summary', {'aria-current': h && h.key === R.key ? 'true' : null, onclick: press}, g, el('span', {class: 'num'}, [ts.length && ts.length + ' test', bad && ' '].filter(Boolean).join(','), bad ? el('b', {}, bad + ' incele') : null)), ts.map(row)); }) : shown.map(row)),
+    ...groups().map(([g, ts, h]) => { const bad = [...ts, ...(h && hit(h) ? [h] : [])].filter(t => t.status === 'incele').length;
+      const isOpen = all ? !folded.has(g) : unfolded.has(g);
+      const press = e => { e.preventDefault(); if (h && h.key !== R.key && !leaveForm()) return;      // her basis grubu acar veya kapatir, basligin sayfasini da gosterir
+        if (all) folded[isOpen ? 'add' : 'delete'](g); else unfolded[isOpen ? 'delete' : 'add'](g);
+        if (h && h.key !== R.key) pick(h.key); else drawList();
+        [...document.querySelectorAll('#r-list summary')].find(x => x.dataset.g === g)?.focus(); };
+      return el('details', {open: isOpen},
+        el('summary', {'data-g': g, 'aria-current': h && h.key === R.key ? 'true' : null, onclick: press}, g, el('span', {class: 'num'}, [ts.length && ts.length + ' test', bad && ' '].filter(Boolean).join(','), bad ? el('b', {}, bad + ' incele') : null)), ts.map(row)); }),
     shown.length ? '' : el('p', {class: 'muted'}, 'Eşleşen test yok.'));
   $('r-list').scrollTop = top;
 }
@@ -955,7 +960,7 @@ $('start').addEventListener('click', () => start(false)); $('demo').addEventList
 $('t-all').addEventListener('click', () => { picked = new Set(tree?.tests.map(t => t.key)); marks(); });
 $('t-none').addEventListener('click', () => { picked.clear(); marks(); });
 $('r-card').addEventListener('change', e => { if (!leaveForm()) { e.target.value = R.demo ? 'demo' : R.card; return; } const d = e.target.value === 'demo'; showResults(d ? S.run.card : e.target.value, d); });
-$('r-only').addEventListener('change', () => R.doc && drawList()); $('r-find').addEventListener('input', () => R.doc && drawList());
+for (const [i, ev] of [['r-only', 'change'], ['r-find', 'input']]) $(i).addEventListener(ev, () => { folded.clear(); if (R.doc) drawList(); });
 $('legend').replaceChildren(...Object.entries(KIND).map(([k, t]) => el('span', {}, el('i', {class: 'sw', style: 'background:var(--' + k + ')'}), t)));
 setInterval(() => S && render(), 500); requestAnimationFrame(frame);
 refresh().then(() => { if (app.run) attach(app.run); go(app.run?.alive ? 'live' : app.settings.connections.length ? 'setup' : 'models'); })

@@ -6,6 +6,7 @@ import subprocess
 import sys
 import threading
 import time
+import types
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -412,6 +413,22 @@ def test_at_most_ten_run_at_once(ui):
     assert (env['TEST_WORKERS'], env['BLOCK_WORKERS']) == ('10', '3')
     page = open(server.os.path.join(server.STATIC, 'index.html'), encoding='utf-8').read()
     assert page.count('min="1" max="%d"' % server.MAX_WORKERS) == 2
+
+
+def test_latest_run_is_right_when_two_start_in_the_same_second(ui, monkeypatch):
+    class Done:
+        def __init__(self, *a, **k): pass
+        def poll(self): return 0
+    monkeypatch.setattr(server.subprocess, 'Popen', Done)
+    clock = types.SimpleNamespace(localtime=lambda s=1798520000: time.localtime(s))
+    clock.strftime = lambda f, t=None: time.strftime(f, t or clock.localtime())
+    monkeypatch.setattr(server, 'time', clock)
+    # rastgele son ek ters sirada: siralamayi yalniz baslama ani belirlemeli
+    for part, tail in ((0.005, 'ffff'), (0.040, '8888'), (0.900, '0000')):
+        clock.time = lambda: 1798520000 + part
+        monkeypatch.setattr(server.uuid, 'uuid4', lambda: types.SimpleNamespace(hex=tail))
+        rid = server.start_run({'demo': True}, 1)['id']
+        assert server.latest_run()['id'] == rid
 
 
 def _follow(ui, rid, until=None):

@@ -139,3 +139,22 @@ eşit dağıtılır:
 **Neden koşu arasında:** Bölünme değişince 15'ten kalabalık gruplardaki eski blok
 denetimleri yeni bloklara uymaz ve bir kez yeniden yapılır. Test analizleri yeniden
 yapılmaz.
+
+### 8.3 Kendini tekrar eden cevabı erken kesme
+
+**Durum:** Ertelendi, kodlanmadı. **Neden:** gerçekten düşünen bir ajanı yanlışlıkla
+durdurma riski.
+
+**Gözlem (29 Aralık 2026, iç hat):** İkinci turda düşünmesi açık bir verifier 1,5 saati
+geçti, çıktısı sürekli kendini tekrar ediyordu. Cevap 100.000 token sınırında kesildi ve
+150.000 ile yeniden soruldu.
+
+**Bugün:** Tekrar yalnız cevap sınırda kesilince aranır ve yalnız neredeyse birebir tekrar
+yakalanır (`runner._repeats`). Yakalanmazsa soru sınırın 1,5, sonra 2 katıyla yinelenir.
+
+**Öneri:** Tekrar, model yazarken yakalanır ve cevap hemen kesilir. Aynı soru bir kez
+düşünme kapalı sorulur; o da olmazsa test "incele"ye düşer. Tekrar etmeyen uzun cevapta
+bugünkü sınır artışı kalır.
+
+**Ele alınırsa önce:** Eşiği ayarlamak için gerçek bir tekrar örneği gerekir; haklı olarak
+benzer satırlar yazan cevap kesilmemeli.

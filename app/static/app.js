@@ -84,7 +84,7 @@ function apply(e) {
       break; }
     case 'task': {
       const lab = e.key ? testNo(e.key) + (e.round > 1 ? ' T' + e.round : '') : e.family && chunkLabel(e.family, e.tests) || (e.tests ? e.tests.length + ' test' : 'Kart');
-      S.tasks.set(e.id, {...e, t0: e.t, t1: null, label: lab, name: KIND[e.kind], base: e.timeout || S.info?.timeouts?.[{blok: 'block', son: 'final'}[e.kind] || 'main'], attempt: 1, rate: [], toolT: [], chars: 0, seen: e.t, back: !!e.source, tail: '', text: '', doing: 'cevap bekleniyor'});
+      S.tasks.set(e.id, {...e, t0: e.t, t1: null, label: lab, name: KIND[e.kind], base: e.timeout || S.info?.timeouts?.[{blok: 'block', son: 'final'}[e.kind] || 'main'], attempt: 1, rate: [], toolT: [], retries: [], chars: 0, seen: e.t, back: !!e.source, tail: '', text: '', doing: 'cevap bekleniyor'});
       if (T) { T.st = e.kind; T.round = e.round || 1; if (e.kind === 'analist') { if (T.round === 1) T.again = false; replan(S.plan?.finals, e.key); } }
       if (e.kind === 'blok') { const c = chunkOf(e.tests[0]); if (c) Object.assign(c, {st: e.recheck ? 'check' : 'run', again: false, checkError: null}); }
       if (e.kind === 'son') S.finalAgain = false;
@@ -92,12 +92,14 @@ function apply(e) {
       break; }
     case 'call': if (k) { if (e.n > 1) mark(k, '[' + e.n + '. çağrı]'); k.call = e.n; k.maxCall = e.max; k.seen = e.t; k.chars0 = 0; k.attempt = 1; k.limit = k.base; k.doing = 'cevap bekleniyor'; } break;
     case 'tool': if (k) { mark(k, '[' + (e.name === 'submit_analysis' ? 'analizi teslim etti' : 'araç: ' + e.name + ' ' + e.args) + ']'); k.toolT.push(e.t); k.seen = e.t; k.doing = e.name === 'submit_analysis' ? 'analizi teslim etti' : 'araç: ' + e.name + ' ' + e.args; } break;
-    case 'retry': if (k) { mark(k, '[' + e.attempt + '. deneme]'); k.seen = e.t; k.attempt = e.attempt; k.limit = e.limit; k.chars0 = 0; k.doing = 'cevap bekleniyor'; }
+    case 'retry': if (k) { mark(k, '[' + e.attempt + '. deneme]'); k.seen = e.t; k.attempt = e.attempt; k.limit = e.limit; k.chars0 = 0; k.doing = 'cevap bekleniyor';
+      k.retries.push({t: e.t, note: e.attempt + '. deneme', text: (e.late ? 'Model süresinde cevap vermedi, ' : 'Çağrı hata verdi, ') + e.attempt + '. deneme'}); }
       log(e, (k ? k.label + ' ' + k.name + ': ' : '') + (e.late ? 'model süresinde cevap vermedi, ' + dur(e.limit) + ' sınırla ' : 'çağrı hata verdi, ') + e.attempt + '. deneme' + (e.wait ? ' ' + dur(e.wait) + ' sonra' : '') + (e.late ? '.' : ': ' + e.error), true); break;
     case 'draft': log(e, testNo(e.key) + ': analistin daha önce biten metni kullanılıyor, verifier\u2019a geçiliyor.'); break;
-    case 'cut': if (k) { mark(k, '[token sınırında kesildi]'); k.seen = e.t; k.chars0 = 0; k.attempt = 1; k.limit = k.base; if (e.next) k.doing = 'cevap bekleniyor'; }
+    case 'cut': if (k) { mark(k, '[token sınırında kesildi]'); k.seen = e.t; k.chars0 = 0; k.attempt = 1; k.limit = k.base; if (e.next) { k.doing = 'cevap bekleniyor';
+      k.retries.push({t: e.t, next: e.next, note: fmt(e.next) + ' token', text: 'Cevap ' + e.limit.toLocaleString('tr') + ' token sınırında kesildi, ' + e.next.toLocaleString('tr') + ' ile yeniden soruldu'}); } }
       log(e, (k ? k.label + ' ' + k.name + ': ' : '') + 'cevap ' + e.limit.toLocaleString('tr') + ' token sınırında kesildi, ' + (e.next ? e.next.toLocaleString('tr') + ' ile yeniden soruluyor.' : e.why + '.'), true); break;
-    case 'limit_refused': if (k) { k.seen = e.t; k.chars0 = 0; k.attempt = 1; k.limit = k.base; }
+    case 'limit_refused': if (k) { k.seen = e.t; k.chars0 = 0; k.attempt = 1; k.limit = k.base; const q = k.retries.at(-1); if (q?.next === e.limit) { q.note = ''; q.text += ', sunucu bu sınırı kabul etmedi'; } }
       log(e, (k ? k.label + ' ' + k.name + ': ' : '') + 'sunucu ' + e.limit.toLocaleString('tr') + ' token sınırını kabul etmedi, sınır ' + e.back.toLocaleString('tr') + ' oldu.', true); break;
     case 'no_stream': if (k) k.doing = 'cevap topluca bekleniyor'; break;
     case 'progress': if (k) {
@@ -440,15 +442,17 @@ function scopeView() {
     tasks: [...S.tasks.values()].filter(k => (k.t1 ?? now) > edge - div * 10 && k.t0 < edge)};
 }
 /* Grafikte ise basmak modelin yazdigini acar; surukleme, yatay tekerlek ve oklar zamani kaydirir. */
-{ const c = $('trace'); let drag = null;
+{ const c = $('trace'), help = c.title; let drag = null;
+  const badge = e => { const r = c.getBoundingClientRect(); return S && scopeRetry(c, scopeView(), e.clientX - r.left, e.clientY - r.top); };
   const hit = e => { const r = c.getBoundingClientRect(); return S && scopeHit(c, scopeView(), e.clientX - r.left, e.clientY - r.top); };
   c.addEventListener('pointerdown', e => { if (e.button || !S) return; drag = {x: e.clientX, edge: edgeT(), div: divS(), moved: false}; c.setPointerCapture(e.pointerId); });
   c.addEventListener('pointermove', e => {
-    if (!drag) { c.classList.toggle('hit', !!hit(e)); return; }
+    if (!drag) { const m = badge(e), tip = m ? m.all.map(q => hms(q.t) + ' ' + q.text).join('\n') : help;
+      if (c.title !== tip) c.title = tip; c.classList.toggle('hit', !!(m || hit(e))); return; }
     const dx = e.clientX - drag.x; if (!drag.moved && Math.abs(dx) < 5) return;
     drag.moved = true; c.classList.add('drag'); panTo(drag.edge - dx / (c.clientWidth - RIGHT) * drag.div * 10); });
   c.addEventListener('pointerup', e => { const d = drag; drag = null; c.classList.remove('drag'); if (!d || d.moved) return;
-    const k = hit(e); if (k) { sel = k.id; setTab('model'); $('st-list').querySelector('[aria-pressed=true]')?.scrollIntoView({block: 'nearest'}); document.querySelector('.lower').scrollIntoView({block: 'nearest'}); } });
+    const k = badge(e)?.task || hit(e); if (k) { sel = k.id; setTab('model'); $('st-list').querySelector('[aria-pressed=true]')?.scrollIntoView({block: 'nearest'}); document.querySelector('.lower').scrollIntoView({block: 'nearest'}); } });
   c.addEventListener('pointercancel', () => { drag = null; c.classList.remove('drag'); });
   c.addEventListener('wheel', e => { const d = e.deltaX || (e.shiftKey ? e.deltaY : 0); if (!d || !S) return; e.preventDefault(); panTo(edgeT() + d / (c.clientWidth - RIGHT) * divS() * 10); }, {passive: false});
   $('p-back').addEventListener('click', () => panTo(edgeT() - divS() * 5)); $('p-fwd').addEventListener('click', () => panTo(edgeT() + divS() * 5));
@@ -986,7 +990,9 @@ $('t-all').addEventListener('click', () => { picked = new Set(tree?.tests.map(t 
 $('t-none').addEventListener('click', () => { picked.clear(); marks(); });
 $('r-card').addEventListener('change', e => { if (!leaveForm()) { e.target.value = R.demo ? 'demo' : R.card; return; } const d = e.target.value === 'demo'; showResults(d ? S.run.card : e.target.value, d); });
 for (const [i, ev] of [['r-only', 'change'], ['r-find', 'input']]) $(i).addEventListener(ev, () => { folded.clear(); if (R.doc) drawList(); });
-$('legend').replaceChildren(...Object.entries(KIND).map(([k, t]) => el('span', {}, el('i', {class: 'sw', style: 'background:var(--' + k + ')'}), t)));
+$('legend').replaceChildren(...Object.entries(KIND).map(([k, t]) => el('span', {}, el('i', {class: 'sw', style: 'background:var(--' + k + ')'}), t)),
+  el('span', {title: 'Cevap token sınırında kesildi, süresinde gelmedi veya hata verdi; aynı soru yeniden soruldu.'}, el('canvas', {id: 'lg-retry', width: 36, height: 36, style: 'width:18px;height:18px'}), 'yeniden deneme'));
+{ loadPalette(); const c = $('lg-retry').getContext('2d'); c.scale(2, 2); drawBadge(c, 9, 9); }
 setInterval(() => S && render(), 500); requestAnimationFrame(frame);
 refresh().then(() => { if (app.run) attach(app.run); go(app.run?.alive ? 'live' : app.settings.connections.length ? 'setup' : 'models'); })
   .catch(e => { document.body.append(el('p', {class: 'msg err'}, 'Uygulama açılamadı: ' + e.message)); });

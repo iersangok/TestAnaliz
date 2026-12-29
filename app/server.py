@@ -390,6 +390,13 @@ def _last_type(path):
         return ''
 
 
+def new_run_id():
+    """Ad sirasi baslama sirasidir (latest_run buna dayanir): mikrosaniye, ayni saniyedeki kosulari da siralar."""
+    ns = time.time_ns()
+    return '%s-%06d-%s' % (time.strftime('%Y%m%d-%H%M%S', time.localtime(ns // 10**9)),
+                           ns // 1000 % 10**6, uuid.uuid4().hex[:4])
+
+
 def latest_run():
     d = runs_dir()
     for rid in sorted(os.listdir(d) if os.path.isdir(d) else [], reverse=True):
@@ -433,7 +440,7 @@ def start_run(d, port):
         _ask_before_losing(card, lost, demo, d)
         if (d.get('force') or demo) and not again:
             args.append('--force')
-        rid = time.strftime('%Y%m%d-%H%M%S') + '-' + uuid.uuid4().hex[:4]
+        rid = new_run_id()
         rd = os.path.join(runs_dir(), rid)
         os.makedirs(os.path.join(rd, 'restart'))        # kosu surerken yeniden baslatma istekleri
         if by_hand:

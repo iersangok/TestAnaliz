@@ -414,6 +414,19 @@ def test_at_most_ten_run_at_once(ui):
     assert page.count('min="1" max="%d"' % server.MAX_WORKERS) == 2
 
 
+def test_latest_run_is_right_when_two_start_in_the_same_second(tmp_path, monkeypatch):
+    monkeypatch.setattr(server, 'runs_dir', lambda: str(tmp_path))
+    second = 1_798_520_000 * 10**9
+    # rastgele son ek ters sirada: siralamayi yalniz baslama ani belirlemeli
+    for ns, tail in ((second + 5_000_000, 'ffff'), (second + 40_000_000, '8888'), (second + 900_000_000, '0000')):
+        monkeypatch.setattr(server.time, 'time_ns', lambda: ns)
+        monkeypatch.setattr(server.uuid, 'uuid4', lambda: type('U', (), {'hex': tail}))
+        rid = server.new_run_id()
+        (tmp_path / rid).mkdir()
+        (tmp_path / rid / 'meta.json').write_text(json.dumps({'id': rid}), encoding='utf-8')
+        assert server.latest_run()['id'] == rid
+
+
 def _follow(ui, rid, until=None):
     rows, since, t0 = [], 0, time.time()
     while time.time() - t0 < 60:

@@ -86,7 +86,8 @@ function apply(e) {
     case 'call': if (k) { if (e.n > 1) mark(k, '[' + e.n + '. çağrı]'); k.call = e.n; k.maxCall = e.max; k.seen = e.t; k.chars0 = 0; k.attempt = 1; k.limit = k.base; k.doing = 'cevap bekleniyor'; } break;
     case 'tool': if (k) { mark(k, '[' + (e.name === 'submit_analysis' ? 'analizi teslim etti' : 'araç: ' + e.name + ' ' + e.args) + ']'); k.toolT.push(e.t); k.seen = e.t; k.doing = e.name === 'submit_analysis' ? 'analizi teslim etti' : 'araç: ' + e.name + ' ' + e.args; } break;
     case 'retry': if (k) { mark(k, '[' + e.attempt + '. deneme]'); k.seen = e.t; k.attempt = e.attempt; k.limit = e.limit; k.chars0 = 0; k.doing = 'cevap bekleniyor'; }
-      log(e, (k ? k.label + ' ' + k.name + ': ' : '') + (e.late ? 'model süresinde cevap vermedi, ' + dur(e.limit) + ' sınırla ' : 'çağrı hata verdi, ') + e.attempt + '. deneme' + (e.late ? '.' : ': ' + e.error), true); break;
+      log(e, (k ? k.label + ' ' + k.name + ': ' : '') + (e.late ? 'model süresinde cevap vermedi, ' + dur(e.limit) + ' sınırla ' : 'çağrı hata verdi, ') + e.attempt + '. deneme' + (e.wait ? ' ' + dur(e.wait) + ' sonra' : '') + (e.late ? '.' : ': ' + e.error), true); break;
+    case 'draft': log(e, testNo(e.key) + ': analistin daha önce biten metni kullanılıyor, verifier\u2019a geçiliyor.'); break;
     case 'cut': if (k) { mark(k, '[token sınırında kesildi]'); k.seen = e.t; k.chars0 = 0; k.attempt = 1; k.limit = k.base; if (e.next) k.doing = 'cevap bekleniyor'; }
       log(e, (k ? k.label + ' ' + k.name + ': ' : '') + 'cevap ' + e.limit.toLocaleString('tr') + ' token sınırında kesildi, ' + (e.next ? e.next.toLocaleString('tr') + ' ile yeniden soruluyor.' : e.why + '.'), true); break;
     case 'limit_refused': if (k) { k.seen = e.t; k.chars0 = 0; k.attempt = 1; k.limit = k.base; }
@@ -123,7 +124,7 @@ function apply(e) {
       { const c = S.stage === 'blok' && chunkOf(e.key); if (c) c.st = 'wait'; }     // blogu yeni sonucla yeniden denetlenecek
       log(e, testNo(e.key) + (e.running ? ' kesildi, baştan başlayacak.' : ' yeniden başlatma sırasına alındı.')); break;
     case 'retry_failed': for (const key of e.keys) { const t = S.tests.get(key); if (t) Object.assign(t, {st: 'wait', done: false}); }
-      log(e, 'API hatası alan ' + e.keys.length + ' test bir kez daha deneniyor: ' + e.keys.map(label).join(', ')); break;
+      log(e, 'API hatası alan ' + (e.keys.length > 1 ? e.keys.length + ' ' : '') + 'test bir kez daha deneniyor: ' + e.keys.map(label).join(', ')); break;
     case 'skipped': if (T) T.st = 'none'; break;
     case 'sent_back': S.returns++; if (T) T.back = {source: e.source, st: 'open'};
       log(e, SOURCE[e.source] + ' ' + testNo(e.key) + ' testini analiste geri gönderdi.', 'back'); break;
@@ -359,9 +360,17 @@ function drawMatrix(big) {
   if (!blocks) return $('matrix').replaceChildren(...[...grouped(all)].map(([g, ts]) => el('section', {}, big ? groupHead(g, ts) : el('h3', {}, g), cells(ts))));
   const inside = new Set(S.chunks.flatMap(c => c.tests)), out = all.filter(t => !inside.has(t.key)), last = finalState();
   const group = (name, rows, cls) => el('section', {class: cls}, el('h3', {title: name}, name), el('div', {class: 'parts' + (rows.length > 1 ? ' many' : '')}, rows.map(r => el('div', {class: 'part'}, r))));
-  $('matrix').replaceChildren(...[...new Set(S.chunks.map(c => c.family))].map(f => group(familyName(f),
-    parts(f).map((c, i) => [auditCell(chunkLabel(f, c.tests), blockState(c), 'blok', c.tests[0], 'Blok ' + (i + 1)), cells(c.tests.map(k => S.tests.get(k)).filter(Boolean))]))),
-    ...(out.length ? [group('Bloğa girmeyen testler', [[el('p', {class: 'muted lone'}, 'sonucu olmadığı için denetlenmez'), cells(out)]])] : []),
+  /* Sonucu olmayan test hicbir bloga girmez; yine de kendi grubunda ayri bir satirda durur. */
+  const fams = [...new Set(S.chunks.map(c => c.family))].map(f => ({name: familyName(f), of: parts(f).flatMap(c => c.tests).map(k => S.tests.get(k)).filter(Boolean),
+    rows: parts(f).map((c, i) => [auditCell(chunkLabel(f, c.tests), blockState(c), 'blok', c.tests[0], 'Blok ' + (i + 1)), cells(c.tests.map(k => S.tests.get(k)).filter(Boolean))])}));
+  for (const [g, ts] of grouped(out)) {
+    const busy = !S.end && ts.some(t => again(t) || ['wait', 'wait2', 'analist', 'verifier'].includes(t.st));
+    const row = [el('p', {class: 'lone ' + (busy ? 'muted' : 'bad')}, busy ? 'analizi bitince denetlenir' : 'sonucu yok, yeniden başlatın'), cells(ts)], f = fams.find(f => f.of.some(t => (t.sequence || 'Diğer') === g));
+    if (f) { f.rows.push(row); continue; }
+    const at = fams.findIndex(f => f.of.length && all.indexOf(f.of[0]) > all.indexOf(ts[0]));    // grubun hicbir testi bitmemis
+    fams.splice(at < 0 ? fams.length : at, 0, {name: g, of: ts, rows: [row]});
+  }
+  $('matrix').replaceChildren(...fams.map(f => group(f.name, f.rows)),
     group('Son kontrolcü', [[auditCell('Son kontrolcü', last, 'son'), el('p', {class: 'muted num'}, ['Bütün testleri yürütme sırasıyla birlikte okur.', last.part].filter(Boolean).join(' '))]], 'final'));
 }
 const BACK = {caught: 'blokta hata bulundu, analiste dönecek', open: 'analiste geri döndü', fixed: 'geri dönüp düzeldi', failed: 'geri döndü, düzelmedi'};

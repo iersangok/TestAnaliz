@@ -202,6 +202,71 @@ def test_api_error_gets_one_more_try_before_the_blocks(go, model, monkeypatch, t
     assert got == 1 and sum(e['type'] == 'test_error' and e['key'] == '2001' for e in rows) == 1 + again
 
 
+def test_failed_test_takes_the_first_free_lane(go, model, monkeypatch):
+    """Oburu hala surerken yeniden denenir; butun testlerin bitmesi beklenmez."""
+    tries, slow = [], threading.Event()
+
+    def step(kind, user):
+        if kind == 'analist' and 'TEST=2001' in user:
+            tries.append(1)
+            if len(tries) == 1:
+                raise agent_decide.ApiError('HTTP 500')
+            slow.set()
+        elif kind == 'analist' and 'TEST=2002' in user:
+            assert slow.wait(10)
+    hook(model, monkeypatch, step)
+    code, rows = go('--tests', '2001,2002,2003')
+    assert code == 0 and len(tries) == 2
+    order = [(e['type'], e.get('key')) for e in rows]
+    assert order.index(('retry_failed', None)) > order.index(('task', '2003'))      # sirada bekleyen once
+
+
+@pytest.mark.parametrize('args', [(), ('--force',), ('--restart', '2001')], ids=['ilk', 'force', 'yeniden'])
+@pytest.mark.parametrize('broken', [1, 2])
+def test_finished_analyst_text_survives_a_verifier_error(go, model, monkeypatch, args, broken):
+    """Verifier API hatasi alinca o turun analisti yeniden calismaz; kosunun basindaki force eskiyi yine atar."""
+    if args:
+        go('--tests', '2001')
+    model.calls.clear()
+    model.verifier_fails, seen = broken - 1, []
+
+    def step(kind, user):
+        if kind == 'verifier':
+            seen.append(1)
+            if len(seen) == broken:
+                raise agent_decide.ApiError('HTTP 500')
+    hook(model, monkeypatch, step)
+    code, rows = go('--tests', '2001', *args)
+    assert code == 0 and len(analyses(model, '2001')) == broken
+    assert not saved('2001')['incomplete'] and any(e['type'] == 'draft' for e in rows)
+    assert not [f for f in os.listdir(os.path.join(agentic.WORK, DEMO)) if f.endswith(('_taslak.json', '_yarim.json'))]
+
+
+def test_restart_does_not_reuse_the_unfinished_text(go, model, monkeypatch):
+    def step(kind, user):
+        if kind == 'verifier':
+            raise ValueError('istek reddedildi')
+    hook(model, monkeypatch, step)
+    go('--tests', '2001')
+    monkeypatch.setattr(runner, 'chat', model)
+    n = len(analyses(model, '2001'))
+    go('--tests', '2001', '--restart', '2001')
+    assert len(analyses(model, '2001')) == n + 1
+
+
+def test_failed_calls_wait_longer_each_time(monkeypatch):
+    waits = []
+    monkeypatch.setattr(live, 'pause', waits.append)
+
+    def down(*a, **kw):
+        raise RuntimeError('HTTP 500')
+    monkeypatch.setattr(agent_decide, '_post', down)
+    with pytest.raises(agent_decide.ApiError):
+        agent_decide.chat({'base_url': 'http://x', 'api_key': '', 'model': 'm', 'max_tokens': 1, 'timeout': 1,
+                           'max_retries': 3}, [])
+    assert waits == [5, 15, 60]
+
+
 def test_silent_model_call_is_left_at_once(monkeypatch):
     """Model hic veri gondermiyorken de yeniden baslatma beklemez."""
     monkeypatch.setattr(live, 'interrupts', True)

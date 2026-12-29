@@ -140,6 +140,7 @@ class ApiError(RuntimeError):
     """Sunucu butun denemelerde cevap vermedi veya hata dondurdu; istek gecerli, sonra yeniden denenebilir."""
 
 
+PAUSES = (5, 15, 60)     # sn; hata veren cagridan sonra beklenir: sunucudaki kisa aksama testi dusurmesin
 _NO_STREAM = {}      # (adres, model) -> akisin bozuk ciktigi istek sayisi; 3 olunca akis kapanir
 
 
@@ -299,9 +300,10 @@ def chat(cfg, messages, max_tokens=None, temperature=0.0, extra=None, timeout=No
                 break
             limit *= growth
         if attempt <= cfg["max_retries"]:
-            live.step("retry", attempt=attempt + 1, late=late, limit=limit,
+            wait = PAUSES[min(attempt, len(PAUSES)) - 1]
+            live.step("retry", attempt=attempt + 1, late=late, limit=limit, wait=wait,
                       error=redact(cfg, last)[:200])
-            live.pause(min(30, 2 * attempt))
+            live.pause(wait)
     raise ApiError("API hatasi (tum denemeler): %s" % redact(cfg, last))
 
 

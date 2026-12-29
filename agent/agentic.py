@@ -17,6 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'agent'))
+import agent_decide  # noqa: E402
 import budget  # noqa: E402
 import card_info  # noqa: E402
 import device_state  # noqa: E402
@@ -946,10 +947,6 @@ Ikisi celisiyorsa kanita uy):
 %s'''
 
 
-# Yeniden baslatilan verifier ayni soruyu sicaklik 0 ile alirsa ayni uzun cevaba girebilir.
-RETRY_TEMPERATURE = 0.6
-
-
 def ai_verify(card, test, cc, analysis, cfg, ledger=None, thinking=False, det=None, asked=''):
     """Kullanici yalniz verifier'i yeniden baslatirsa ayni metin, ayni turda bastan denetlenir."""
     live.note('rules', issues=len(det or []),
@@ -967,7 +964,8 @@ def ai_verify(card, test, cc, analysis, cfg, ledger=None, thinking=False, det=No
 def _verify_task(card, test, cc, analysis, cfg, ledger, thinking, det, asked, again):
     with live.task('verifier', thinking=thinking, **({'again': True} if again else {})) as tk:
         ver = _ai_verify(card, test, cc, analysis, cfg, ledger, thinking, det, asked,
-                         RETRY_TEMPERATURE if again else 0.0)
+                         # sicaklik 0 ayni uzun cevaba goturebilir: 1. turda da dusunen cagrininki kullanilir
+                         agent_decide.temperature(cfg, True) if again else 0.0)
         bad = [i for i in ver.get('issues') or [] if isinstance(i, dict)
                and str(i.get('severity') or '').lower() in ('critical', 'major')]
         tk.result = {'ok': bool(ver.get('pass')), 'issues': len(bad),
@@ -975,7 +973,7 @@ def _verify_task(card, test, cc, analysis, cfg, ledger, thinking, det, asked, ag
         return ver
 
 
-def _ai_verify(card, test, cc, analysis, cfg, ledger, thinking, det, asked='', temperature=0.0):
+def _ai_verify(card, test, cc, analysis, cfg, ledger, thinking, det, asked='', min_temperature=0.0):
     asked = BLOCK_ASK % asked if asked else ''
     logp = os.path.join(WORK, str(card), '%s_verify.jsonl' % test)
     defs, impls, _vledger = _tools(card)
@@ -989,7 +987,7 @@ def _ai_verify(card, test, cc, analysis, cfg, ledger, thinking, det, asked='', t
     content = runner.run_tool_loop(cfg, system_prompt('verifier_system.md'),
                                    user, defs, impls,
                                    max_rounds=3, log_path=logp, max_tokens=room,
-                                   temperature=temperature, thinking=thinking)
+                                   min_temperature=min_temperature, thinking=thinking)
     ver = runner.extract_json(content)
     if ver is None:
         # JSON gelmezse toolsuz son bir tur; thinking ayni sekilde korunur.
@@ -997,7 +995,7 @@ def _ai_verify(card, test, cc, analysis, cfg, ledger, thinking, det, asked='', t
             cfg, system_prompt('verifier_system.md'),
             user + '\nYALNIZ JSON verdict dondur; aciklama yazma.',
             [], {}, max_rounds=1, log_path=logp, max_tokens=room,
-            temperature=temperature, thinking=thinking)
+            min_temperature=min_temperature, thinking=thinking)
         ver = runner.extract_json(content2)
     if ver is None:
         return {'pass': False, 'issues': [{

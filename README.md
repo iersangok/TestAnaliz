@@ -266,6 +266,11 @@ docs/analysis/<kart>/agentic_<kart>.json + .md  +  docs/reviews/agentic_validati
   (varsayılan 6) test koşar. Aynı testte verifier analisti bekler.
 - **Thinking ayarı** her çağrıda açıkça gönderilir (`thinking` ve `enable_thinking`);
   `agent_decide.py --probe` çıktısındaki `thinking_ok` ayarın işlediğini gösterir.
+- **Sıcaklık:** düşünmesi kapalı çağrılar 0, düşünmesi açık bütün çağrılar 0,6 (`THINKING_TEMPERATURE`), testin üçüncü ve
+  sonraki turları 1,0 (`THINKING_TEMPERATURE_LATE`) ile gider. Düşünen model düşük sıcaklıkta aynı metni tekrarlayıp
+  durabilir; yüksek sıcaklık bunu azaltır, bitirmez. Değerler model adına bağlı değildir, `.env` dosyasından değişir ve
+  ekrandan başlatılan koşuda da geçerlidir. Değiştirmek kayıtlı sonuçları geçersiz kılmaz. Çağrının sıcaklığı
+  `call_times.jsonl` dosyasına yazılır.
 - **Kart özeti:** Katman A2'nin en çok 2.000 token'lık özeti analistin sistem promptunun
   sonuna eklenir, kanıt sayılmaz. `ANALYST_CARD_CONTEXT_TOKENS=0` veya `--no-card-context` kapatır.
 - **Token kullanımı (`agent/budget.py`):** ajan girdisi bilgi kaybetmeden küçültülür: iki kez
@@ -455,7 +460,7 @@ internet gerekmez; uygulama yalnız bu bilgisayardan açılır.
   sırasında istenirse rapor da yenilenir. Analiz bittikten sonra yalnız o test işlenir.
 - **Verifier'ı yeniden başlat:** testin verifier'ı çalışırken test penceresinde çıkar. Süren denetim kesilir; analistin metni, tur
   sayısı ve önceki bulgular korunur, aynı denetim aynı kanalda hemen baştan yapılır. Aynı soru sıcaklık 0 ile aynı uzun cevaba
-  götürebildiği için yeniden sorulan denetim 0,6 sıcaklıkla sorulur (`agentic.RETRY_TEMPERATURE`); diğer çağrılar 0'da kalır.
+  götürebildiği için yeniden sorulan denetim, düşünmesi kapalı ilk turda da en az `THINKING_TEMPERATURE` (0,6) ile sorulur; üçüncü turda 1,0'da kalır.
 - **"N testi yeniden başlat":** "incele" veya "hata" durumundaki testlerin hepsini önce sorarak baştan başlatır. Canlı > Testler'de sayımın
   sağında, Sonuçlar'da "Yalnız incelenecekler" kutusunun altındadır. Elle düzenlenen veya onaylanan testler atlanır; sırada olan veya
   o anda işlenen test ikinci kez eklenmez. Böyle test yoksa düğme görünmez, başka bir kartın analizi sürerken kapalıdır.

@@ -90,7 +90,8 @@ class Model:
             kind = 'kontrol'
         kwargs = (kw.get('extra') or {}).get('chat_template_kwargs') or {}
         self.calls.append({'kind': kind, 'thinking': kwargs.get('thinking'), 'system': system,
-                           'user': user, 'same_key': kwargs.get('enable_thinking')})
+                           'user': user, 'same_key': kwargs.get('enable_thinking'),
+                           'temperature': kw.get('temperature')})
         if kind == 'kart':
             return reply({'working_logic_md': 'KART OZETI ' + 'uzun metin ' * 900,
                           'power_md': 'güç', 'test_flow_md': 'akış'})

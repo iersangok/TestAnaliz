@@ -143,7 +143,7 @@ yapılmaz.
 ### 8.3 Aynı cevabı tekrar tekrar yazmaya takılan modeli erken durdurma
 
 **Sorun:** Model bir cevabı yazarken veya düşünürken döngüye girer: aynı cümleleri ya da
-aynı muhakemeyi baştan baştan yazar, sonuca varıp cevabı bitiremez. Sürekli veri gönderdiği
+aynı muhakemeyi tekrar tekrar yazar, sonuca varıp cevabı bitiremez. Sürekli veri gönderdiği
 için zaman aşımına uğramaz; ekranda çalışıyor görünür ama ilerlemez. Test, cevap token
 sınırına gelene kadar bekler, bu saatler sürebilir. Bu, modelin sustuğu durumdan (8.1)
 farklıdır: orada hiç veri gelmez.
@@ -154,8 +154,8 @@ durdurma riski.
 **Gözlem (29 Aralık 2026, iç hat):** Aynı gün iki kez görüldü.
 
 1. İkinci turda düşünmesi açık bir verifier 1,5 saati geçti, sürekli aynı şeyleri yazıyordu.
-   Cevap 100.000 token sınırında kesildi ve 150.000 ile yeniden soruldu; yeni cevap da aynı
-   metni tekrarlayınca elle yeniden başlatmaya karar verildi.
+   Cevap 100.000 token sınırında kesildi ve 150.000 ile yeniden soruldu. Çıktı sürekli
+   kendini tekrar ettiği için verifier'ı elle yeniden başlatmaya karar verildi.
 2. Daha sonra uzun süre oyalanan bir verifier'ın da aynı biçimde takılı kaldığı görüldü.
 
 **Bugün:** Tekrar yalnız cevap sınırda kesilince aranır ve yalnız neredeyse birebir tekrar

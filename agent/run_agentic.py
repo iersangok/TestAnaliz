@@ -141,6 +141,28 @@ def _announce(card, tests, cfg, workers):
               timeouts={r: c.get('timeout') for r, c in roles.items()})
 
 
+def _announce_audits(card, tests, todo, redo, renew, force):
+    """Blok ve son kontrol baslamadan, onceki denetimlerden hangilerinin kullanilacagini ekrana bildirir."""
+    try:
+        import block_controller
+        import final_control
+        coming, rewritten = {}, []
+        for k in todo:
+            old, cc = agentic._read_result(card, k) or {}, evidence.condition_card(card, k.split('__')[0], k)
+            if k in redo:
+                coming[k] = {'restarted_at': 'simdi'}       # hicbir kayitli denetimle eslesmez
+            elif not force and (old.get('edit') or agentic.load_cached(card, k, cc)):
+                coming[k] = old                             # elle yazilan metin veya yarim kalan tur surer
+            else:
+                coming[k] = {'input_fingerprint': evidence.input_fingerprint(cc), 'restarted_at': old.get('restarted_at')}
+            if k in redo or force or not old.get('edit'):
+                rewritten.append(k)
+        live.emit('audit_plan', blocks=block_controller.plan(card, tests, coming, renew),
+                  finals=final_control.plan(card, load_results(card), rewritten))
+    except Exception as e:          # yalniz bilgi: analizi durdurmaz
+        print('  onceki denetim bilgisi okunamadi: %s' % str(e)[:200], flush=True)
+
+
 def _process(card, key, cfg, failed, force=False, restart=False, retry=False):
     """Tek testin analizi. Donen: yeni sonuc yazildi mi, API hatasi aldiysa 'lost'. Hata, kosuyu durdurmaz."""
     t0 = time.time()
@@ -355,6 +377,7 @@ def _main():
                 return _process(card, key, cfg, failed, force=force, restart=restart, retry=retry)
             restarts.run = lambda key: run(key) is True
             first = restarts.take()
+            _announce_audits(card, tests, list(dict.fromkeys(first + todo)), set(first + redo), renew, args.force)
             _analyze(first + [t for t in todo if t not in first], first + redo, run, workers, restarts)
 
         def audit_blocks(renew, asked):

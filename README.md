@@ -429,6 +429,9 @@ internet gerekmez; uygulama yalnız bu bilgisayardan açılır.
   "cevap bekleniyor, 3 dk" gibi süreyle yazılır, metin gelince "cevap yazıyor" veya "düşünüyor"a döner; 10 dakikadan sonra "sessiz" yazar. Grafik sola sağa sürüklenerek
   (veya ◀ ▶ ile) geçmişe kaydırılır, "Şimdiye dön" canlı izlemeye döner. Pencere kapansa da analiz sürer.
   `baslat.bat` penceresi kapanırsa ekran bağlantının koptuğunu yazar; yeniden açılınca kaldığı yerden sürer.
+- **Önceki denetim:** blok kontrolcü ve son kontrol başlamadan, üstteki kutularında önceki koşudan kalan denetimin durumu yazar:
+  "9 kayıtlı, 6 yenilenecek" (üzerine gelince açıklaması çıkar). Kayıtlı bloklar için model çalışmaz. Sayılar o ana kadar bilinenlere göredir;
+  düzeltilen veya yeniden başlatılan test, bulunduğu bloğu ya da bölümü yenileneceklere geçirir. İlk koşuda yazı yoktur.
 - **Test penceresi:** Testler sekmesinde bir teste basınca açılır. Düğmeler testin durumuna göre değişir:
 
   | Durum | Düğmeler |

@@ -445,3 +445,42 @@ def test_check_of_a_fix_is_cut_and_repeated_from_the_screen(go, model, monkeypat
     done = [r for r in rows if r['type'] == 'block_check']
     assert len(done) == 1 and not done[0]['error'] and '2003' in done[0]['checked']
     assert audits == sum(1 for r in rows if r['type'] == 'block')      # blok bastan denetlenmedi
+
+
+def told(rows):
+    """Ekrana bildirilen tahmin ile gercekte olan: (bloklar, bolumler, modelin denetledigi bloklar, okudugu bolumler)"""
+    p = next(e for e in rows if e['type'] == 'audit_plan')
+    return ({tuple(c['tests']): c['state'] for c in p['blocks']}, [c['state'] for c in p['finals']],
+            {tuple(e['tests']) for e in rows if e['type'] == 'block' and not e['cached']},
+            next((e['count'] for e in rows if e['type'] == 'final_chunks'), 0))
+
+
+def matches(rows, same_text=False):
+    """same_text: sahte model yeniden yazarken ayni metni verir; bolum bu yuzden yeniden okunmaz."""
+    blocks, finals, audited, read = told(rows)
+    assert {t for t, st in blocks.items() if st in ('yenilenir', 'yeni')} == audited
+    assert same_text or not finals or finals.count('yenilenir') == read
+    return sorted(blocks.values()), finals
+
+
+def test_screen_is_told_which_earlier_audits_will_be_used(go, model, data):
+    first = matches(go('--tests', '2001,2002,3001')[1])
+    assert set(first[0]) == {'yeni'} and first[1] == []             # ilk kosu: onceki denetim yok
+    blocks, finals = matches(go('--tests', '2001,2002,3001')[1])
+    assert set(blocks) == {'kayitli'} and set(finals) == {'kayitli'}
+    blocks, finals = matches(go('--tests', '2001,2002,2003,3001')[1])       # onceden sonucu olmayan test
+    assert blocks == ['kayitli', 'yenilenir'] and finals == ['yenilenir']
+    blocks, _finals = matches(go('--tests', '2001,2002,2003,3001', '--restart', '3001')[1], same_text=True)
+    assert blocks == ['kayitli', 'yenilenir']
+    card_info._RUN.clear()
+    card_info.save(DEMO, 'U1 dizilmiyor', '2002')                   # girdisi degisen test
+    blocks, _finals = matches(go('--tests', '2001,2002,2003,3001')[1])
+    assert blocks == ['kayitli', 'yenilenir']
+    blocks, _finals = matches(go('--tests', '2001,2002,2003,3001', '--force')[1], same_text=True)
+    assert blocks == ['kayitli', 'kayitli'], blocks
+
+
+def test_a_failing_audit_plan_does_not_stop_the_run(go, model, monkeypatch):
+    monkeypatch.setattr(block_controller, 'plan', lambda *a: 1 / 0)
+    code, rows = go('--tests', '2001')
+    assert code == 0 and not [e for e in rows if e['type'] == 'audit_plan'] and rows[-1]['type'] == 'run_end'

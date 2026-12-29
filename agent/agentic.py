@@ -1053,13 +1053,16 @@ def saved_at(card, key):
         return None
 
 
-def _save_result(card, test, result, key=None, restart=0):
+def _save_result(card, test, result, key=None, restart=0, forced=0):
     """restart: test yeniden baslatildi (baslama ani). Yarim turu, bitmis eski sonucun yerine yazilmaz.
-    An kayitta kalir ki blok denetimi yeni analizi gorsun (block_controller._results_sig)."""
+    forced: "Bastan analiz et" (--force) ile yazildi (baslama ani). Iki an da kayitta kalir ki blok ve son
+    kontrol yeni analizi gorsun (block_controller._result_sig, final_control._sig)."""
     rk = str(key or test)
     old = _read_result(card, rk) or {}
     if restart or old.get('restarted_at'):
         result['restarted_at'] = restart or old['restarted_at']
+    if forced or old.get('forced_at'):
+        result['forced_at'] = forced or old['forced_at']
     if not restart and old.get('edited_at'):
         result.setdefault('edited_at', old['edited_at'])
     keep = restart and old and not old.get('incomplete') and result.get('incomplete')
@@ -1196,7 +1199,7 @@ def restart_test(card, key, cfg, retry=False):
 
 
 def _run_test(card, test, occurrence, cfg, force, max_repairs, result_key, restart=0, resume=False):
-    key = str(result_key or test)
+    key, forced = str(result_key or test), time.time() if force and not restart else 0
     fresh = evidence.condition_card(card, test, occurrence)
     if fresh.get('error'):
         raise ValueError('%s: %s' % (fresh['error'], test))
@@ -1234,13 +1237,13 @@ def _run_test(card, test, occurrence, cfg, force, max_repairs, result_key, resta
         need = needs_repair(det, ver)
         _save_result(card, test, _result_obj(card, test, cc, analysis, det, ver,
                                              rounds, ledger, incomplete=need,
-                                             det_fp=det_fp, key=key), key=key, restart=restart)
+                                             det_fp=det_fp, key=key), key=key, restart=restart, forced=forced)
 
     def _on_round(a_, cc_, led_, det_, ver_, r_, fp_):
         need_more = needs_repair(det_, ver_) and r_ < max_repairs
         _save_result(card, test, _result_obj(
             card, test, cc_, a_, det_, ver_, r_, led_,
-            incomplete=need_more, triggers=triggers, det_fp=fp_, key=key), key=key, restart=restart)
+            incomplete=need_more, triggers=triggers, det_fp=fp_, key=key), key=key, restart=restart, forced=forced)
 
     # Major/det varsa tur 2 ve gerekirse tur 3 thinking ACIK.
     if needs_repair(det, ver):
@@ -1251,7 +1254,7 @@ def _run_test(card, test, occurrence, cfg, force, max_repairs, result_key, resta
     result = _result_obj(card, test, cc, analysis, det, ver, rounds, ledger,
                          incomplete=final_incomplete, triggers=triggers,
                          det_fp=det_fp, key=key)
-    _save_result(card, test, result, key=key, restart=restart)
+    _save_result(card, test, result, key=key, restart=restart, forced=forced)
     return result
 
 

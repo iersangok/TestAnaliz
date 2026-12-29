@@ -149,12 +149,13 @@ def _announce_audits(card, tests, todo, redo, renew, force):
         coming, rewritten = {}, []
         for k in todo:
             old, cc = agentic._read_result(card, k) or {}, evidence.condition_card(card, k.split('__')[0], k)
-            if k in redo:
+            if k in redo or force:
                 coming[k] = {'restarted_at': 'simdi'}       # hicbir kayitli denetimle eslesmez
-            elif not force and (old.get('edit') or agentic.load_cached(card, k, cc)):
+            elif old.get('edit') or agentic.load_cached(card, k, cc):
                 coming[k] = old                             # elle yazilan metin veya yarim kalan tur surer
             else:
-                coming[k] = {'input_fingerprint': evidence.input_fingerprint(cc), 'restarted_at': old.get('restarted_at')}
+                coming[k] = {'input_fingerprint': evidence.input_fingerprint(cc),
+                             **{x: old.get(x) for x in ('restarted_at', 'forced_at')}}
             if k in redo or force or not old.get('edit'):
                 rewritten.append(k)
         live.emit('audit_plan', blocks=block_controller.plan(card, tests, coming, renew),

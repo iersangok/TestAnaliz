@@ -283,7 +283,9 @@ docs/analysis/<kart>/agentic_<kart>.json + .md  +  docs/reviews/agentic_validati
   düzeltme talimatına dönüştürülür; analist önceki analizi görerek yeniden yazar,
   verifier tekrar denetler. Varsayılan `max_repairs=2` (toplam 3 tur).
 - **Yarıda kesilme:** `incomplete` kayıtlardan kaldığı tur/round devam eder; tur 1
-  tekrar edilmez. `--force` cache'i yoksayar.
+  tekrar edilmez. `--force` (ekranda "Kayıtlı sonuçları yok say, baştan analiz et") cache'i yoksayar; yazılan her
+  kayda `forced_at` konur, blok kontrolcü ve son kontrol bu testleri baştan okur. Yarıda kalırsa kutu işaretlenmeden
+  sürdürülür: biten testler, bloklar ve bölümler yinelenmez.
 - **Eskalasyon:** Blok Denetleyici veya dış tetikleyici, sonucu `escalate_test` ile
   mevcut round'dan devam ettirir. Onarım turları harcanmış olsa bile Blok Denetleyici için bir
   tur açılır; aynı test en çok 2 kez geri gönderilir, sonrası `needs_review` olarak raporlanır.

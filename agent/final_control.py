@@ -45,6 +45,9 @@ def _sig(card, results):
     told = {k: card_info.signature(card, k) for k, _a in body[:len(results)] if k and card_info.text(card, k)}
     if told:
         body.append(told)
+    forced = {str(r.get('occurrence_key')): r['forced_at'] for r in results if r.get('forced_at')}
+    if forced:              # bastan analiz: metin ayni ciksa da yeniden okunur
+        body.append({'forced': forced})
     return hashlib.sha256(json.dumps(body, ensure_ascii=False, sort_keys=True)
                           .encode('utf-8')).hexdigest()[:16]
 

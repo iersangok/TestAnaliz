@@ -448,7 +448,10 @@ internet gerekmez; uygulama yalnız bu bilgisayardan açılır.
   kesilir; model hâlâ yazıyorsa önce sorulur. Son kontrolün okuduğu bölümler korunur, yalnız süren ve hata alan bölümler
   okunur. Analiz bittikten sonra da çalışır: blok denetlenir, ardından son kontrol ve rapor yenilenir.
 - **Sonuçlar:** rapor ve test ayrıntıları. Sonuç metninde kartın malzeme adları sarı, hat adları mor yazılır; adlar
-  şematik analizden alınır. "Kart Hata Bulma Asistanına aktar" yalnız bütün testler onaylı,
+  şematik analizden alınır. Teste basınca test penceresindeki düğmeler (Düzenle, Onayla, Yeniden başlat, Bilgi ekle ve
+  diğerleri) burada da aynı kurallarla çıkar; son çalıştırılan kart olmasa da kullanılır. Başlatılan denetim bitince rapor
+  yerinde yenilenir. Testler gruplu listelenir: grup adına her basış grubu açar veya kapatır ve grup başlığının kendi
+  sayfasını gösterir; düğmeleri diğer testlerle aynıdır. Başka bir kartın analizi sürerken düğmeler kapalıdır. "Kart Hata Bulma Asistanına aktar" yalnız bütün testler onaylı,
   blok kontrolcü ve son kontrol tamamlanmışsa açılır (`handoff` alanı). O uygulama henüz bağlı değildir.
 - **Durdur:** biten turlar kayıtlı kalır, yeniden başlatınca kaldığı yerden devam eder.
 

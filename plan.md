@@ -173,3 +173,25 @@ verifier'ın itirazları tarihiyle, okunur hâlde çıkar.
 - Bunun için kayıtlara tarih ve saat eklenir; o güne kadarki kayıtlar tarihsiz görünür.
 - Yeniden başlatırken yarıda kesilen cevap bu dosyalara girmez, yalnız koşunun
   `events.jsonl` dosyasındadır; Geçmiş'te gösterilip gösterilmeyeceği konuşulacak.
+
+### 8.5 Verifier tekrarının ikinci kontrolü
+
+**Durum:** Bekliyor. **Zamanı:** yeni sıcaklık ayarıyla iç hatta yapılacak ilk koşudan sonra.
+
+**Bugün:** Düşünen çağrılar 29 Aralık 2026'dan beri 0 yerine 0,6, testin üçüncü ve sonraki
+turları 1,0 sıcaklıkla gider (`THINKING_TEMPERATURE`, `THINKING_TEMPERATURE_LATE`). Bunun
+tekrarı azaltması beklenir, bitireceği kesin değildir; gerçek modelle henüz ölçülmedi.
+
+**Bakılacak:**
+
+1. Canlı ekranda uzun süren bir verifier yine aynı metni yineliyor mu?
+2. `output/agent/call_times.jsonl` içinde `kind` alanı `verifier` olan satırlar: 0 ve 0,6 /
+   1,0 sıcaklıkta süre (`seconds`) ve çıktı (`tokens_out`) nasıl değişti? Sıcaklık yazmayan
+   eski satırlar 0 sayılır; yalnız elle yeniden başlatılan verifier 0,6 ile gitmiş olabilir.
+
+**Sonuca göre:**
+
+| Görülen | Yapılacak |
+|---------|-----------|
+| Tekrar yok | Bu madde ve 8.3 kapanır |
+| Tekrar sürüyor | Tekrar eden metin örnek olarak saklanır, 8.3 (erken kesme) yeniden ele alınır |

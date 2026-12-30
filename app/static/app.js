@@ -319,7 +319,9 @@ function divS() {
   const o = S ? open() : [], oldest = o.length ? Math.min(...o.map(k => k.t0)) : S.last;
   return autoDiv = S.end ? niceDiv(S.endT - S.run.started) : niceDiv(Math.max(45, (nowT() - oldest) * 1.25));
 }
-const laneH = n => n <= 6 ? 58 : n <= 9 ? 42 : 25;
+/* Kanal artinca satir, alttaki sekmelerin basi ekranda kalacak kadar kisalir; 40'in altinda yazi ile iz ust uste biner.
+   590: grafigin ustundekiler, kendi basligi ve ekseni, altta Testler'in ilk satirlari. */
+const laneH = n => n <= 6 ? 58 : Math.max(40, Math.min(58, Math.floor((innerHeight - 590) / n)));
 function chosen() {
   const o = open(); return S.tasks.get(sel) || o.filter(k => k.tail).sort((a, b) => b.seen - a.seen).find(k => k.id === auto) || (auto = null, o.sort((a, b) => b.t0 - a.t0)[0]);
 }
@@ -364,8 +366,8 @@ function drawLanes(n, h) {
     const k = by.get(l); if (!k) return el('li', {style: 'height:' + h + 'px'}, el('p', {}, 'Kanal ' + (l + 1) + ' boş'));
     const quiet = now - k.seen;
     return el('li', {style: 'height:' + h + 'px', class: quiet > HUSH ? 'quiet' : ''}, el('button', {'aria-pressed': String(k.id === cur), 'data-task': k.id, style: 'border-left-color:var(--' + k.kind + ')'},
-      el('span', {class: 'l1'}, el('b', {class: k.back ? 'backed' : ''}, (k.back ? '← ' : '') + k.label), el('span', {class: quiet > HUSH ? 'hush' : ''}, h > 40 ? k.name : quiet > HUSH ? dur(Math.floor(quiet / 60) * 60) + ' sessiz' : k.attempt > 1 ? k.attempt + '. deneme' : k.name), el('span', {class: 'num'}, clock(now - k.t0))),
-      h > 40 ? el('small', {class: 'num'}, S.lost ? 'bağlantı yok, son durum' : (k.attempt > 1 ? k.attempt + '. deneme, ' : '') + (quiet > HUSH ? dur(quiet) + ' sessiz, sınır ' + dur(k.limit || k.base) : doing(k) + (k.chars && quiet < PAUSE ? ', ' + fmt(k.chars) + ' karakter' : ''))) : null));
+      el('span', {class: 'l1'}, el('b', {class: k.back ? 'backed' : ''}, (k.back ? '← ' : '') + k.label), el('span', {class: quiet > HUSH ? 'hush' : ''}, k.name), el('span', {class: 'num'}, clock(now - k.t0))),
+      el('small', {class: 'num'}, S.lost ? 'bağlantı yok, son durum' : (k.attempt > 1 ? k.attempt + '. deneme, ' : '') + (quiet > HUSH ? dur(quiet) + ' sessiz, sınır ' + dur(k.limit || k.base) : doing(k) + (k.chars && quiet < PAUSE ? ', ' + fmt(k.chars) + ' karakter' : '')))));
   }));
 }
 const CELL = {none: 'bitmedi', wait: 'bekliyor', wait2: 'düzeltilecek', analist: 'analist', verifier: 'verifier', ok: 'onaylı', review: 'incele', error: 'hata'};

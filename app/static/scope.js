@@ -2,6 +2,8 @@
 /* Mantik analizoru gorunumu: her satir bir paralel kanal, her kutu bir ajanin isi.
    Kutunun icindeki iz, modelin gercek yazma hizidir; model susarsa iz duzlesir. */
 const TOP = 22, BOTTOM = 24, RIGHT = 14;
+/* Kutunun satir icindeki ustu ve alti. Alcak satirda 35 pikselin altina inmez: ustte yazi, altta iz sigar. */
+const laneBox = (lane, laneH) => { const h = Math.max(35, laneH * .68), y0 = TOP + lane * laneH + (laneH - h) * .44; return [y0, y0 + h]; };
 const css = n => getComputedStyle(document.documentElement).getPropertyValue('--' + n).trim();
 let palette;
 function loadPalette() {
@@ -72,7 +74,7 @@ function drawScope(canvas, view) {
   c.textAlign = 'right'; c.fillText(past ? clockAt(edge) : 'şimdi', w - 4, h - 11); c.textAlign = 'left';
   // bos kanal: dusuk seviye
   for (let l = 0; l < lanes; l++) {
-    const y = Math.round(TOP + (l + .82) * laneH) + .5;
+    const y = Math.round(laneBox(l, laneH)[1]) + .5;
     c.strokeStyle = '#3f4a51'; c.beginPath(); c.moveTo(0, y); c.lineTo(Math.min(w, x(now)), y); c.stroke();
   }
   let free = -Infinity;
@@ -90,13 +92,13 @@ function drawScope(canvas, view) {
   for (const t of tasks) {
     const x0 = Math.max(-20, x(t.t0)), x1 = x(t.t1 ?? now);
     if (x1 < 0 || x0 > w || t.lane >= lanes) continue;
-    const y0 = TOP + t.lane * laneH + laneH * .14, y1 = TOP + (t.lane + .82) * laneH, ym = (y0 + y1) / 2;
-    const again = retryMarks(t, x), tall = laneH > 40;
+    const [y0, y1] = laneBox(t.lane, laneH), ym = (y0 + y1) / 2;
+    const again = retryMarks(t, x);
     c.font = '400 14px Barlow, sans-serif';
     again.forEach((m, i) => {        // rozetin yanindaki kisa not, sonraki rozete kadar yer varsa
       const note = m.all.at(-1).note, end = again[i + 1] ? again[i + 1].x - BADGE : x1, nw = c.measureText(note).width;
-      m.end = m.r; if (note && nw + 14 < end - m.r) { m.note = note; m.end += nw + 10; }
-      badges.push({...m, y0, y1, y: tall ? y1 - 11 : ym, inside: x1 - x0 >= 12});
+      if (note && nw + 14 < end - m.r) m.note = note;
+      badges.push({...m, y0, y1, y: y1 - 11, inside: x1 - x0 >= 12});
     });
     const s = Math.min(6, (x1 - x0) / 2), col = P[t.kind] || P.on;
     if (x1 - x0 < 12) {            // cok dar: iz okunmaz, duz blok yeter
@@ -110,7 +112,7 @@ function drawScope(canvas, view) {
     c.globalAlpha = t.id === selected ? .34 : t.t1 ? .13 : .22; c.fillStyle = col; c.fill(); c.globalAlpha = 1;
     c.save(); c.clip();
     if (t.rate.length > 1) {       // yazma hizi izi
-      const peak = Math.max(...t.rate.map(q => q.v), 1), rh = (y1 - y0) * (laneH > 40 ? .42 : .8);
+      const peak = Math.max(...t.rate.map(q => q.v), 1), rh = Math.min((y1 - y0) * .42, y1 - y0 - 21);
       c.beginPath(); c.moveTo(x0, y1 - 2);
       let last = x0;
       for (const q of t.rate) {
@@ -124,17 +126,13 @@ function drawScope(canvas, view) {
     for (const q of t.toolT) c.fillRect(Math.round(x(q)), y0, 2, 7);
     c.restore();
     c.strokeStyle = t.back ? P.bad : col; c.lineWidth = t.back ? 2.5 : t.t1 ? 1.2 : 2; c.stroke(); c.lineWidth = 1;
-    const ty = tall ? y0 + 11 : ym;
+    const ty = y0 + 11;
     c.font = '500 15px Barlow, sans-serif'; c.fillStyle = P.on;
     const lab = (t.back ? '← ' : '') + t.label, text = [lab, t.name].filter(Boolean).join('  ');
     // yazi rozetlerin arasinda sigdigi ilk bosluga yazilir
-    const gaps = [Math.max(x0, 0), ...again.map(m => Math.max(0, tall ? x(m.all.at(-1).t) : m.end))].map((g, i) => ({lx: g + (i ? 6 : 11), end: again[i] ? again[i].x - (tall ? 0 : BADGE) : x1}));
+    const gaps = [Math.max(x0, 0), ...again.map(m => Math.max(0, x(m.all.at(-1).t)))].map((g, i) => ({lx: g + (i ? 6 : 11), end: again[i] ? again[i].x : x1}));
     let fit = '', lx = 0;
     for (const s of [text, lab]) { const g = fit ? null : gaps.find(g => c.measureText(s).width < g.end - g.lx - (g.end === x1 ? 8 : 4)); if (g) { fit = s; lx = g.lx; } }
-    if (fit && !tall) {      // alcak kanalda iz yazinin ustunden gecer: arkasini koyulastir
-      c.globalAlpha = .8; c.fillStyle = P.screen; c.fillRect(lx - 4, y0 + 1, c.measureText(fit).width + 8, y1 - y0 - 2);
-      c.globalAlpha = 1; c.fillStyle = P.on;
-    }
     if (fit) c.fillText(fit, lx, ty);
     c.font = '400 14px Barlow, sans-serif';
     if (t.failed) {                // geri donen is: kutunun sonunda carpi

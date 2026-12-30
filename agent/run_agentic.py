@@ -135,8 +135,8 @@ def _announce(card, tests, cfg, lanes):
                      'limit': (cc.get('facts') or {}).get('limit_text') or '',
                      'mode': cc.get('mode') or '', 'info': bool(card_info.text(card, t))})
     roles = {r: agent_decide.role_cfg(cfg, r) for r in ('main', 'block', 'final')}
-    live.emit('run', card=str(card), tests=rows, workers=lanes.tests, block_workers=lanes.blocks, verifier_restart=True,
-              lanes=bool(lanes.path),      # sayilar kosu surerken degistirilebilir
+    live.emit('run', card=str(card), tests=rows, workers=lanes.size, verifier_restart=True,
+              lanes=bool(lanes.path),      # sayi kosu surerken degistirilebilir
               card_info=bool(card_info.text(card)),
               models={r: c.get('model') for r, c in roles.items()},
               timeouts={r: c.get('timeout') for r, c in roles.items()})
@@ -228,7 +228,7 @@ def _main():
                     help='elle islem dosyasi {test, action, fields}: once uygulanir, sonra yalniz o testin '
                          'denetimi ve raporu yenilenir (manual.py)')
     ap.add_argument('--workers', type=int, default=0,
-                    help='ayni anda islenen test sayisi (varsayilan: TEST_WORKERS veya 6)')
+                    help='ayni anda yuruyen is sayisi: test, blok ve son kontrol (varsayilan: TEST_WORKERS veya 6)')
     ap.add_argument('--no-card-context', action='store_true',
                     help='kart ozetini analiste verme (karsilastirma icin)')
     ap.add_argument('--no-device-state', action='store_true',
@@ -275,8 +275,7 @@ def _main():
     events = os.environ.get('TESTANALIZ_EVENTS')
     restarts = restarts_mod.Restarts(os.path.join(os.path.dirname(events), 'restart') if events else None)
     restarts.hot, restarts.hot_final = set(blocks), args.restart_final
-    lanes = lanes_mod.Lanes(workers, cfg.get('block_workers') or 6,
-                            os.path.join(os.path.dirname(events), 'paralel.json') if restarts.active else None)
+    lanes = lanes_mod.Lanes(workers, os.path.join(os.path.dirname(events), 'paralel.json') if restarts.active else None)
     for card in cards:
         failed, renew, asked = {}, set(only + blocks) if narrow else None, None
         print('== CARD %s ==' % card)
@@ -329,7 +328,7 @@ def _main():
                 if t in redo:
                     live.emit('restart', key=t, running=False)
             print('  %d test kayitli, %d test islenecek (paralel %d)' % (
-                len(tests) - len(todo), len(todo), lanes.tests))
+                len(tests) - len(todo), len(todo), lanes.size))
             if args.max_tests and len(todo) > args.max_tests:
                 print('  (max-tests: ilk %d test islenecek)' % args.max_tests)
                 todo = todo[:args.max_tests]

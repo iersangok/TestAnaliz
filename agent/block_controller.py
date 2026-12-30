@@ -36,13 +36,11 @@ import evidence  # noqa: E402
 import limits  # noqa: E402
 import live  # noqa: E402
 import runner  # noqa: E402
-from lanes import TestQueue  # noqa: E402
+from lanes import Lanes, TestQueue  # noqa: E402
 
 OUT = os.path.join(agentic.OUTPUT, 'block_controller')
 LEGACY_OUT = os.path.join(agentic.OUTPUT, 'layer_e')
 CHUNK = 15
-AUDIT_WORKERS = 6
-ESC_WORKERS = 4
 STATE_VERSION = 2
 AFTER_FIX = 'Düzeltmeden sonra: '      # kisa kontrolun bulgusu; ilk bulguyla ayni sayilmasin
 QUICK_MAX = 3           # daha cok test degistiyse fark degil, butun parca okunur
@@ -835,15 +833,15 @@ def _row_issues(row):
 
 
 def audit_card(card, cfg, chunk_size=CHUNK, escalate=True, family_filter=None,
-               force=False, workers=None, esc_workers=ESC_WORKERS,
+               force=False, workers=None,
                only_keys=None, restarts=None, renew=None, asked=None, queue=None, lanes=None):
     """restarts: kosu surerken yeniden baslatilan testler (restarts.Restarts). renew: verilirse yalniz bu
     testlerin bloklari denetlenir, digerlerinin kayitli denetimi kullanilir. asked: kosu icindeki tekrar turu;
     hata almis blok yalniz bu testlerden birini iceriyorsa yeniden denetlenir.
     queue: bu kosuda analiz edilecek testler (lanes.TestQueue); blok, kendi testleri bitince denetlenir, oburlerini
-    beklemez. lanes: test ve blok sayisi ayri ayri sinirlanir; verilmezse butun isler `workers` sayisini paylasir."""
+    beklemez. lanes: butun islerin paylastigi kanallar (lanes.Lanes); verilmezse `workers` kanal acilir."""
     os.makedirs(OUT, exist_ok=True)
-    workers = workers or (cfg or {}).get('block_workers') or AUDIT_WORKERS
+    lanes = lanes or Lanes(workers or (cfg or {}).get('test_workers') or 6)
     queue = queue or TestQueue([], [], None)
     descs = _chunk_descs(card, chunk_size, family_filter, only_keys, queue.left)
     results, left = {}, {}          # left: bu turda denetlenmeyecek, gecerli denetimi de olmayan bloklar
@@ -1082,15 +1080,14 @@ def audit_card(card, cfg, chunk_size=CHUNK, escalate=True, family_filter=None,
             _save_chunk_idx(desc['idx'])
 
     # Bulgu, parcasi biter bitmez analiste doner; uzun suren baska parcayi beklemez.
-    # Denetim ve duzeltme ayni havuzu paylasir: denetim surerken toplam is `workers` sayisini
-    # asmaz. Bir test, icinde bulundugu parca denetlenirken degistirilmez ve ayni anda iki kez
+    # Denetim ve duzeltme ayni havuzu paylasir: toplam is kanal sayisini asmaz. Bir test, icinde bulundugu parca denetlenirken degistirilmez ve ayni anda iki kez
     # duzeltilmez.
     # Bir parcanin butun duzeltmeleri bitince kendi bulgusunun giderildigine kisa bir cagriyla bakilir ('kontrol').
     # Suren veya yeni bulgu ayni yoldan analiste doner; test basina hak (MAX_ESCALATIONS) donguyu bitirir.
-    # Testlerin analizi de bu dongudedir: blok, icindeki testlerin hepsi bitince siraya girer.
+    # Testlerin analizi de bu dongudedir: blok, icindeki testlerin hepsi bitince siraya girer ve ilk bosalan kanala,
+    # sirada bekleyen baska testlerden once girer.
     # Yeniden baslatilan test siradaki bos kanala girer; blogu denetleniyorsa o denetim kesilir ve
     # yeni sonuctan sonra bastan yapilir. Yeni sonuc yazilamadiysa eski denetim gecerli kalir.
-    workers, esc_workers = max(1, int(workers)), max(1, int(esc_workers))
     owner = {k: d['idx'] for d in descs for k in d['sub']}
     todo = [d for d in descs if d['idx'] not in left]
     unfinished = {d['idx'] for d in todo}
@@ -1174,12 +1171,17 @@ def audit_card(card, cfg, chunk_size=CHUNK, escalate=True, family_filter=None,
         if restarts:
             _restart_audits()
 
-    def _room(block):
-        """Bu turden (blok | test) bir is daha baslayabilir mi?"""
-        n = sum(kind in PART for kind, _v in running.values())
-        if lanes:
-            return n < lanes.blocks if block else len(running) - n < lanes.tests
-        return len(running) < (workers if unfinished else esc_workers) and (block or len(running) - n < esc_workers)
+    def _room():
+        return len(running) < lanes.size
+
+    def _tests(busy, urgent=False):
+        """Bosta kanal oldukca siradaki testleri baslatir. busy: su an dokunulmayacak testler."""
+        while _room():
+            job = queue.take(busy, urgent)
+            if not job:
+                break
+            busy.add(job[0])
+            running[ex.submit(lanes.on, job[1])] = ('analiz', job[0])
 
     def _drop_missing(d):
         """Analiz edilemeyen ve eski sonucu da olmayan test bloktan cikar; kalan testler yine denetlenir."""
@@ -1191,42 +1193,36 @@ def audit_card(card, cfg, chunk_size=CHUNK, escalate=True, family_filter=None,
             live.emit('block_left_out', keys=gone)
         return bool(d['sub'])
 
-    ex, on = (lanes.pool(), lanes.on) if lanes else (
-        ThreadPoolExecutor(max_workers=max(workers, esc_workers)), lambda fn, *a: fn(*a))
-    with ex:
+    with lanes.pool() as ex:
         while True:
             _requests()
             queue.check_empty()
-            if lanes:
-                lanes.refresh()
+            lanes.refresh()
             if not (todo or waiting or running or queue.left or
                     restarts and (restarts.waiting or restarts.blocks) or _unchecked()):
                 break
             fixing = {v for kind, v in running.values() if kind not in PART}
             auditing = {v for kind, v in running.values() if kind in PART}
             for key in [k for k in waiting if k not in fixing and owner.get(k) not in unfinished]:
-                if not _room(False):
+                if not _room():
                     break
                 fixing.add(key)
-                running[ex.submit(on, _run_esc_group, key, waiting.pop(key))] = ('duzeltme', key)
-            while _room(False):
-                job = queue.take(fixing | {k for i in auditing for k in descs[i]['sub']})
-                if not job:
-                    break
-                fixing.add(job[0])
-                running[ex.submit(on, job[1])] = ('analiz', job[0])
+                running[ex.submit(lanes.on, _run_esc_group, key, waiting.pop(key))] = ('duzeltme', key)
+            busy = fixing | {k for i in auditing for k in descs[i]['sub']}
+            _tests(busy, urgent=True)
             for idx in _unchecked():
-                if not _room(True):
+                if not _room():
                     break
-                running[ex.submit(on, _check, descs[idx])] = ('kontrol', idx)
+                running[ex.submit(lanes.on, _check, descs[idx])] = ('kontrol', idx)
             for d in [d for d in todo if d['idx'] not in auditing and not set(d['sub']) & (fixing | queue.left)]:
-                if not _room(True):
+                if not _room():
                     break
                 todo.remove(d)
                 if _drop_missing(d):
-                    running[ex.submit(on, _audit, d)] = ('denetim', d['idx'])
+                    running[ex.submit(lanes.on, _audit, d)] = ('denetim', d['idx'])
                 else:
                     unfinished.discard(d['idx'])
+            _tests(busy | {k for kind, v in running.values() if kind in PART for k in descs[v]['sub']})
             finished = wait(running, timeout=restarts and restarts.poll(), return_when=FIRST_COMPLETED).done
             _requests()                 # kesilen isin istegi, sonucundan once alinir
             for fut in finished:
@@ -1398,7 +1394,7 @@ def _write_summary(card, summary):
     return rp
 
 
-def audit_legacy_chunks(card, cfg, escalate=True, esc_workers=ESC_WORKERS):
+def audit_legacy_chunks(card, cfg, escalate=True):
     """Legacy layer_e chunk dosyalarini (yeni family bolunmesinden bagimsiz) tara.
 
     24C icin: eski layer_e_<kart>_*.json dosyalarini bulgu durum modeline tasir,
@@ -1423,7 +1419,7 @@ def audit_legacy_chunks(card, cfg, escalate=True, esc_workers=ESC_WORKERS):
         _derive_chunk_state(card, data)
         _save_json(dst, data)
         migrated += 1
-    return audit_card(card, cfg, escalate=escalate, esc_workers=esc_workers)
+    return audit_card(card, cfg, escalate=escalate)
 
 
 def main():
@@ -1436,9 +1432,7 @@ def main():
     ap.add_argument('--force', action='store_true',
                     help='mevcut chunk dosyalarini yok say, yeniden denetle')
     ap.add_argument('--workers', type=int, default=0,
-                    help='paralel chunk denetim worker sayisi')
-    ap.add_argument('--esc-workers', type=int, default=ESC_WORKERS,
-                    help='paralel test eskalasyon worker sayisi')
+                    help='ayni anda yuruyen denetim ve duzeltme sayisi (varsayilan: TEST_WORKERS veya 6)')
     ap.add_argument('--legacy-scan', action='store_true',
                     help='eski layer_e chunk dosyalarini tara/tasit')
     args = ap.parse_args()
@@ -1447,13 +1441,12 @@ def main():
     for card in [c.strip() for c in args.cards.split(',') if c.strip()]:
         print('== BLOK DENETLEYICI %s ==' % card, flush=True)
         if args.legacy_scan:
-            audit_legacy_chunks(card, cfg, escalate=not args.no_escalate,
-                                esc_workers=args.esc_workers)
+            audit_legacy_chunks(card, cfg, escalate=not args.no_escalate)
         else:
             audit_card(card, cfg, chunk_size=args.chunk,
                        escalate=not args.no_escalate,
                        family_filter=args.family, force=args.force,
-                       workers=args.workers, esc_workers=args.esc_workers)
+                       workers=args.workers)
 
 
 if __name__ == '__main__':

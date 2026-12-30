@@ -145,7 +145,7 @@ function apply(e) {
     case 'skipped': if (T) T.st = 'none'; break;
     case 'sent_back': S.returns++; if (T) T.back = {source: e.source, st: 'open'};
       log(e, SOURCE[e.source] + ' ' + testNo(e.key) + ' testini analiste geri gönderdi.', 'back'); break;
-    case 'lanes': Object.assign(S.info, {workers: e.workers, block_workers: e.block_workers}); log(e, 'Paralel sayısı değişti: ' + e.workers + ' test, ' + e.block_workers + ' blok.'); break;
+    case 'lanes': S.info.workers = e.workers; log(e, 'Aynı anda çalışan ajan sayısı ' + e.workers + ' oldu.'); break;
     case 'block_left_out': for (const c of S.chunks) c.tests = c.tests.filter(k => !e.keys.includes(k)); S.chunks = S.chunks.filter(c => c.tests.length); break;
     case 'blocks': S.auditing = true; S.chunks = e.chunks.map(c => ({...c, st: LEFT[c.left] || 'wait'})); break;
     case 'block': { const c = chunkOf(e.tests[0]); if (c) Object.assign(c, {st: e.error ? 'error' : 'ok', error: e.error, checkError: e.check_error, found: e.findings.length, again: false}); }
@@ -246,24 +246,23 @@ function drawPath() {
     node(4, 'rapor', 'Rapor', S.report ? 'Hazır' : 'Sırada', '', null, null),
     ...[returnArrow('block_controller', 'r-blok'), returnArrow('final_control', 'r-son')].filter(Boolean));
 }
-/* Suren kosunun paralel sayilari. Dugmeye art arda basilinca yalniz son sayi gonderilir. Eski surumle baslamis kosu bunu tanimaz. */
-let lanesWant = null, lanesTimer = 0;
+/* Suren kosunun paralel sayisi. Dugmeye art arda basilinca yalniz son sayi gonderilir. Eski surumle baslamis kosu bunu tanimaz. */
+let lanesWant = 0, lanesTimer = 0;
 function drawLaneSel() {
   const on = !S.end && !!S.info?.lanes; $('lanesel').hidden = !on; if (!on) return;
-  for (const k of ['workers', 'block_workers']) { const v = lanesWant?.[k] ?? S.info[k]; $('ln-' + k).textContent = v;
-    for (const b of $('lanesel').querySelectorAll('[data-lane=' + k + ']')) b.disabled = !!S.lost || (b.dataset.d < 0 ? v <= 1 : v >= +$('s-workers').max); }
+  const v = lanesWant || S.info.workers; $('ln-workers').textContent = v;
+  for (const b of $('lanesel').querySelectorAll('button')) b.disabled = !!S.lost || (b.dataset.d < 0 ? v <= 1 : v >= +$('s-workers').max);
 }
-$('lanesel').addEventListener('click', e => { const b = e.target.closest('[data-lane]'); if (!b) return;
-  const id = S.run.id, k = b.dataset.lane; lanesWant ??= {workers: S.info.workers, block_workers: S.info.block_workers}; lanesWant[k] += +b.dataset.d;
-  drawLaneSel(); clearTimeout(lanesTimer); lanesTimer = setTimeout(async () => { const want = {...lanesWant};
-    try { const r = await api('/api/lanes', {id, ...want}, 10000); if (S.run.id === id) Object.assign(S.info, r); Object.assign(app.settings, r);
-      for (const [i, n] of [['s-workers', 'workers'], ['s-bworkers', 'block_workers']]) $(i).value = r[n]; say('h-msg'); }
+$('lanesel').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
+  const id = S.run.id; lanesWant = (lanesWant || S.info.workers) + +b.dataset.d;
+  drawLaneSel(); clearTimeout(lanesTimer); lanesTimer = setTimeout(async () => { const want = lanesWant;
+    try { const r = await api('/api/lanes', {id, workers: want}, 10000); if (S.run.id === id) S.info.workers = r.workers; app.settings.workers = $('s-workers').value = r.workers; say('h-msg'); }
     catch (x) { say('h-msg', 'Paralel sayısı değiştirilemedi: ' + x.message, 'err'); }
-    if (lanesWant && lanesWant.workers === want.workers && lanesWant.block_workers === want.block_workers) lanesWant = null;     // bu arada yeniden basilmadiysa
+    if (lanesWant === want) lanesWant = 0;     // bu arada yeniden basilmadiysa
     drawLaneSel(); }, 500); });
 function laneCount() {
   const i = S.info || {}, c = counts(), stage = {test: Math.min(i.workers || 1, Math.max(1, c.all - c.cached - c.none)),
-    blok: Math.min(i.block_workers || 1, S.chunks.length || 1), son: 1}[S.stage] || 1;
+    blok: Math.min(i.workers || 1, S.chunks.length || 1), son: 1}[S.stage] || 1;
   let m = stage; const to = edgeT(), from = to - divS() * 10;
   for (const k of S.tasks.values()) if ((k.t1 ?? Infinity) > from && k.t0 < to) m = Math.max(m, k.lane + 1);
   return m;
@@ -515,7 +514,7 @@ async function refresh() {
   $('cards').replaceChildren(...app.cards.map(c => el('button', {role: 'radio', 'aria-checked': String(c.card === card), onclick: () => { if (c.error) return openAdd(c.card); say('c-ok'); card = c.card; refresh(); }},
     c.card, el('small', {}, c.error ? c.error + ' Eklemek için basın.' : c.report ? 'Raporu var' : 'Henüz analiz edilmedi'))));
   if (!app.cards.length) $('cards').textContent = 'Henüz kart yok. Yeni kart ekle düğmesiyle başlayın.';
-  for (const [i, k] of [['s-workers', 'workers'], ['s-bworkers', 'block_workers']]) if (document.activeElement !== $(i)) $(i).value = s[k];
+  if (document.activeElement !== $('s-workers')) $('s-workers').value = s.workers;
   $('s-ctx').checked = s.card_context;
   const name = r => { const v = s.roles[r]; return v ? v.model || 'Seçilmedi' : 'Ana modelle aynı'; };
   $('rolesum').replaceChildren(...[['main', 'Ana model'], ['block', 'Blok kontrolcü'], ['final', 'Son kontrolcü']].flatMap(([r, t]) => [el('dt', {}, t), el('dd', {}, name(r))]));
@@ -631,13 +630,13 @@ function marks() {
     i.parentElement.querySelector('[data-n]').textContent = n + ' / ' + ks.length; });
   $('t-count').textContent = picked.size + ' / ' + (tree?.tests.length || 0) + ' seçili';
 }
-for (const i of ['s-workers', 's-bworkers']) $(i).addEventListener('change', e => { const n = e.target; if (n.value) n.value = Math.min(+n.max, Math.max(+n.min, Math.round(+n.value))); });
+$('s-workers').addEventListener('change', e => { const n = e.target; if (n.value) n.value = Math.min(+n.max, Math.max(+n.min, Math.round(+n.value))); });
 async function start(demo) {
   say('s-msg'); $('start').disabled = $('demo').disabled = true;
   try {
     await saveInfo();
     if (!demo) { if (!picked.size) throw new Error('En az bir test seçin.');
-      await api('/api/settings', {workers: $('s-workers').value, block_workers: $('s-bworkers').value, card_context: $('s-ctx').checked}); }
+      await api('/api/settings', {workers: $('s-workers').value, card_context: $('s-ctx').checked}); }
     const body = demo ? {demo: true} : {card, tests: [...picked], force: $('s-force').checked};
     try { await api('/api/start', body); }
     catch (e) { if (!e.manual) throw e; if (!confirm(e.message + ' Devam edilsin mi?')) { $('start').disabled = $('demo').disabled = false; return; } await api('/api/start', {...body, drop_manual: true}); }

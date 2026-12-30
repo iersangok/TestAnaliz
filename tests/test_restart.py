@@ -33,7 +33,7 @@ def fast(monkeypatch):
 def go(tmp_path, monkeypatch, model):
     """go(...): motoru canli olaylarla calistirir. go.ask(key): ekrandaki Yeniden baslat."""
     run = tmp_path / 'kosu'
-    monkeypatch.setattr(runner, 'load_cfg', lambda: {'test_workers': 2, 'block_workers': 2})
+    monkeypatch.setattr(runner, 'load_cfg', lambda: {'test_workers': 2})
     monkeypatch.setenv('TESTANALIZ_EVENTS', str(run / 'events.jsonl'))
 
     monkeypatch.setenv('TESTANALIZ_OUTPUT', str(tmp_path / 'cikti'))

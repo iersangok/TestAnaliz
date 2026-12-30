@@ -89,31 +89,35 @@ def test_failed_test_does_not_shift_the_blocks_after_it(go, model, monkeypatch):
     assert audits(rows) == ['2001'] and not [c for e in rows if e['type'] == 'blocks' for c in e['chunks'] if c.get('left')]
 
 
-def test_tests_and_blocks_have_separate_limits(go, model, monkeypatch):
-    monkeypatch.setattr(runner, 'load_cfg', lambda: {'test_workers': 2, 'block_workers': 1})
-    lock, now, peak = threading.Lock(), {'analist': 0, 'blok': 0}, {'analist': 0, 'blok': 0}
+def test_one_number_limits_every_agent(go, model, monkeypatch):
+    monkeypatch.setattr(runner, 'load_cfg', lambda: {'test_workers': 3})
+    lock, now, peak = threading.Lock(), [0], [0]
 
     def chat(cfg, messages, **kw):
-        kind = {'# A': 'analist', '# V': 'analist', '# B': 'blok'}.get(messages[0]['content'][:3])
-        if kind:
-            with lock:
-                now[kind] += 1
-                peak[kind] = max(peak[kind], now[kind])
-            time.sleep(.05)
+        with lock:
+            now[0] += 1
+            peak[0] = max(peak[0], now[0])
+        time.sleep(.03)
         try:
             return model(cfg, messages, **kw)
         finally:
-            if kind:
-                with lock:
-                    now[kind] -= 1
+            with lock:
+                now[0] -= 1
     monkeypatch.setattr(runner, 'chat', chat)
     _code, rows = go()
-    assert peak == {'analist': 2, 'blok': 1}
-    assert max(e['lane'] for e in rows if e['type'] == 'task' and e['kind'] in peak) <= 2       # uc kanal yeter
+    assert peak == [3] and max(e['lane'] for e in rows if e['type'] == 'task') == 2
+
+
+def test_ready_block_goes_before_the_waiting_tests(go, model, monkeypatch):
+    """Tek kanal: testleri biten blok, sirada baska test varken araya girer."""
+    monkeypatch.setattr(runner, 'load_cfg', lambda: {'test_workers': 1})
+    _code, rows = go('--tests', '1001,2001,3001')
+    assert [(e['kind'], e.get('key') or e['tests'][0]) for e in rows if e['type'] == 'task' and e['kind'] in ('analist', 'blok')] == [
+        (k, t) for t in ('1001', '2001', '3001') for k in ('analist', 'blok')]
 
 
 def test_numbers_change_while_the_run_goes_on(go, model, monkeypatch, tmp_path):
-    monkeypatch.setattr(runner, 'load_cfg', lambda: {'test_workers': 1, 'block_workers': 1})
+    monkeypatch.setattr(runner, 'load_cfg', lambda: {'test_workers': 1})
     monkeypatch.setattr(lanes, 'POLL_S', .02)
     lock, now, seen = threading.Lock(), [0], []
 
@@ -125,7 +129,7 @@ def test_numbers_change_while_the_run_goes_on(go, model, monkeypatch, tmp_path):
             seen.append(now[0])
             first = len(seen) == 1
         if first:
-            (tmp_path / 'kosu' / 'paralel.json').write_text('{"tests": 3, "blocks": 2}')
+            (tmp_path / 'kosu' / 'paralel.json').write_text('{"workers": 3}')
             until(lambda: now[0] == 3, 'yeni sayi suren kosuda gecerli olmadi')
         time.sleep(.05)
         with lock:
@@ -133,15 +137,15 @@ def test_numbers_change_while_the_run_goes_on(go, model, monkeypatch, tmp_path):
     hook(model, monkeypatch, step)
     code, rows = go()
     assert code == 0 and seen[0] == 1 and max(seen) == 3
-    assert [(e['workers'], e['block_workers']) for e in rows if e['type'] == 'lanes'] == [(3, 2)]
+    assert [e['workers'] for e in rows if e['type'] == 'lanes'] == [3]
     run = next(e for e in rows if e['type'] == 'run')
-    assert run['lanes'] and (run['workers'], run['block_workers']) == (1, 1)
+    assert run['lanes'] and run['workers'] == 1
 
 
 def test_lowered_number_does_not_cut_running_work(tmp_path, monkeypatch):
     monkeypatch.setattr(lanes, 'POLL_S', .02)
     path = tmp_path / 'paralel.json'
-    ln, lock, now, seen = lanes.Lanes(3, 3, str(path)), threading.Lock(), [0], []
+    ln, lock, now, seen = lanes.Lanes(3, str(path)), threading.Lock(), [0], []
     gate = threading.Barrier(3)
 
     def work(i):
@@ -150,20 +154,20 @@ def test_lowered_number_does_not_cut_running_work(tmp_path, monkeypatch):
             seen.append(now[0])
         if i < 3:
             gate.wait(5)
-            path.write_text('{"tests": 1, "blocks": 99}')
+            path.write_text('{"workers": 1}')
             time.sleep(.1)
         with lock:
             now[0] -= 1
         return i * 10
     assert ln.map(work, range(6)) == [0, 10, 20, 30, 40, 50]
-    assert max(seen[:3]) == 3 and set(seen[3:]) == {1} and ln.blocks == lanes.MOST
+    assert max(seen[:3]) == 3 and set(seen[3:]) == {1}
 
 
-@pytest.mark.parametrize('text', ['', '{', '[]', '{"tests": "x", "blocks": 1}', '{"tests": 2}'])
+@pytest.mark.parametrize('text', ['', '{', '[]', '{"workers": "x"}', '{"tests": 2}'])
 def test_broken_file_keeps_the_numbers(tmp_path, text):
     (tmp_path / 'p.json').write_text(text)
-    ln = lanes.Lanes(4, 5, str(tmp_path / 'p.json')).refresh()
-    assert (ln.tests, ln.blocks) == (4, 5)
+    ln = lanes.Lanes(4, str(tmp_path / 'p.json')).refresh()
+    assert ln.size == 4
 
 
 def test_block_can_be_restarted_while_other_tests_run(go, model, monkeypatch):

@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
-"""Kosunun paralel kanallari: ayni anda kac test ve kac blok islenir, siradaki test hangisi.
+"""Kosunun paralel kanallari: ayni anda kac is yurur, siradaki test hangisi.
 
-Iki sayi birbirinden bagimsizdir: analist/verifier isleri (duzeltmeler ve son kontrol dahil) `tests`, blok
-denetimleri `blocks` sayisini asmaz. Ekran, kosu klasorundeki `paralel.json` dosyasini degistirince yeni sayi
-hemen gecerli olur; suren isler kesilmez, sayi dusurulduyse bitenlerin yerine yenisi baslamaz.
+Tek sayi hepsini sinirlar: analist, verifier, blok kontrolcu ve son kontrol. Ekran, kosu klasorundeki `paralel.json`
+dosyasini degistirince yeni sayi hemen gecerli olur; suren isler kesilmez, sayi dusurulduyse bitenlerin yerine
+yenisi baslamaz.
 """
 import json
 import os
@@ -12,17 +12,17 @@ from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 
 import live
 
-MOST = 10               # her sayinin ust siniri (app/server.py MAX_WORKERS ile ayni)
+MOST = 10               # ust sinir (app/server.py MAX_WORKERS ile ayni)
 POLL_S = 1
 
 
 class Lanes:
-    def __init__(self, tests=6, blocks=6, path=None):
-        self.tests, self.blocks, self.path = max(1, int(tests)), max(1, int(blocks)), path
+    def __init__(self, size=6, path=None):
+        self.size, self.path = max(1, int(size)), path
         self.stamp, self.used, self.lock = None, set(), threading.Lock()
 
     def refresh(self):
-        """Ekrandan gelen yeni sayilari okur. Dosya yoksa veya bozuksa eldeki sayilar surer."""
+        """Ekrandan gelen yeni sayiyi okur. Dosya yoksa veya bozuksa eldeki sayi surer."""
         if not self.path:
             return self
         try:
@@ -31,18 +31,18 @@ class Lanes:
                 return self
             with open(self.path, encoding='utf-8') as f:
                 new = json.load(f)
-            tests, blocks = (min(MOST, max(1, int(new[k]))) for k in ('tests', 'blocks'))
+            size = min(MOST, max(1, int(new['workers'])))
         except (OSError, ValueError, KeyError, TypeError):
             return self
         self.stamp = stamp
-        if (tests, blocks) != (self.tests, self.blocks):
-            self.tests, self.blocks = tests, blocks
-            live.emit('lanes', workers=tests, block_workers=blocks)
+        if size != self.size:
+            self.size = size
+            live.emit('lanes', workers=size)
         return self
 
     def pool(self):
-        """Sayilar sonradan artabilir; ayni anda kac is verilecegine cagiran bakar."""
-        return ThreadPoolExecutor(max_workers=max(self.tests, MOST) + max(self.blocks, MOST))
+        """Sayi sonradan artabilir; ayni anda kac is verilecegine cagiran bakar."""
+        return ThreadPoolExecutor(max_workers=max(self.size, MOST))
 
     def on(self, fn, *args, **kw):
         """fn'i en kucuk numarali bos kanalda calisir gosterir (ekrandaki satir)."""
@@ -57,12 +57,12 @@ class Lanes:
                 self.used.discard(n)
 
     def map(self, fn, items):
-        """fn(oge) sonuclari, ogelerin sirasiyla; ayni anda en cok `tests` tanesi calisir."""
+        """fn(oge) sonuclari, ogelerin sirasiyla; ayni anda en cok `size` tanesi calisir."""
         items, out, running = list(items), {}, {}
         with self.pool() as ex:
             while len(out) < len(items):
                 self.refresh()
-                while len(out) + len(running) < len(items) and len(running) < self.tests:
+                while len(out) + len(running) < len(items) and len(running) < self.size:
                     i = len(out) + len(running)
                     running[ex.submit(self.on, fn, items[i])] = i
                 for fut in wait(running, timeout=POLL_S if self.path else None, return_when=FIRST_COMPLETED).done:
@@ -97,17 +97,18 @@ class TestQueue:
         if key not in self.busy:
             self.todo = [key] + [k for k in self.todo if k != key]
 
-    def take(self, blocked=()):
-        """Siradaki test: (anahtar, calistirilacak is). blocked: su an dokunulmayacak testler."""
-        for key in self.todo:
-            if key not in blocked:
+    def take(self, blocked=(), urgent=False):
+        """Siradaki test: (anahtar, calistirilacak is). blocked: su an dokunulmayacak testler.
+        urgent: yalniz yeniden baslatilanlar."""
+        for key in list(self.todo):
+            if key not in blocked and (key in self.redo or not urgent):
                 self.todo.remove(key)
                 again = key in self.redo
                 (self.fresh.add if again else self.fresh.discard)(key)
                 self.redo.discard(key)
                 self.busy.add(key)
                 return key, lambda: self.run(key, restart=again)
-        for key in () if self.todo else self.lost:
+        for key in () if self.todo or urgent else self.lost:
             if key not in blocked:
                 self.lost.remove(key)
                 self.retried.add(key)
@@ -139,7 +140,7 @@ def analyze(queue, lanes, restarts):
     with lanes.pool() as ex:
         while queue.left:
             lanes.refresh()
-            while len(running) < lanes.tests:
+            while len(running) < lanes.size:
                 job = queue.take()
                 if not job:
                     break

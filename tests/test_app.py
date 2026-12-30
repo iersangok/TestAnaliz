@@ -405,14 +405,14 @@ def test_six_tests_at_once_unless_saved_otherwise(ui, tmp_path, monkeypatch):
 
 
 def test_at_most_ten_run_at_once(ui):
-    ui('/api/settings', {'workers': 50, 'block_workers': 11})
+    ui('/api/settings', {'workers': 50})
     s = ui('/api/state')[1]['settings']
-    assert (s['workers'], s['block_workers']) == (10, 10)
+    assert s['workers'] == 10
     keystore.write_json('settings.json', dict(server.settings(), workers=64, block_workers=3))    # eski kayit
     env = server._run_env(server.settings(), True, 1)
-    assert (env['TEST_WORKERS'], env['BLOCK_WORKERS']) == ('10', '3')
+    assert env['TEST_WORKERS'] == '10' and 'block_workers' not in server.settings()
     page = open(server.os.path.join(server.STATIC, 'index.html'), encoding='utf-8').read()
-    assert page.count('min="1" max="%d"' % server.MAX_WORKERS) == 2
+    assert page.count('min="1" max="%d"' % server.MAX_WORKERS) == 1
 
 
 def test_latest_run_is_right_when_two_start_in_the_same_second(ui, monkeypatch):
@@ -580,13 +580,13 @@ def test_screen_knows_when_a_result_used_other_info_or_model(ui, tmp_path, monke
 
 
 def test_parallel_numbers_change_during_the_run(ui, monkeypatch, tmp_path):
-    assert ui('/api/lanes', {'id': 'yok', 'workers': 2, 'block_workers': 2})[0] == 404
+    assert ui('/api/lanes', {'id': 'yok', 'workers': 2})[0] == 404
     monkeypatch.setattr(server.demo_model, 'SPEED', 10)
     rid = ui('/api/start', {'demo': True})[1]['id']
-    assert ui('/api/lanes', {'id': rid, 'workers': 'x', 'block_workers': 2})[0] == 400
-    assert ui('/api/lanes', {'id': rid, 'workers': 3, 'block_workers': 99}) == (200, {'workers': 3, 'block_workers': 10})
+    assert ui('/api/lanes', {'id': rid, 'workers': 'x'})[0] == 400
+    assert ui('/api/lanes', {'id': rid, 'workers': 3}) == (200, {'workers': 3})
     s = ui('/api/state')[1]['settings']
-    assert (s['workers'], s['block_workers']) == (3, 10)
+    assert s['workers'] == 3
     rows = _follow(ui, rid)
-    assert [(e['workers'], e['block_workers']) for e in rows if e['type'] == 'lanes'] == [(3, 10)] and rows[-1]['code'] == 0
-    assert ui('/api/lanes', {'id': rid, 'workers': 3, 'block_workers': 3})[0] == 409
+    assert [e['workers'] for e in rows if e['type'] == 'lanes'] == [3] and rows[-1]['code'] == 0
+    assert ui('/api/lanes', {'id': rid, 'workers': 3})[0] == 409

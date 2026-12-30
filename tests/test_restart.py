@@ -591,7 +591,7 @@ def test_restarted_block_is_hotter_until_it_succeeds(go, model, monkeypatch, dur
         go('--tests', '3001', '--restart-block', '3001')
     assert heat(model, 'blok') == [1.0]         # hata alan ilk cagri sayilmaz
     go('--tests', '3001', '--restart', '3001')
-    assert heat(model, 'blok') == [1.0, 0.6]
+    assert heat(model, 'blok') == [1.0, 0.6, 0.6]       # once kisa, sonra tam denetim
 
 
 def test_restarted_check_of_a_fix_is_hotter(go, model, monkeypatch):

@@ -66,6 +66,10 @@
   <section class="scope">
     <div class="scopehead">
       <h2>Paralel kanallar</h2>
+      <div id="lanesel" class="lanesel" hidden title="Aynı anda çalışan sayısı. Hemen geçerli olur. Azaltırsanız çalışan işler kesilmez; bitenlerin yerine yenisi başlamaz.">
+        <span role="group" aria-label="Aynı anda analiz edilen test">Test <button data-lane="workers" data-d="-1" aria-label="Test sayısını azalt">−</button><b id="ln-workers" class="num" role="status"></b><button data-lane="workers" data-d="1" aria-label="Test sayısını artır">+</button></span>
+        <span role="group" aria-label="Aynı anda denetlenen blok">Blok <button data-lane="block_workers" data-d="-1" aria-label="Blok sayısını azalt">−</button><b id="ln-block_workers" class="num" role="status"></b><button data-lane="block_workers" data-d="1" aria-label="Blok sayısını artır">+</button></span>
+      </div>
       <div id="legend" class="legend"></div>
       <div class="pan"><button id="p-now" hidden></button><button id="p-back" aria-label="Geçmişe kaydır" title="Geçmişe kaydır">◀</button><button id="p-fwd" aria-label="İleri kaydır" title="İleri kaydır">▶</button></div>
       <label>Zaman / bölme <select id="div">

@@ -338,6 +338,8 @@ def _main():
 
             def run(key, restart=True, retry=False):
                 force = args.force
+                if renew is not None:       # kosu surerken yeniden baslatilan testin blogu da denetlenir
+                    renew.add(key)
                 if force and not restart:
                     now = agentic.saved_at(card, key)
                     if not retry:

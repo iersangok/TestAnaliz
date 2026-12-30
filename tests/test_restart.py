@@ -700,3 +700,30 @@ def test_verifier_request_without_a_running_verifier_is_dropped(go, model, monke
     code, rows = go('--tests', '2003')
     assert code == 0 and all(e['late'] for e in rows if e['type'] == 'restart_verifier')
     assert model.count('verifier') == model.count('analist') == 1
+
+
+def test_blocks_are_told_before_the_tests_and_can_be_asked_then(go, model, monkeypatch):
+    """Durdurulan kosudan sonra tek test yeniden baslatilir: ekran bloklari hemen gosterir. Test islenirken istenen
+    blok ile o sirada yeniden baslatilan testin blogu da denetlenir; istenmeyen blok denetlenmez."""
+    keys = ['--tests', '1001,1002,2001,2002,3001']
+    go(*keys, '--no-block-controller')
+    go(*keys, '--restart-block', '2001')
+    plan = next(e for e in go(*keys, '--restart', '2001', '--no-block-controller')[1] if e['type'] == 'audit_plan')
+    assert [(c['family'][:4], c['state'], c.get('left')) for c in plan['blocks']] == [
+        ('1000', 'atlanir', 'yok'), ('2000', 'yenilenir', None), ('3000', 'atlanir', 'yok')]
+
+    def ask(kind, user):
+        if kind == 'analist' and 'TEST=2001' in user:
+            for x in asks:
+                go.ask(x)
+            time.sleep(.3)
+    hook(model, monkeypatch, ask)
+    asks = ['blok@1001']
+    rows = go(*keys, '--restart', '2001')[1]
+    assert {e['tests'][0] for e in rows if e['type'] == 'block' and not e['cached']} == {'1001', '2001'}
+    assert [c.get('left') for e in rows if e['type'] == 'blocks' for c in e['chunks']] == [None, None, 'yok']
+    asks = ['3001']
+    rows = go(*keys, '--restart', '2001')[1]
+    plan = next(e for e in rows if e['type'] == 'audit_plan')['blocks']
+    assert (plan[0]['state'], plan[0]['found']) == ('kayitli', 0)
+    assert '3001' in {e['tests'][0] for e in rows if e['type'] == 'block' and not e['cached']}

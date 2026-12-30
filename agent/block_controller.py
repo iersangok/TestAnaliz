@@ -737,19 +737,25 @@ def _chunk_descs(card, chunk_size, family_filter, only_keys=None, coming=()):
 
 def plan(card, only_keys, coming, renew=None):
     """Blok asamasi baslamadan: hangi blogun kayitli denetimi kullanilacak? Hicbir sey yazmaz.
-    coming: bu kosuda analiz edilecek testler {anahtar: beklenen kayit}; kayitta yalniz _result_sig alanlari bulunur."""
+    coming: bu kosuda analiz edilecek testler {anahtar: beklenen kayit}; kayitta yalniz _result_sig alanlari bulunur.
+    Ekran bloklari asama baslamadan da bu bilgiyle gosterir: found kayitli bulgu sayisi, left denetlenmeyecek blogun durumu."""
     out = []
     for d in _chunk_descs(card, CHUNK, None, only_keys, coming):
         olds = [r for r in (_load_json(d['fpath']), _load_json(d['legacy_path'])) if isinstance(r, dict)]
         for r in olds:
             _normalize_loaded(card, r)
-        if any(_reusable(card, d, r, coming) for r in olds):
-            state = 'kayitli'
-        elif renew is not None and not set(d['sub']) & set(renew):
-            state = 'atlanir'
+        row, skipped = {'family': d['fam'], 'tests': d['sub']}, renew is not None and not set(d['sub']) & set(renew)
+        good = next((r for r in olds if _reusable(card, d, r, coming)), None)
+        if good:
+            row.update(state='kayitli', found=len(good.get('findings') or []))
+            if good.get('check') and skipped:       # onceki kosuda yapilamayan kisa kontrol; bkz. audit_card
+                row['check_error'] = good.get('check_error') or 'analiz kapandığı için yapılmadı'
+        elif skipped:
+            error = olds[0].get('error') if olds and list(olds[0].get('tests') or []) == d['sub'] else None
+            row.update(state='atlanir', left='hata' if error else 'eski' if olds else 'yok', error=error)
         else:
-            state = 'yenilenir' if olds else 'yeni'
-        out.append({'tests': d['sub'], 'state': state})
+            row['state'] = 'yenilenir' if olds else 'yeni'
+        out.append(row)
     return out
 
 
@@ -1145,6 +1151,8 @@ def audit_card(card, cfg, chunk_size=CHUNK, escalate=True, family_filter=None,
         bitmisse yeniden yapilmaz."""
         auditing = {v for kind, v in running.values() if kind in PART}
         for key in reversed(restarts.take_blocks()):    # her biri basa eklenir: toplu istek sirasiyla islensin
+            if renew is not None:
+                renew.add(key)
             idx = owner.get(key)
             if idx in auditing:
                 if not live.abort(descs[idx]['fname']):     # tam bitti veya baslamak uzere: sonraki turda bakilir

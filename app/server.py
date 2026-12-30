@@ -597,6 +597,21 @@ def _approve(card, job, demo):
     return {'status': t['status']}
 
 
+def set_lanes(d):
+    """Suren kosunun paralel sayilari: motor dosyayi saniyede bir okur (agent/lanes.py). Sonraki analizde de gecerlidir."""
+    rid = safe(d.get('id'), 'koşu')
+    try:
+        new = {k: min(MAX_WORKERS, max(1, int(d.get(k)))) for k in ('workers', 'block_workers')}
+    except (TypeError, ValueError):
+        raise Bad('Paralel sayısı sayı olmalı.') from None
+    if not run_info(rid)['alive']:
+        raise Bad('Analiz bitti; sayıyı Yeni analiz ekranından değiştirebilirsiniz.', 409)
+    keystore.write_json(os.path.join(runs_dir(), rid, 'paralel.json'),
+                        {'tests': new['workers'], 'blocks': new['block_workers']})
+    save_settings(new)
+    return new
+
+
 def stop_run(rid):
     if not run_info(rid)['alive']:
         return {}
@@ -819,6 +834,7 @@ class Handler(BaseHTTPRequestHandler):
               '/api/start': lambda: start_run(d, port),
               '/api/restart': lambda: restart_test(d, port),
               '/api/manual': lambda: by_hand(d, port),
+              '/api/lanes': lambda: set_lanes(d),
               '/api/stop': lambda: stop_run(safe(d.get('id'), 'koşu'))}.get(self.path)
         if not fn:
             raise Bad('Bulunamadı.', 404)

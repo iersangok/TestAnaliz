@@ -450,12 +450,22 @@ def analyst(card, test, occurrence, cfg, feedback=None, previous=None, thinking=
     return analysis, cc, ledger
 
 
+def replace(tmp, path):
+    """Windows, arayuz dosyayi o anda okuyorsa degistirmeye izin vermez: kisa sure yeniden denenir."""
+    for _ in range(40):
+        try:
+            return os.replace(tmp, path)
+        except PermissionError:
+            time.sleep(.05)
+    os.replace(tmp, path)
+
+
 def _write_json(path, obj):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = path + '.tmp'
     with open(tmp, 'w', encoding='utf-8') as f:
         json.dump(obj, f, ensure_ascii=False, indent=1)
-    os.replace(tmp, path)
+    replace(tmp, path)
 
 
 def _analyst_prompt(card, cc, cfg, feedback, previous):
@@ -1644,11 +1654,13 @@ def _op_area(a):
     return _OP_AREAS.get(k, str(a or ''))
 
 
-def render(card, syn, results, validation=None):
+def render(card, syn, results, validation=None, note=''):
     op = _op_for(card)
     lines = ['# %s — Agentic Test Analizi (AI API worker)' % card, '']
     lines.append('**Kaynaklar:** analyzedschems + test programı (full.json); '
                  'test analizi AI API worker tarafından, kanıt paketi + akıllı verifier ile üretildi.')
+    if note:
+        lines += ['', '**%s**' % note]
     lines.append('')
     lines.append('## 1. Temel Kavramlar — Kartın Çalışma Mantığı')
     lines.append(op(syn.get('working_logic_md')) or '_uretilmedi_')

@@ -596,3 +596,45 @@ def test_parallel_numbers_change_during_the_run(ui, monkeypatch, tmp_path):
     rows = _follow(ui, rid)
     assert [e['workers'] for e in rows if e['type'] == 'lanes'] == [3] and rows[-1]['code'] == 0
     assert ui('/api/lanes', {'id': rid, 'workers': 3})[0] == 409
+
+
+def test_stopped_run_shows_and_downloads_the_current_results(ui):
+    """Rapor yalniz kosunun sonunda yazilir; yarida kalan kosuda ekran ve indirilen dosya kayitli sonuclardan gelir."""
+    q = '?card=90000001&demo=1'
+    _follow(ui, ui('/api/start', {'demo': True})[1]['id'])
+    official = server._report('90000001', True)
+    before = open(official, encoding='utf-8').read()
+    assert server.current_report('90000001', True) == official
+    assert server.download('90000001', 'json', True)[0] == 'agentic_90000001.json'
+    path = os.path.join(server.DEMO_OUTPUT, 'results', '90000001', '2003.json')
+    r = json.load(open(path, encoding='utf-8'))
+    r['analysis']['q3'], r['at'] = 'Yeni amaç.', '2099-01-01 00:00:00'
+    for p in (path, path.replace(os.sep + 'results' + os.sep, os.sep + 'cache' + os.sep)):
+        json.dump(r, open(p, 'w', encoding='utf-8'))
+    doc = ui('/api/report' + q)[1]
+    t = next(t for t in doc['tests'] if t['key'] == '2003')
+    assert t['analysis']['q3'] == 'Yeni amaç.' and t['status'] == 'onayli' and not doc['handoff']['ready']
+    assert doc['final_control']['note'] and '2003' in doc['final_control']['unread_tests']
+    name, body = server.download('90000001', 'json', True)
+    assert name == 'agentic_90000001_son_kontrol_eksik.json' and json.loads(body) == doc
+    assert 'Son kontrol tamamlanmadı' in server.download('90000001', 'md', True)[1].decode('utf-8')
+    assert ui('/api/report' + q)[1]['generated_at'] == doc['generated_at']         # degisiklik yoksa yeniden uretilmez
+    # incele varken aktarma kapali, guncel JSON yine iner
+    r['verifier'] = {'pass': False, 'issues': [{'severity': 'major', 'message': 'hata'}]}
+    json.dump(r, open(path, 'w', encoding='utf-8'))
+    body = json.loads(server.download('90000001', 'json', True)[1])
+    assert body['counts']['needs_review'] == 1 and not body['handoff']['ready']
+    assert '1 test incelenmeli.' in body['handoff']['reasons']
+    # motorun raporu durur: blok ve son kontrolun okumadigi metin duzenlemeye acilmaz
+    assert open(official, encoding='utf-8').read() == before
+    d = ui('/api/test%s&key=2003' % q)[1]
+    assert d['analysis']['q3'] == 'Yeni amaç.' and 'henüz okumadı' in d['locked']
+    assert ui('/api/test%s&key=2001' % q)[1]['locked'] == ''
+
+
+def test_results_open_before_the_first_report(ui):
+    rid = ui('/api/start', {'demo': True})[1]['id']
+    assert ui('/api/report?card=90000001&demo=1')[0] == 404
+    _follow(ui, rid)
+    os.remove(server._report('90000001', True))
+    assert ui('/api/report?card=90000001&demo=1')[1]['counts'] == {'tests': 10, 'needs_review': 0, 'missing': 0}

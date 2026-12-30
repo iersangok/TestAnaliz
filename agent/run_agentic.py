@@ -215,6 +215,9 @@ def _main():
     ap.add_argument('--no-info', action='store_true', help='MessagePopup/CallExecutable atla')
     ap.add_argument('--max-tests', type=int, default=0, help='bu calismada kosulacak yeni test ust siniri')
     ap.add_argument('--render-only', action='store_true', help='cache/resultstan yeniden render et')
+    ap.add_argument('--preview', default=None, metavar='KLASOR',
+                    help='hicbir model calistirmadan, kayitli sonuclarin su anki raporunu bu klasore yazar; '
+                         'docs/analysis altindaki rapora dokunmaz')
     ap.add_argument('--no-render', action='store_true', help='kosum sonunda md render etme (paralel kosum)')
     ap.add_argument('--force', action='store_true')
     ap.add_argument('--restart', default=None,
@@ -245,6 +248,8 @@ def _main():
                     action='store_true',
                     help='geriye uyumluluk; Blok Denetleyici artik varsayilan aciktir')
     args = ap.parse_args()
+    if args.preview:
+        args.render_only, args.no_validate, agentic.DOCS = True, True, args.preview
 
     cards = [c.strip() for c in args.cards.split(',') if c.strip()]
     cfg = {} if args.render_only else runner.load_cfg()   # rapor yenilemek API istemez
@@ -254,7 +259,7 @@ def _main():
     if args.no_neighbors:
         cfg['neighbors'] = False
     opts = cfg
-    if args.render_only and args.manual:
+    if args.render_only and (args.manual or args.preview):
         try:
             opts = runner.load_cfg()        # baglam secenekleri kosudakiyle ayni olsun; yoksa kayitlar eski gorunur
         except (Exception, SystemExit):

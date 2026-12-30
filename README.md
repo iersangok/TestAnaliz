@@ -490,6 +490,10 @@ internet gerekmez; uygulama yalnız bu bilgisayardan açılır.
   yerinde yenilenir. Testler gruplu listelenir: grup adına her basış grubu açar veya kapatır ve grup başlığının kendi
   sayfasını gösterir; düğmeleri diğer testlerle aynıdır. Başka bir kartın analizi sürerken düğmeler kapalıdır. "Kart Hata Bulma Asistanına aktar" yalnız bütün testler onaylı,
   blok kontrolcü ve son kontrol tamamlanmışsa açılır (`handoff` alanı). O uygulama henüz bağlı değildir.
+- **Yarıda kalan koşuda Sonuçlar:** motor raporu koşunun sonunda yazar. Koşu sürerken veya durdurulduysa ekran ve indirilen JSON / Markdown,
+  hiçbir model çalıştırılmadan kayıtlı sonuçların o anki hâlinden üretilir (`--preview`, `output/agent/guncel/`). Son kontrol
+  tamamlanmamışsa ekranda sarı yazar, dosya adı `_son_kontrol_eksik` ile biter; JSON'da `final_control.reviewed` `false` olur,
+  `final_control.note` ve `unread_tests` okunmayan testleri söyler. Düzenle ve Onayla yine blok ve son kontrolün okuduğu metinde açılır.
 - **Durdur:** biten turlar kayıtlı kalır, yeniden başlatınca kaldığı yerden devam eder.
 
 API anahtarı Windows'ta kullanıcı hesabına şifreli olarak `%APPDATA%\KartAI\TestAnaliz` altında saklanır; repoya,

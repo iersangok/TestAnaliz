@@ -69,7 +69,7 @@ def _save_json(path, obj):
     tmp = path + '.tmp'
     with io.open(tmp, 'w', encoding='utf-8') as f:
         json.dump(obj, f, ensure_ascii=False, indent=1)
-    os.replace(tmp, path)
+    agentic.replace(tmp, path)
 
 
 def _load_json(path):

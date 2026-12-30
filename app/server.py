@@ -46,7 +46,7 @@ DEFAULTS = {'connections': [], 'workers': 6, 'card_context': True,
             'timeouts': {'main': 900, 'block': 14400, 'final': 900},
             'roles': {'main': {'conn': '', 'model': ''}, 'block': None, 'final': None}}
 _proc = {}              # run id -> Popen (bu sunucunun baslattiklari)
-_start_lock, _data_lock = threading.Lock(), threading.Lock()
+_start_lock, _data_lock, _preview_lock = threading.Lock(), threading.Lock(), threading.Lock()
 
 
 class Bad(Exception):
@@ -229,7 +229,7 @@ def cards():
                 err = ''
             except FileNotFoundError as e:
                 err = 'Şematik analiz dosyası eksik.' if 'yok' in str(e) else str(e)
-            out.append({'card': card, 'error': err, 'report': os.path.exists(_report(card, False))})
+            out.append({'card': card, 'error': err, 'report': os.path.exists(_report(card, False)) or bool(_changed(card, False))})
     return out
 
 
@@ -533,10 +533,12 @@ def _why_locked(r, rep):
     return ''
 
 
-def _reported(card, key, demo):
+def _reported(card, key, demo, latest=False):
+    """Testin rapordaki hali; latest: kosu yarida kaldiysa ekrandaki guncel rapordan. Yeni rapor uretmez."""
+    paths = [p for p in (_report(card, demo), latest and _report(card, demo, preview=True)) if p and os.path.exists(p)]
     try:
-        return next((t for t in report(card, demo)['tests'] if t['key'] == key), None)
-    except Bad:
+        return next((t for t in _read_report(max(paths, key=_mtime))['tests'] if t['key'] == key), None) if paths else None
+    except (OSError, ValueError):
         return None
 
 
@@ -585,7 +587,7 @@ def _approve(card, job, demo):
                            creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == 'win32' else 0)
         if p.returncode:
             raise Bad('Kaydedilemedi: %s' % (p.stderr or p.stdout).strip()[-200:], 500)
-        doc = report(card, demo)
+        doc = _read_report(_report(card, demo))
         t = next(t for t in doc['tests'] if t['key'] == job['test'])
         if cur and cur['card'] == card and cur['demo'] == demo:     # canli ekran da yeni durumu gostersin
             row = {'t': round(time.time(), 2), 'type': 'manual', 'key': job['test'], 'status': t['status'],
@@ -669,17 +671,72 @@ def _compact(rows):
 
 # ---- sonuclar ------------------------------------------------------------------------------
 
-def _report(card, demo, ext='json'):
-    base = (os.path.join(DEMO_OUTPUT, 'docs') if demo else os.path.join(ROOT, 'docs', 'analysis'))
+def _report(card, demo, ext='json', preview=False):
+    out = DEMO_OUTPUT if demo else OUTPUT
+    base = (os.path.join(out, 'guncel') if preview else os.path.join(out, 'docs') if demo
+            else os.path.join(ROOT, 'docs', 'analysis'))
     return os.path.join(base, card, 'agentic_%s.%s' % (card, ext))
+
+
+def _read_report(path):
+    with open(path, encoding='utf-8') as f:
+        return json.load(f)
+
+
+def _mtime(path):
+    try:
+        return os.stat(path).st_mtime_ns
+    except OSError:
+        return 0
+
+
+def _changed(card, demo):
+    """Test sonuclari, blok ozeti ve son kontrol kaydinin son yazilma ani. Hic sonuc yoksa 0."""
+    out = DEMO_OUTPUT if demo else OUTPUT
+    d = os.path.join(out, 'results', card)
+    tests = [_mtime(os.path.join(d, f)) for f in (os.listdir(d) if os.path.isdir(d) else []) if f.endswith('.json')]
+    return max(tests + [_mtime(os.path.join(out, 'block_controller', 'block_controller_summary_%s.json' % card)),
+                        _mtime(os.path.join(out, 'cache', card, '_final_control.json'))]) if tests else 0
+
+
+def current_report(card, demo):
+    """Guncel raporun yolu. Motor raporu kosunun sonunda yazar; kosu suruyorsa veya yarida kaldiysa ayni rapor
+    kayitli sonuclardan, model calistirmadan ayri bir klasore uretilir. Motorun raporuna dokunulmaz: Duzenle ve
+    Onayla ona bakar (_why_locked)."""
+    path, new = _report(safe(card, 'kart numarası'), demo), _report(card, demo, preview=True)
+    with _preview_lock:
+        at = _changed(card, demo)
+        if os.path.exists(path) and _mtime(path) >= at:
+            return path
+        if not at:
+            raise Bad('Bu kart için henüz sonuç yok.', 404)
+        if _mtime(new) != at:
+            env = dict(os.environ, PYTHONIOENCODING='utf-8', PYTHONUTF8='1', TESTANALIZ_OUTPUT=DEMO_OUTPUT if demo else OUTPUT)
+            env.pop('TESTANALIZ_EVENTS', None)
+            p = subprocess.run([sys.executable, '-X', 'utf8', os.path.join(ROOT, 'agent', 'run_agentic.py'), '--cards', card,
+                                '--preview', os.path.join(DEMO_OUTPUT if demo else OUTPUT, 'guncel')], cwd=ROOT, env=env,
+                               stdin=subprocess.DEVNULL, capture_output=True, encoding='utf-8', errors='replace',
+                               creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == 'win32' else 0)
+            if p.returncode or not os.path.exists(new):
+                raise Bad('Güncel rapor hazırlanamadı: %s' % (p.stderr or p.stdout).strip()[-200:], 500)
+            os.utime(new, ns=(at, at))      # hangi kayitlardan uretildigi: biri degisince yeniden uretilir
+    return new
 
 
 def report(card, demo):
     try:
-        with open(_report(safe(card, 'kart numarası'), demo), encoding='utf-8') as f:
-            return json.load(f)
+        return _read_report(current_report(card, demo))
     except (OSError, ValueError):
-        raise Bad('Bu kart için henüz rapor yok.', 404) from None
+        raise Bad('Rapor okunamadı.', 500) from None
+
+
+def download(card, kind, demo):
+    """(dosya adi, icerik). Son kontrol eksikse dosyanin adi da bunu soyler."""
+    path = current_report(card, demo)
+    done = (_read_report(path).get('final_control') or {}).get('reviewed')
+    name = 'agentic_%s%s' % (card, '' if done else '_son_kontrol_eksik')
+    with open(path[:-len('json')] + kind, 'rb') as f:
+        return '%s.%s' % (name, kind), f.read()
 
 
 def _result(card, key, demo):
@@ -697,16 +754,17 @@ def test_result(card, key, demo):
         raise Bad('Bu testin sonucu henüz yok.', 404)
     cc, a, v = r.get('condition_card') or {}, r.get('analysis') or {}, r.get('verifier') or {}
     f, ex = cc.get('facts') or {}, cc.get('execution_step') or {}
-    rep = _reported(card, key, demo)
+    final, rep = _reported(card, key, demo), _reported(card, key, demo, latest=True)
     if rep and (rep.get('analyzed_at'), rep.get('text_version')) == (r.get('at'), r.get('edited_at')):
         a = dict(rep['analysis'], _meta=a.get('_meta'))     # son kontrolun dil duzeltmeleri de gorunsun
     else:
         rep = None
+    read = bool(final) and (final.get('analyzed_at'), final.get('text_version')) == (r.get('at'), r.get('edited_at'))
     meta, model = a.get('_meta') or {}, (settings()['roles']['main'] or {}).get('model')
     first = (r.get('edit') or {}).get('original') or {}
     return {
-            'manual': manual.marks(r), 'locked': _why_locked(r, rep), 'reasons': (rep or {}).get('review_reasons') or [],
-            'recheck': bool(r.get('edit')) and (bool(v.get('pending')) or not rep),
+            'manual': manual.marks(r), 'locked': _why_locked(r, final), 'reasons': (rep or {}).get('review_reasons') or [],
+            'recheck': bool(r.get('edit')) and (bool(v.get('pending')) or not read),
             'original': {k: x for k, x in (first.get('analysis') or {}).items() if k != '_meta'} or None,
             # sonuc hangi modelle ve hangi teste ozel bilgiyle yazildi? Eski kayitta yoksa bilinmez.
             'new_model': model if not demo and model and meta.get('model') and meta['model'] != model else '',
@@ -791,14 +849,9 @@ class Handler(BaseHTTPRequestHandler):
         if p == '/api/test':
             return self._send(test_result(q.get('card'), q.get('key'), demo))
         if p == '/api/download':
-            ext = 'md' if q.get('kind') == 'md' else 'json'
-            path = _report(safe(q.get('card'), 'kart numarası'), demo, ext)
-            if not os.path.exists(path):
-                raise Bad('Rapor yok.', 404)
-            with open(path, 'rb') as f:
-                return self._send(f.read(), 'application/octet-stream', Content_Disposition=
-                                  'attachment; filename="%s"' % os.path.basename(path).encode(
-                                      'ascii', 'replace').decode())
+            name, body = download(q.get('card'), 'md' if q.get('kind') == 'md' else 'json', demo)
+            return self._send(body, 'application/octet-stream', Content_Disposition=
+                              'attachment; filename="%s"' % name.encode('ascii', 'replace').decode())
         name = 'index.html' if p == '/' else p.lstrip('/')
         path = os.path.realpath(os.path.join(STATIC, name))
         if not path.startswith(os.path.realpath(STATIC) + os.sep) or not os.path.isfile(path):

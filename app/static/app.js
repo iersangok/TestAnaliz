@@ -491,8 +491,9 @@ function render() {
   $('h-main').textContent = S.run.card + ' - ' + a; $('h-sub').textContent = b + (S.run.demo ? ' Bu bir demo, metinler gerçek analiz değildir.' : '');
   if (view === 'results') { drawBar(); drawRedo(); }
   if (view !== 'live') return;
-  const act = (S.end || '') + S.run.id + !!S.report?.handoff?.ready; if ($('h-actions').dataset.s !== act) { $('h-actions').dataset.s = act; say('h-msg');
-    $('h-actions').replaceChildren(...(S.report && S.end ? [el('button', {class: 'primary', onclick: () => showResults(S.run.card, S.run.demo)}, 'Sonuçları aç'), handoffButton(S.report.handoff, S.run.demo, t => say('h-msg', t))] : []),
+  const act = (S.end || '') + S.run.id + !!S.report?.handoff?.ready + counts().done; if ($('h-actions').dataset.s !== act) { $('h-actions').dataset.s = act; say('h-msg');
+    $('h-actions').replaceChildren(...(S.end && (S.report || counts().done) ? [el('button', {class: 'primary', onclick: () => showResults(S.run.card, S.run.demo)}, 'Sonuçları aç')] : []),
+      ...(S.report && S.end ? [handoffButton(S.report.handoff, S.run.demo, t => say('h-msg', t))] : []),
       ...(S.end ? [el('button', {onclick: () => go('setup')}, 'Yeni analiz')] : [])); }
   drawPath(); drawPan(); drawLaneSel(); drawBar();
   const n = laneCount(), h = laneH(n); drawLanes(n, h);
@@ -821,21 +822,23 @@ function handoffButton(h, demo, tell, cls) {
       : 'Henüz aktarılmadı: Kart Hata Bulma Asistanı bu uygulamaya bağlı değil. Şimdilik Sonuçlar ekranından JSON raporunu indirebilirsiniz.')}, 'Kart Hata Bulma Asistanına aktar');
 }
 let R = {card: '', demo: false, doc: null, key: ''};
+const trDate = s => (s || '').replace(/^(\d+)-(\d+)-(\d+) (\d+:\d+).*/, '$3.$2.$1\u00a0$4');
 async function showResults(c, demo) { say('r-redo'); R = {card: c, demo, doc: null, key: ''}; go('results'); }
 /* Ekran acilinca ve bir kosu bitince cagrilir: secili test ve yazilmakta olan duzenleme yerinde kalir. */
 async function loadResults() {
   const me = R, opts = app.cards.filter(c => c.report).map(c => ({v: c.card, t: 'Kart ' + c.card}));
-  if ((S?.run.demo && S.report) || R.demo) opts.push({v: 'demo', t: 'Demo sonucu'});
+  if ((S?.run.demo && (S.report || S.end)) || R.demo) opts.push({v: 'demo', t: 'Demo sonucu'});
   if (!R.card && opts.length) { R.demo = opts[0].v === 'demo'; R.card = R.demo ? S.run.card : opts[0].v; }
   $('r-card').replaceChildren(...opts.map(o => el('option', {value: o.v, selected: o.v === (R.demo ? 'demo' : R.card)}, o.t))); $('r-card').hidden = !opts.length;
-  const empty = why => { R.doc = null; drawRedo(); closeResult(); for (const id of ['r-list', 'r-dl', 'r-handoff', 'r-over']) $(id).replaceChildren(); $('r-sum').textContent = why; };
+  const empty = why => { R.doc = null; drawRedo(); closeResult(); for (const id of ['r-list', 'r-dl', 'r-handoff', 'r-over', 'r-note']) $(id).replaceChildren(); $('r-sum').textContent = why; };
   if (!R.card) return empty('Henüz rapor yok. Bir analiz bitince burada açılır.');
   if (!R.doc) empty('');
   const q = 'card=' + encodeURIComponent(R.card) + (R.demo ? '&demo=1' : ''); let doc;
   try { doc = await api('/api/report?' + q); } catch (e) { if (me === R) empty(e.message); return; }
   if (me !== R || view !== 'results') return;     // bu arada baska kart veya ekran secilmis olabilir
   R.doc = doc; say('r-redo'); drawRedo();
-  const n = R.doc.counts; $('r-sum').textContent = n.tests + ' test, ' + n.needs_review + ' incelenecek' + (n.missing ? ', ' + n.missing + ' analiz edilmedi' : '') + '. ' + R.doc.generated_at;
+  const n = R.doc.counts; $('r-sum').textContent = n.tests + ' test, ' + n.needs_review + ' incelenecek' + (n.missing ? ', ' + n.missing + ' analiz edilmedi' : '') + '. ' + trDate(R.doc.generated_at);
+  $('r-note').textContent = R.doc.final_control?.note || '';
   if (!window.TA_API) $('r-dl').replaceChildren(...['json', 'md'].map(k => el('a', {href: '/api/download?kind=' + k + '&' + q}, k === 'json' ? 'JSON indir' : 'Markdown indir')));
   const h = R.doc.handoff || {ready: false, reasons: ['Bu rapor eski sürümle yazılmış; analizi yeniden çalıştırın.']}, note = el('p', {class: 'msg', role: 'status'});
   $('r-handoff').replaceChildren(handoffButton(h, R.demo, t => { note.textContent = t; }, 'neon'), note,
@@ -870,7 +873,7 @@ function drawList() {
         if (h && h.key !== R.key) pick(h.key); else drawList();
         [...document.querySelectorAll('#r-list summary')].find(x => x.dataset.g === g)?.focus(); };
       return el('details', {open: isOpen},
-        el('summary', {'data-g': g, 'aria-current': h && h.key === R.key ? 'true' : null, onclick: press}, g, el('span', {class: 'num'}, [ts.length && ts.length + ' test', bad && ' '].filter(Boolean).join(','), bad ? el('b', {}, bad + ' incele') : null)), ts.map(row)); }),
+        el('summary', {'data-g': g, 'aria-current': h && h.key === R.key ? 'true' : null, onclick: press}, el('span', {class: 'gname'}, g), el('span', {class: 'num'}, [ts.length && ts.length + ' test', bad && ' '].filter(Boolean).join(','), bad ? el('b', {}, bad + ' incele') : null)), ts.map(row)); }),
     shown.length ? '' : el('p', {class: 'muted'}, 'Eşleşen test yok.'));
   $('r-list').scrollTop = top;
 }

@@ -577,3 +577,16 @@ def test_screen_knows_when_a_result_used_other_info_or_model(ui, tmp_path, monke
     server.card_info.save('90000001', 'U1 dizilmiyor', '2003')
     assert look(dict(meta, model='yeni')) == ('', True, True)
     assert look({}) == ('', False, True)            # eski kayit: bilinmiyor
+
+
+def test_parallel_numbers_change_during_the_run(ui, monkeypatch, tmp_path):
+    assert ui('/api/lanes', {'id': 'yok', 'workers': 2, 'block_workers': 2})[0] == 404
+    monkeypatch.setattr(server.demo_model, 'SPEED', 10)
+    rid = ui('/api/start', {'demo': True})[1]['id']
+    assert ui('/api/lanes', {'id': rid, 'workers': 'x', 'block_workers': 2})[0] == 400
+    assert ui('/api/lanes', {'id': rid, 'workers': 3, 'block_workers': 99}) == (200, {'workers': 3, 'block_workers': 10})
+    s = ui('/api/state')[1]['settings']
+    assert (s['workers'], s['block_workers']) == (3, 10)
+    rows = _follow(ui, rid)
+    assert [(e['workers'], e['block_workers']) for e in rows if e['type'] == 'lanes'] == [(3, 10)] and rows[-1]['code'] == 0
+    assert ui('/api/lanes', {'id': rid, 'workers': 3, 'block_workers': 3})[0] == 409

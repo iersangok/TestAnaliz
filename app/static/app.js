@@ -255,11 +255,12 @@ function drawLaneSel() {
 }
 $('lanesel').addEventListener('click', e => { const b = e.target.closest('[data-lane]'); if (!b) return;
   const id = S.run.id, k = b.dataset.lane; lanesWant ??= {workers: S.info.workers, block_workers: S.info.block_workers}; lanesWant[k] += +b.dataset.d;
-  drawLaneSel(); clearTimeout(lanesTimer); lanesTimer = setTimeout(async () => { const want = lanesWant;
+  drawLaneSel(); clearTimeout(lanesTimer); lanesTimer = setTimeout(async () => { const want = {...lanesWant};
     try { const r = await api('/api/lanes', {id, ...want}, 10000); if (S.run.id === id) Object.assign(S.info, r); Object.assign(app.settings, r);
       for (const [i, n] of [['s-workers', 'workers'], ['s-bworkers', 'block_workers']]) $(i).value = r[n]; say('h-msg'); }
     catch (x) { say('h-msg', 'Paralel sayısı değiştirilemedi: ' + x.message, 'err'); }
-    if (lanesWant === want) lanesWant = null; drawLaneSel(); }, 500); });
+    if (lanesWant && lanesWant.workers === want.workers && lanesWant.block_workers === want.block_workers) lanesWant = null;     // bu arada yeniden basilmadiysa
+    drawLaneSel(); }, 500); });
 function laneCount() {
   const i = S.info || {}, c = counts(), stage = {test: Math.min(i.workers || 1, Math.max(1, c.all - c.cached - c.none)),
     blok: Math.min(i.block_workers || 1, S.chunks.length || 1), son: 1}[S.stage] || 1;

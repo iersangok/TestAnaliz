@@ -209,13 +209,21 @@ yönlendirmedir.
 Tüm testler ve Blok Denetleyici bittikten sonra çalışır:
 
 - Eksik, girdisi değişmiş veya denetimden geçmemiş testleri `incele` olarak işaretler.
-- AI, testleri yürütme sırasıyla 20'lik parçalarda birlikte okur. Çelişki bulduğu testi analiste
-  bir kez geri gönderir, dil hatalarını düzeltir. Sayı, birim, malzeme, ağ veya olumsuzluk
-  değiştiren düzeltme uygulanmaz, `rejected_edits` altında raporlanır.
+- AI, testleri yürütme sırasıyla 20'lik parçalarda birlikte okur, dil hatalarını düzeltir. Bulgusu önce testin blok
+  kontrolcüsüne gider (`agent/verdicts.py`): o tam metne, limite, cihaz durumuna ve şemaya bakıp "yanlış", "doğru" veya "kanıt
+  yetersiz" der. Yalnız "yanlış" dediği test analiste gider; analist ve verifier gerekçeyi de görür. Öbür kararlarda son kontrol
+  vazgeçer ya da yeni kanıtla bir kez daha sorar; ikinci soruda da anlaşılamazsa metin değişmez, test `incele` olur. Bulgu iki testi
+  ilgilendiriyorsa her test kendi bloğuna sorulur, hangisi yanlışsa o düzeltilir. Blok kontrolcü cevap veremezse koşu durmaz,
+  test `incele` olur; "Son kontrolcü" satırındaki Yeniden başlat yalnız cevapsız soruları yineler.
+- "Yanlış" kararını kod da denetler: gösterilen cümle metinde yoksa veya testin limitiyse karar geçersizdir ve bir kez daha
+  sorulur; belirsiz cihaz durumuna dayanan "yanlış", kanıt yetersiz sayılır.
+- Kararların sayısı `final_control.verdicts` alanında, koşu çıktısında ve `son_kontrol_ozeti.txt` dosyasındadır; kart bilgisi içermez.
+- `.env` içinde `FINAL_VIA_BLOCK=0` (veya blok kontrolcünün kapalı olması) eski akıştır: bulgu doğrudan analiste gider. Sayı, birim, malzeme, ağ veya olumsuzluk
+  değiştiren dil düzeltmesi uygulanmaz, `rejected_edits` altında raporlanır.
 - `docs/analysis/<kart>/agentic_<kart>.json` (arayüzün okuyacağı tek dosya) ve `.md` yazar.
 - Analiste düzelttirdiği testlerin bloğu rapordan önce yeniden denetlenir; blok kontrolcü eski ve yeni metni karşılaştırır.
   Blok kontrolcü de metni değiştirtirse son kontrol o bölümü bir daha okur. Son kontrol bir testi en çok bir kez geri gönderir.
-- Bulgular bütün bölümlerin okunmasını beklemez: testi okuyan bölüm bitince, boş kanal varsa test hemen analiste gider. Boş
+- Bulgular bütün bölümlerin okunmasını beklemez: testin bloğunu okuyan bölümler bitince, boş kanal varsa blok kontrolcüye hemen sorulur, onaylanan test hemen analiste gider. Boş
   kanal önce okunmamış bölüme verilir. Bölümler ortak test okumadığı için erken düzelen test başka bölümü yeniden okutmaz;
   düzeltilen testlerin blokları, hepsi bitince tek seferde denetlenir.
 - Bir test değişince yalnız onun bulunduğu 20'lik bölüm yeniden okunur.
@@ -487,6 +495,11 @@ internet gerekmez; uygulama yalnız bu bilgisayardan açılır.
   kadar kendi satırında sarı görünür; aynı test yukarıda yeşil kalır, çünkü blok kontrolcüden geçmiştir. Analiste gidince aşağıdan silinir,
   yukarıda "analiste döndü" olur. Bekleyen veya düzeltilen test varken "denetleniyor, 4 dk" yazısı da sarıdır. Koşu durdurulup sürdürülünce
   kayıtlı blokların gönderilmemiş bulguları baştan görünür. Olaylar: `final_chunks.chunks`, `final_chunk`, `sent_back`, `final_done`.
+- **Son kontrol bulgusunun iki oku:** sarı ok (son kontrolden bloğa) blok kararını ve son kontrolün cevabını bekleyen testleri,
+  kırmızı ok (bloktan analiste) onaylanıp düzeltilenleri sayar. İkisi yan yana olduğu için yalnız sayı yazar. Test numaraları blok
+  satırlarındadır: sarı kesik çerçeve ve "?" blok kararını bekler, "←" analisttedir. Olaylar: `task.decide`, `task.reply`,
+  `final_verdict`, `final_step`. "İncele" olan testin penceresinde tek satır bulgunun kaynağını söyler, altında açık kalan son sorun
+  yazar; yazışma "Ayrıntı"dadır (`review_source`, `review_issue`, `final_talk`).
 - **Blokta ve son kontrolcüde Yeniden başlat:** yalnız o denetim yapılır, testler yeniden analiz edilmez. Süren denetim
   kesilir; model hâlâ yazıyorsa önce sorulur. Son kontrolün okuduğu bölümler korunur, yalnız süren ve hata alan bölümler
   okunur. Son kontrol yarıda durduysa satır "6 / 7 blok bitti, yarım kaldı" yazar ve düğmenin adı "Sürdür" olur. Analiz bittikten sonra da çalışır: blok denetlenir, ardından son kontrol ve rapor yenilenir.

@@ -764,6 +764,7 @@ def test_result(card, key, demo):
     first = (r.get('edit') or {}).get('original') or {}
     return {
             'manual': manual.marks(r), 'locked': _why_locked(r, final), 'reasons': (rep or {}).get('review_reasons') or [],
+            **{k: (rep or {}).get(k) for k in ('review_source', 'review_issue', 'final_talk')},
             'recheck': bool(r.get('edit')) and (bool(v.get('pending')) or not read),
             'original': {k: x for k, x in (first.get('analysis') or {}).items() if k != '_meta'} or None,
             # sonuc hangi modelle ve hangi teste ozel bilgiyle yazildi? Eski kayitta yoksa bilinmez.

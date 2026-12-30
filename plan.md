@@ -210,3 +210,122 @@ döngüyü azaltması beklenir, bitireceği kesin değildir; gerçek modelle hen
 |---------|-----------|
 | Takılan verifier yok | Bu madde ve 8.3 kapanır |
 | Yine takılıyor | Dönüp duran metin örnek olarak saklanır, 8.3 (erken durdurma) yeniden ele alınır |
+
+### 8.6 Database'e aktarma, asistanı açma ve agentic.md dosyasını Sonuçlar'a ekleme
+
+**Durum:** Planlandı, kodlanmadı. Database'in ne olduğu ve asistanın nasıl açılacağı Ersan'ın
+kararını bekliyor (aşağıda "Karar bekleyenler").
+
+**İstenen:** Sonuçlar'daki tek "Kart Hata Bulma Asistanına aktar" düğmesi ikiye ayrılır:
+
+| Yer | Düğme | Ne zaman açık |
+|-----|-------|---------------|
+| Üstte | Kart Hata Bulma Database'ine Aktar | Yalnız bütün testler analiz edilmiş, hata ve "incele" kalmamışsa |
+| Altta | Kart Hata Bulma Asistanını Aç | Her zaman |
+
+Ayrıca daha önce üretilmiş bir `agentic_<kart>.md` dosyası Sonuçlar'a sonradan eklenebilir;
+testler orada görülür ve koşul sağlanıyorsa database'e oradan da aktarılır.
+
+#### Yalnız agentic.md'den analizin başarılı bittiği anlaşılıyor mu?
+
+**Bugün hayır.** 30 Aralık 2026'da demo kartla, sahte modelle denendi: blok kontrolü ve son
+kontrolü yapılmamış rapor ile aktarıma hazır raporun `.md` dosyaları birebir aynı çıktı. Bir
+testin sonucu silinince `.md` bunu hiç söylemedi.
+
+| Bilgi | `.md` | `.json` |
+|-------|-------|---------|
+| Analiz edilmiş testin "incele" nedeni | Var ("İnceleme gerekli") | Var |
+| Analizi hata alan test | Var ("Analiz alınamadı") | Var |
+| Elle düzenleme ve onay | Var | Var |
+| Hiç analiz edilmemiş testler | **Yok** | Var (`missing_tests`) |
+| Kartta toplam kaç test olması gerektiği | **Yok** | Var (`counts`: analiz edilen + eksik) |
+| Blok kontrolü bütün testleri okudu mu | **Yok** | Yalnız sonucu (`handoff`) |
+| Son kontrol tamamlandı mı | **Yok** | Var (`final_control.reviewed`) |
+| Genel sonuç: aktarılabilir mi | **Yok** | Var (`handoff`) |
+| Hangi girdi dosyalarıyla üretildiği | **Yok** | **Yok** |
+
+`.md` içindeki "verifier FAIL" yazısı da ölçü olamaz: elle onaylanan testte durmaya devam eder.
+JSON'daki `status: tamam` da tek başına yetmez, çünkü blok kontrolünü kapsamaz; doğru alan
+`handoff.ready` alanıdır.
+
+#### 1. adım: agentic.md kendi durumunu taşısın
+
+- Dosyanın başına okunur bir **"Analiz Durumu"** bölümü gelir: "Database'e aktarılabilir" ya da
+  "Aktarılamaz" ve nedenleri; toplam, onaylı, incelenecek ve analiz edilmemiş test sayıları;
+  analiz edilmemiş testlerin numaraları; elle onaylanan test sayısı; blok ve son kontrolün
+  durumu; rapor tarihi.
+- Dosyanın sonuna, ekranda görünmeyen bir yorum satırı içinde **raporun JSON verisi**
+  (sıkıştırılmış) ve metnin **özeti** (SHA-256) konur. Böylece tek `.md` dosyası yeterlidir ve
+  testler metinden tahminle okunmaz.
+- JSON'a girdi dosyalarının (`full.json`, `analyzedschems`) SHA-256 değerleri ve rapor kimliği
+  eklenir; `schema_version` 1.1 olur.
+- Bunun için `final_control.finalize` içinde sıra değişir: önce `handoff` hesaplanır, sonra
+  `agentic.render` tamamlanmış raporu alarak `.md` yazar.
+- Eski raporlar, analizi yapan bilgisayarda `--render-only` ile yeniden yazılır; model çalışmaz.
+
+#### 2. adım: Sonuçlar'a dosya ekleme
+
+- Kart seçicinin yanına **"Analiz dosyası ekle"** düğmesi gelir; `.md` ve `.json` kabul edilir.
+  Dosya adına değil içeriğine bakılır.
+- Eklenen rapor `output/agent/imported/` altında ayrı saklanır ve listede "Kart X (dosyadan)"
+  diye görünür. Bu bilgisayardaki aynı kartın raporunun üzerine yazılmaz.
+- Test listesi, arama, "Yalnız incelenecekler", kart özeti ve test ayrıntıları bugünkü gibi
+  çalışır. Bunun için `/api/report` ve `/api/test` eklenen raporu da okur; test ayrıntısı rapordan gelir.
+- Eklenen rapor **salt okunurdur**: Düzenle, Onayla ve Yeniden başlat görünmez, çünkü bu işler
+  kartın girdi dosyalarını ve ara kayıtlarını ister. "İncele" kalan test analizi yapan
+  bilgisayarda çözülür, yeni dosya eklenir. Eklenen rapor listeden kaldırılabilir.
+
+| Eklenen dosya | Ekranda | Database'e aktarma |
+|---------------|---------|--------------------|
+| Yeni biçim, sorunsuz | Bütün testler | Açık |
+| Yeni biçim, eksik veya "incele" var | Bütün testler, nedenler | Kapalı |
+| Metni sonradan elle değiştirilmiş (özet tutmuyor) | Özgün veri ve uyarı | Kapalı |
+| Eski biçim `.md` (durum bilgisi yok) | Eklenmez; raporun yeniden yazılması istenir | Kapalı |
+| Eski biçim `.json` | Bütün testler | Kapalı; raporun yeniden yazılması istenir |
+| Bozuk veya başka bir dosya | Eklenmez, nedeni yazılır | Kapalı |
+
+Özet, dosyanın yanlışlıkla değişmesini yakalar; bilerek yapılan sahteciliğe karşı imza değildir.
+
+#### 3. adım: iki düğme
+
+- **Database'ine Aktar** bugünkü `handoff` kuralını kullanır: eksik test yok, "incele" yok, blok
+  kontrolü bütün testleri okumuş ve açık bulgusu yok, son kontrol tamam. Kapalıyken nedenleri
+  altında yazar.
+- Elle onaylanan test bugünkü gibi sorunsuz sayılır; kaç testin elle onaylandığı database'e de yazılır.
+- Kural yalnız ekranda değil sunucuda da aranır (`POST /api/transfer`). Bu bilgisayardaki kartta
+  rapor aktarımdan hemen önce modelsiz yenilenir, böylece girdisi sonradan değişmiş test
+  yakalanır. Kartın analizi sürerken aktarılmaz. Demo sonucu hiç aktarılmaz.
+- Eklenen dosyada sayılar ve test durumları yeniden hesaplanır, `handoff` ile çelişirse
+  aktarılmaz. Kartın girdi dosyaları bu bilgisayarda da varsa ve SHA-256 değerleri farklıysa uyarılır.
+- Düğmenin yanında son aktarım yazar: "30 Aralık 2026 12:40'ta aktarıldı" ya da "Rapor son
+  aktarımdan sonra değişti". Aynı rapor ikinci kez kayıt açmaz.
+- **Asistanını Aç** rapora bakmaz, veri göndermez, yalnız uygulamayı açar. Adresi
+  tanımlı değilse tıklanınca nereden tanımlanacağını söyler.
+- Koşu bitince Canlı ekranda çıkan aynı düğme de bu ikiliye döner.
+
+#### 4. adım: database'e yazma
+
+- Yazma tek modülde durur (`app/transfer.py`); hedef değişirse yalnız o modül değişir. Adres ve
+  varsa parola uygulama ayarlarında saklanır, parola API anahtarı gibi şifrelenir; repoya girmez.
+- Aktarılan kayıt: kart numarası, rapor kimliği ve tarihi, aktarım tarihi, girdi SHA-256
+  değerleri, elle onay sayısı, kart özeti ve test başına limit, hatlar, kontrol edilen malzemeler,
+  "test kalırsa kontrol sırası", önceki ve sonraki testlerin etkisi.
+- Aynı kart yeniden aktarılınca yeni sürüm geçerli olur, eskisi silinmez.
+- Kart ya bütünüyle yazılır ya hiç yazılmaz. Hata olursa ekranda "aktarılmadı" ve nedeni yazar.
+
+#### Karar bekleyenler
+
+1. **Database nedir, nereye yazılacak?** Öneri: henüz bir database yoksa ortak bir ağ klasörüne
+   kart başına bir JSON dosyası. Sunucu kurulmaz, asistan dosyaları doğrudan okur, sonradan
+   gerçek bir veritabanına taşınabilir. Bir database zaten varsa ona yazılır; türü, adresi ve
+   tablo yapısı gerekir.
+2. **Asistan nasıl açılıyor?** Web adresi mi, bilgisayardaki bir program mı? Öneri: ikisini de
+   kabul eden tek bir ayar alanı.
+
+#### Sıra ve kontrol
+
+1. ve 2. adım kararları beklemeden yapılabilir; 3. adımda "Aç" ikinci kararı, 4. adım birincisini
+bekler. Otomatik testler en az şunları kapsar: eksik testli, "incele"li, blok veya son kontrolü
+yapılmamış raporun `.md` dosyasından bu durumun okunması; dosyadan eklenen raporun JSON ile aynı
+çıkması; elle değiştirilmiş, eski ve bozuk dosyalar; koşul sağlanmadan sunucudan
+aktarım istenmesi; aynı raporun iki kez aktarılması; yarıda kalan aktarım.

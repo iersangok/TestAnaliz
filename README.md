@@ -511,6 +511,13 @@ biten metni verifier'dan önce saklanır (`output/agent/work/<kart>/<test>_tasla
 durursa analist aynı metni yeniden yazmaz. Her çağrının süresi
 `output/agent/call_times.jsonl` dosyasına (içeriksiz) yazılır; koşu sonunda ajan başına özet basılır.
 
+### Takılma teşhisi
+
+Verifier aynı metni yineleyip takılıyor veya blok kontrolcü token sınırına çarpıyorsa `app/takilma_teshis.py` dosyasına
+çift tıklayın (veya `python -X utf8 app/takilma_teshis.py`). Kayıtları yalnız okur, analiz sürerken de çalışır; döngünün nerede
+başladığını, ne yinelendiğini ve blokların token'ı neye harcadığını `output/agent/takilma_teshis.txt` dosyasına yazar.
+Bu özette tanınmayan kelimeler ve sayılar gizlenir. Aynı klasördeki `takilma_ornekleri.txt` kart bilgisi içerir, paylaşmayın.
+
 ### Komut satırı
 
 ```powershell

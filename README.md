@@ -472,6 +472,7 @@ internet gerekmez; uygulama yalnız bu bilgisayardan açılır.
   o anda işlenen test ikinci kez eklenmez. Böyle test yoksa düğme görünmez, başka bir kartın analizi sürerken kapalıdır.
 - **Paralel sayısı:** "Paralel kanallar" başlığının yanındaki − / + düğmeleri, koşu sürerken aynı anda çalışan ajan sayısını 1-10 arasında
   değiştirir. Bir iki saniyede geçerli olur ve sonraki analiz için de saklanır. Azaltınca çalışan işler kesilmez; bitenlerin yerine yenisi başlamaz.
+  Analiz bitmiş veya durmuşsa sayı saklanır, sürdürünce ya da yeni analizde geçerli olur. Eski sürümle başlamış analizde değiştirilemez.
 - **Blok satırları:** Testler sekmesindeki satırlar koşunun başından itibaren birlikte denetlenen bloklardır (kalabalık
   grubun parçaları grup adının yanında Blok 1, Blok 2 diye alt alta durur), en altta "Son kontrolcü" satırı durur. Önceki koşuda denetlenen
   blok "denetlendi", yarım kalan "denetlenmedi" yazar; test analizi sürerken başlatılan blok, kendi testleri bitmişse ilk boş kanalda denetlenir. Durumlar: sırada, denetleniyor, duraksadı

@@ -74,7 +74,7 @@ form{display:flex;flex-direction:column;gap:10px}details>label{margin-top:8px}
 .row{display:flex;align-items:center;gap:12px;justify-content:space-between}.row input{width:80px!important}
 #start{font-size:18px;min-height:46px}
 
-.live>.msg{margin-top:-4px}.live{display:flex;flex-direction:column;gap:14px}
+.live>.msg{margin-top:-4px}.live{display:flex;flex-direction:column;gap:10px;padding-top:12px}
 .headline{display:flex;gap:20px;align-items:end;justify-content:space-between;flex-wrap:wrap}
 .lost{color:var(--red)}.headline p{font-size:18px;color:var(--soft);margin-top:4px}#h-actions{display:flex;gap:8px}
 /* Sinyal yolu */
@@ -109,10 +109,11 @@ form{display:flex;flex-direction:column;gap:10px}details>label{margin-top:8px}
 .scopehead label{display:flex;gap:8px;align-items:center;color:var(--dim)}
 .scopehead select{background:var(--field);color:var(--on);width:auto;min-height:32px;padding:3px 8px}
 .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:15px;color:var(--dim)}.legend span{display:flex;gap:6px;align-items:center}
-.scopebody{display:grid;grid-template-columns:minmax(0,1fr) 300px;max-height:54vh;overflow-y:auto}
+.scopebody{display:grid;grid-template-columns:minmax(0,1fr) 300px}
 .trace canvas{display:block;width:100%;cursor:grab;touch-action:pan-y;user-select:none}.trace canvas.hit{cursor:pointer}.trace canvas.drag{cursor:grabbing}
 .lanes{border-left:1px solid var(--line);padding-top:22px}
-.lanes button{display:block;width:100%;height:100%;text-align:left;background:none;border:0;border-radius:0;color:var(--on);padding:3px 12px;min-height:0;line-height:1.25;border-left:4px solid transparent;overflow:hidden}
+.lanes button{display:block;width:100%;height:100%;text-align:left;background:none;border:0;border-radius:0;color:var(--on);padding:0 12px;min-height:0;line-height:1.25;border-left:4px solid transparent;overflow:hidden}
+.lanes li+li{box-shadow:inset 0 1px var(--line)}
 .lanes button:hover{background:#23292d}.lanes [aria-pressed=true]{background:#2a3136}
 .lanes .l1{display:flex;gap:8px;white-space:nowrap}.lanes .l1 b{overflow:hidden;text-overflow:ellipsis;flex:0 1 auto}.lanes .l1 span{flex:none}.lanes .l1 .num{margin-left:auto}.lanes b{font-weight:600}.lanes small{display:block;font-size:14px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lanes .quiet small,.lanes .hush{color:var(--bad)}.lanes p{padding:3px 16px;color:#7f8c94}

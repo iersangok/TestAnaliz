@@ -1,4 +1,4 @@
-﻿Son PR: #51
-Main'e alınma: 30.12.2026 16:07 (Türkiye saati)
-Konu: Son kontrol bulgusu, öbür bölümler beklenmeden analiste gider
-Commit: 10e85e7
+﻿Son PR: #52
+Main'e alınma: 30.12.2026 18:56 (Türkiye saati)
+Konu: Çok kanalda satır yüksekliğini düzelt
+Commit: 91a133f

@@ -519,6 +519,11 @@ Verifier aynı metni yineleyip takılıyor veya blok kontrolcü token sınırın
 başladığını, ne yinelendiğini ve blokların token'ı neye harcadığını `output/agent/takilma_teshis.txt` dosyasına yazar.
 Tam blok denetimleri, kısa kontrollerden ayrı ve sıcaklığa göre sayılır. Bu özette tanınmayan kelimeler ve sayılar gizlenir. Aynı klasördeki `takilma_ornekleri.txt` kart bilgisi içerir, paylaşmayın.
 
+Aynı çift tıklama son kontrolün analiste döndürdüğü bulguları da sayar (`app/son_kontrol_teshis.py`). `son_kontrol_ozeti.txt`
+yalnız sayı ve sabit sözler içerir: bulgu başka bir testi anıyor mu, o test aynı blokta ve aynı koşulda mı, dönen testin bugünkü
+durumu ne. `son_kontrol_bulgulari.txt` listeye eşit aralıkla yayılan en çok 10 bulguyu, testlerin limiti ve cihaz durumuyla yazar;
+doğru mu yanlış mı olduğuna mühendis karar verir. Bu dosya kart bilgisi içerir, paylaşmayın.
+
 ### Komut satırı
 
 ```powershell

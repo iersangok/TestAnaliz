@@ -5,6 +5,7 @@ Cift tiklayin veya: python -X utf8 app/takilma_teshis.py. Ozetler output/agent k
 - Kayitlari yalniz okur; analizi, ayarlari ve sonuclari degistirmez, internete baglanmaz. Analiz surerken de calisir.
 - takilma_teshis.txt: paylasilabilir ozet. Yalniz sayi ve genel kelimeler; tanimadigi her kelimeyi ve her sayiyi ▢ yapar.
 - takilma_ornekleri.txt: modelin yazdigi metinden parcalar. KART BILGISI ICERIR, sizde kalsin.
+- Ardindan son kontrol bulgularinin ozetini de cikarir (son_kontrol_teshis.py).
 Yan klasorde v2 varsa (adi TestAnaliz ile baslayan klasorler) onu da kendisi bulur."""
 import glob
 import json
@@ -428,8 +429,20 @@ def main():
     with open(paths[1], 'w', encoding='utf-8-sig') as f:
         f.write('KART BİLGİSİ İÇERİR, PAYLAŞMAYIN\n' + '\n'.join(samples) + '\n')
     print('\nYazıldı: %s' % paths[0])
+    opened = paths[:1]
+    try:        # ikinci ozet cikmazsa birincisi yine acilir
+        if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
+            sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+        import son_kontrol_teshis
+        extra = son_kontrol_teshis.run(root)
+        if extra:
+            print('\nYazıldı: %s' % extra)
+            opened.append(extra)
+    except Exception as e:
+        print('\nSon kontrol özeti çıkarılamadı: %s: %s' % (type(e).__name__, e))
     if hasattr(os, 'startfile') and len(sys.argv) < 2:
-        os.startfile(paths[0])
+        for p in opened:
+            os.startfile(p)
 
 
 if __name__ == '__main__':

@@ -109,16 +109,23 @@ def _review_chunk(card, cfg, idx, results, told=()):
                      **{k: a.get(k) for k in FIELDS}})
     room = runner.Room(agentic._out(cfg))       # obur ajanlarla ayni sinir; kesilirse artar
     with live.task('son', tests=[r['key'] for r in rows], thinking=True) as tk:
-        content = runner.run_tool_loop(
-            agent_decide.role_cfg(cfg, 'final'), agentic.system_prompt('final_control_system.md'),
-            card_info.prompt(card, [r['key'] for r in rows]) + 'TESTLER:\n' + json.dumps(rows, ensure_ascii=False) + (
-                '\nKARARA_BAGLANANLAR:\n' + json.dumps(told, ensure_ascii=False) if told else ''), [], {}, max_rounds=1,
-            log_path=os.path.join(agentic.WORK, str(card), '_final_control_%02d.jsonl' % idx),
-            max_tokens=room, thinking=True)
-        out = runner.extract_json(content)
-        tk.result = {'issues': len((out or {}).get('issues') or []) if isinstance(out, dict) else 0}
-    if not isinstance(out, dict):
-        raise ValueError(room.why or 'model geçerli JSON döndürmedi')
+        user = card_info.prompt(card, [r['key'] for r in rows]) + 'TESTLER:\n' + json.dumps(rows, ensure_ascii=False) + (
+            '\nKARARA_BAGLANANLAR:\n' + json.dumps(told, ensure_ascii=False) if told else '')
+        more = ''
+        for _ in range(2):          # bulgu listesi olmayan cevap "bulgu yok" sayilmaz, bir kez daha sorulur
+            out = runner.extract_json(runner.run_tool_loop(
+                agent_decide.role_cfg(cfg, 'final'), agentic.system_prompt('final_control_system.md'),
+                user + more, [], {}, max_rounds=1,
+                log_path=os.path.join(agentic.WORK, str(card), '_final_control_%02d.jsonl' % idx),
+                max_tokens=room, thinking=True))
+            why = runner.list_problem(out, 'issues')
+            if not why or not isinstance(out, dict):
+                break
+            more = runner.ask_again(why, 'issues')
+        tk.result = {'issues': 0 if why else len(out['issues'])}
+    if why:
+        raise ValueError(room.why or ('model bulgu listesi döndürmedi' if isinstance(out, dict) else
+                                      'model geçerli JSON döndürmedi'))
     return out
 
 
@@ -176,7 +183,7 @@ def _answer(card, idx, end):
         return None
     out = runner.extract_json(((rows[-1].get('message') or {}).get('content')) if rows else '')
     used = sum((x.get('usage') or {}).get('completion_tokens') or 0 for x in rows)
-    ok = isinstance(out, dict) and used == end.get('tokens_out') and len(out.get('issues') or []) == end.get('issues')
+    ok = not runner.list_problem(out, 'issues') and used == end.get('tokens_out') and len(out['issues']) == end.get('issues')
     return out if ok else None
 
 

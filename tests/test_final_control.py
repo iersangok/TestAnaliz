@@ -32,7 +32,7 @@ def test_complete_card_writes_single_json(model):
 
 
 def test_language_edit_applied_without_touching_record(model):
-    model.final = {'edits': [{'key': '2003', 'field': 'q3', 'old': 'Amaç.', 'new': 'Amacı.'}]}
+    model.final = {'issues': [], 'edits': [{'key': '2003', 'field': 'q3', 'old': 'Amaç.', 'new': 'Amacı.'}]}
     run()
     d = finish()
     assert d['tests'][0]['analysis']['q3'] == 'Amacı.'

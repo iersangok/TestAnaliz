@@ -412,19 +412,22 @@ def audit_chunk(card, fam, keys, cfg, logp=None, changed=(), full=None):
     bcfg = agent_decide.role_cfg(cfg, 'block')      # ayri model ve uzun zaman asimi
     with live.task('blok', family=fam, tests=list(keys), thinking=True,
                    timeout=bcfg.get('timeout')) as tk:
-        content = runner.run_tool_loop(
-            bcfg, _prompt(full), user, defs, impls,
-            max_rounds=4, log_path=logp, max_tokens=room, thinking=True)
-        rows = (runner.extract_json(content) or {}).get('findings') or []
-        tk.result = {'issues': len(rows)}
-    out = runner.extract_json(content)
-    if not isinstance(out, dict):
-        out = {'error': room.why or 'model geçerli JSON döndürmedi', 'findings': [], 'family_notes': []}
+        more = ''
+        for _ in range(2):          # bulgu listesi olmayan cevap "bulgu yok" sayilmaz, bir kez daha sorulur
+            out = runner.extract_json(runner.run_tool_loop(
+                bcfg, _prompt(full), user + more, defs, impls,
+                max_rounds=4, log_path=logp, max_tokens=room, thinking=True))
+            why = runner.list_problem(out, 'findings')
+            if not why or not isinstance(out, dict):
+                break
+            more = runner.ask_again(why, 'findings')
+        if why:
+            out = {'error': room.why or ('model bulgu listesi döndürmedi' if isinstance(out, dict) else
+                                         'model geçerli JSON döndürmedi'), 'findings': [], 'family_notes': []}
+        tk.result = {'issues': len(out['findings'])}
     out['family'] = fam
     out['tests'] = list(keys)
     out['state_version'] = STATE_VERSION
-    if not isinstance(out.get('findings'), list):
-        out['findings'] = []
     if not isinstance(out.get('family_notes'), list):
         out['family_notes'] = []
     out['findings'], notes = _checked_findings(card, keys, out['findings'])
@@ -593,7 +596,7 @@ def check_fixes(card, desc, res, cfg, logp=None):
         out = runner.extract_json(runner.run_tool_loop(
             bcfg, agentic.system_prompt('block_fix_system.md'), user, [], {}, max_rounds=1, log_path=logp,
             max_tokens=room, thinking=True))
-        if not isinstance(out, dict) or not isinstance(out.get('findings'), list):
+        if runner.list_problem(out, 'findings'):
             raise ValueError(room.why or 'model geçerli JSON döndürmedi')
         tk.result = {'issues': len(out['findings'])}
     found, notes = _checked_findings(card, keys, [

@@ -896,6 +896,34 @@ def _severity_pass(issues):
     return True
 
 
+MINOR = ('minor', 'minör', 'low', 'info', 'düşük', 'küçük')
+
+
+def _verifier_issues(rows):
+    """Verifier bulgulari tek bicimde. Siddeti yazilmayan veya taninmayan bulgu major sayilir."""
+    out = []
+    for i in rows:
+        if not i:
+            continue
+        i = dict(i) if isinstance(i, dict) else {'area': 'style', 'message': str(i), 'correction': ''}
+        sev = str(i.get('severity') or '').strip().lower().replace('\u0307', '')
+        i['severity'] = 'critical' if sev in ('critical', 'kritik') else 'minor' if sev in MINOR else 'major'
+        i['message'] = i.get('message') or i.get('issue') or ''
+        out.append(i)
+    return out
+
+
+def _verdict_problem(ver):
+    """Verifier cevabi karar sayilamiyorsa nedeni, sayilabiliyorsa ''."""
+    if not isinstance(ver, dict):
+        return 'gecerli JSON verdict yok'
+    if not isinstance(ver.get('issues'), list):
+        return 'cevapta issues listesi yok'
+    if str(ver.get('pass')).lower() == 'false' and not any(ver['issues']):
+        return 'pass false ama issues bos'
+    return ''
+
+
 def _confirm_det(det, ver):
     """Verifier'in det_reviews hakemligi: false positive isaretlenenleri ayirir.
 
@@ -996,22 +1024,27 @@ def _ai_verify(card, test, cc, analysis, cfg, ledger, thinking, det, asked=''):
                                    max_rounds=3, log_path=logp, max_tokens=room,
                                    thinking=thinking)
     ver = runner.extract_json(content)
-    if ver is None:
-        # JSON gelmezse toolsuz son bir tur; thinking ayni sekilde korunur.
+    why = _verdict_problem(ver)
+    if why:
+        # Karar okunamazsa toolsuz son bir tur; thinking ayni sekilde korunur.
         content2 = runner.run_tool_loop(
             cfg, system_prompt('verifier_system.md'),
-            user + '\nYALNIZ JSON verdict dondur; aciklama yazma.',
+            user + '\nYALNIZ JSON verdict dondur; aciklama yazma.' + (
+                runner.ask_again(why, 'issues') if isinstance(ver, dict) else ''),
             [], {}, max_rounds=1, log_path=logp, max_tokens=room,
             thinking=thinking)
         ver = runner.extract_json(content2)
-    if ver is None:
+        why = _verdict_problem(ver)
+    if why:
+        said = ver.get('corrections') if isinstance(ver, dict) else None
         return {'pass': False, 'issues': [{
                     'severity': 'major', 'area': 'style',
-                    'message': 'verifier JSON verdict uretemedi' + (room.why and ': ' + room.why),
+                    'message': 'verifier kullanilabilir verdict uretemedi: ' + (room.why or why),
                     'correction': 'Verifier tekrar calistirilmali; analiz denetlenmedi.'}],
-                'corrections': ['Verifier gecerli JSON verdict donduremedi.'],
+                'corrections': ['Verifier gecerli JSON verdict donduremedi.'] + (
+                    [str(c) for c in said if c] if isinstance(said, list) else []),
                 'note': 'verifier JSON alinamadi'}
-    ver.setdefault('issues', [])
+    ver['issues'] = _verifier_issues(ver['issues'])
     ver.setdefault('corrections', [])
     ver.setdefault('det_reviews', [])
     op = _op_for(card)
@@ -1024,7 +1057,7 @@ def _ai_verify(card, test, cc, analysis, cfg, ledger, thinking, det, asked=''):
     ver['corrections'] = [op(c) if isinstance(c, str) else c
                           for c in (ver.get('corrections') or [])]
     # pass yalniz issue siddetinden hesaplanir (modelin celiskili pass beyani gecersiz).
-    ver['model_pass'] = bool(ver.get('pass'))
+    ver['model_pass'] = str(ver.get('pass')).lower() == 'true'
     ver['pass'] = _severity_pass(ver['issues'])
     return ver
 

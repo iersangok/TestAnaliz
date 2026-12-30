@@ -524,6 +524,17 @@ yalnız sayı ve sabit sözler içerir: bulgu başka bir testi anıyor mu, o tes
 durumu ne. `son_kontrol_bulgulari.txt` listeye eşit aralıkla yayılan en çok 10 bulguyu, testlerin limiti ve cihaz durumuyla yazar;
 doğru mu yanlış mı olduğuna mühendis karar verir. Bu dosya kart bilgisi içerir, paylaşmayın.
 
+### Blok kontrolcü denemesi
+
+`blok_denemesi.bat` dosyasına çift tıklayın. En son denetlenen kartın 3 bloğunu, uygulamada seçili modelle, bir bugünkü özetle bir de
+tam metinle denetletir. Kayıtlı sonuçlar değişmez, bulgular analiste gitmez. Analiz sürerken başlamaz. Pencere kapanırsa yeniden çift
+tıklayınca biten denetimler atlanır, kalanlar çalışır; hepsini baştan yapmak için `python -X utf8 app/blok_denemesi.py --yeniden`.
+`output/agent/blok_denemesi_ozeti.txt` paylaşılabilir: token, süre, sınıra çarpma, tekrar ve bulgu sayısı.
+`blok_denemesi_bulgulari.txt` bulguların metnidir, kart bilgisi içerir, paylaşmayın.
+
+Tam metni normal analizde açmak için `.env` dosyasına `BLOCK_FULL_TEXT=1` yazılır (varsayılan 0); açılınca bloklar bir kez yeniden
+denetlenir.
+
 ### Komut satırı
 
 ```powershell

@@ -342,18 +342,19 @@ hattı 28 V ve 24 V kaynakla ölçen iki doğru test için çelişki yazdı.
 #### Akış
 
 1. Son kontrol bulgusunu yazar; analiste bir şey gitmez.
-2. Düzeltilmesi istenen testin bloğu yalnız bu bulguya bakar. Bulguda adı geçen her testin tam metnini,
-   limitini, ölçüm türünü, cihaz durumunu ve şema araçlarını görür. Bir bloğun bulguları birlikte sorulur.
-3. **Kabul:** Yanlış bulunan test analiste gider. Bulguyu **hem analist hem verifier** görür.
-4. **Ret:** Gerekçesi son kontrole döner. Son kontrol vazgeçer ya da yeni gerekçeyle bir kez daha sorar.
-5. İkinci turda da ret çıkarsa metin değişmez. Test kırmızı "incele" olur; pencerede son kontrolün bulgusu
-   ve blok kontrolcünün cevabı birlikte durur, kararı kullanıcı verir.
-   Son kontrol ilk cevaptan sonra vazgeçerse test onaylı kalır, yazışma yine pencerede görünür.
+2. Bulgu iki testi anıyorsa ve testler ayrı bloklardaysa **her test kendi blok kontrolcüsüne** gider. İkisi de
+   iki testin tam metnini, limitini, ölçüm türünü, cihaz durumunu ve şema araçlarını görür, ama yalnız kendi
+   testi için karar yazar. Testler aynı bloktaysa tek istek yeter. Bir bloğun bulguları birlikte sorulur.
+3. **Yanlış:** O test analiste gider. Bulguyu **hem analist hem verifier** görür.
+4. **Doğru** ya da **kanıt yetmiyor:** Gerekçesi son kontrole döner. Son kontrol vazgeçer ya da yeni kanıtla bir
+   kez daha sorar. İki testten biri yanlış bulunduysa bulgu onun düzeltmesiyle kapanır, öbürü için geri dönülmez.
+5. İkinci turda da sonuç çıkmazsa metin değişmez, test kırmızı "incele" olur, kararı kullanıcı verir.
+   Son kontrol ilk cevaptan sonra vazgeçerse test onaylı kalır.
 
 #### Hangi test düzeltilecek?
 
-Blok kontrolcü testleri birbirine göre değil, her birini kendi limitine, cihaz durumuna ve şemaya göre
-değerlendirir. Her test için ayrı karar yazar: doğru, yanlış veya belirsiz.
+Blok kontrolcü testi öbürüne göre değil, kendi limitine, cihaz durumuna ve şemaya göre değerlendirir. Her test
+için ayrı karar çıkar: doğru, yanlış veya kanıt yetmiyor.
 
 | Durum | Sonuç |
 |-------|-------|
@@ -361,7 +362,7 @@ değerlendirir. Her test için ayrı karar yazar: doğru, yanlış veya belirsiz
 | Aslında öbür test yanlış | Öbürü düzeltilir |
 | İkisi de yanlış | İkisi de düzeltilir |
 | İkisi de doğru, koşullar farklı | Hiçbiri değişmez, bulgu reddedilir |
-| Kanıt yetmiyor | Metinler değişmez, ikisi de "incele" olur |
+| Kanıt yetmiyor | Gerekçeyle son kontrole döner; ikinci soruda da yetmezse metin değişmez, o test "incele" olur |
 
 Kararı kod da denetler: "yanlış" için gösterilen cümle metinde yoksa veya testin kendi limitiyse karar
 geçersizdir; cihaz durumu "belirsiz" ise ona dayanarak "yanlış" denemez; karar yazılmamış test yeniden
@@ -380,9 +381,24 @@ sorulur. Bu kural yalnız mantık olarak denendi, gerçek modelle denenmedi.
 - Blok kontrolcü hata alır veya token sınırına takılırsa koşu durmaz. Karara bağlanamayan testin metni
   değişmez, test "incele" olur ve denetim ekrandan yeniden başlatılabilir.
 
+#### "İncele"de bulgunun kaynağı
+
+Test penceresinde tek kısa satır bulgunun nereden gelip nerede kaldığını söyler; altında yalnız **açık kalan son
+sorun** yazar. Önceki yazışma "Ayrıntı" açılınca görünür. Tek verifier ve blok bulguları da kaynağını gösterir.
+
+| Ne oldu | Satır |
+|---------|-------|
+| Testin kendi turları bitti | Verifier buldu, düzeltme verifier'dan geçemedi |
+| Blok bulgusu düzeltilemedi | Blok kontrolcü buldu, düzeltme verifier'dan geçemedi |
+| Son kontrol bulgusu düzeltilemedi | Son kontrol buldu, blok kontrolcü onayladı, düzeltme verifier'dan geçemedi |
+| İki kez reddedildi | Son kontrol buldu, blok kontrolcü iki kez reddetti |
+| Kanıt yetmedi | Son kontrol buldu, blok kontrolcü kanıtı yetersiz gördü |
+| Blok karar veremedi | Son kontrol buldu, blok kontrolcü cevabı tamamlayamadı |
+
 ### 8.8 Blok kontrolcü normal denetimde tam metni görür
 
-**Durum:** Kararlaştırıldı (30 Aralık 2026), kodlanmadı; kodlama için ayrıca onay alınacak.
+**Durum:** Seçenek ve deneme aracı yazıldı, varsayılan kapalı (`BLOCK_FULL_TEXT=0`). Açık kalıp kalmayacağına
+`blok_denemesi.bat` sonucuna göre karar verilecek; gerçek modelle henüz denenmedi.
 
 **Bugün:** v2'deki gibi özet görür: açıklama, ölçülen yer ve amaç gitmez, arıza kontrol sırasının ilk 2 adımı
 en çok 120'şer karakterle gider, testin kendi limiti yoktur. En çok 3 önemli bulgu yazar.
@@ -391,15 +407,15 @@ en çok 120'şer karakterle gider, testin kendi limiti yoktur. En çok 3 önemli
 
 - Her testin tam metni ve limiti verilir. "En çok 3 önemli bulgu" sınırı kalkar; yalnız emin olduğu bulguyu
   yazma kuralı kalır.
-- Önce ayardan açılıp kapanan bir seçenek olur. Biri kalabalık 3 blok iki hâliyle de çalıştırılır; doğru bulgu
-  sayısı, süre ve sınıra çarpma karşılaştırılır.
+- Deneme aynı 3 bloğu iki hâliyle de çalıştırır; doğru bulgu sayısı, süre ve sınıra çarpma karşılaştırılır.
+  Sınır tekrardan doluyorsa sınırı büyütmek veya bloğu küçültmek çözmez, döngü ayrıca ele alınır.
 - Dummy kartta ölçülen test boyuyla 15 testlik bloğun test bilgileri 14 binden 33 bin token'a çıkar.
 - Sınıra daha sık çarparsa blok 15 yerine en çok 10 teste iner. Bu, 8.2'deki eşit bölme ile birlikte yapılır:
   ikisi de eski blok denetimlerini bir kez yeniletir.
 - Sınıra yine takılan blok koşuyu durdurmaz; denetlenmemiş testleri "incele" olur. Bugün yalnız blok hatalı
   görünür ve rapor aktarılamaz, testler yeşil kalır.
 
-**Sıra:** Önce kayıtlardaki son kontrol bulguları sayılır (`app/son_kontrol_teshis.py`), sonra 8.7, sonra 8.8.
+**Sıra:** Önce kayıtlardaki son kontrol bulguları sayılır (`app/son_kontrol_teshis.py`), sonra 8.7, sonra 8.8, sonra 8.10.
 Ayrı yapılır ki hangisinin işe yaradığı görülsün.
 
 ### 8.9 Bir istekte girdi ve cevap toplamı en çok 250 bin token
@@ -424,3 +440,41 @@ istekte katılmaz. Sınır ilk değerin en çok 2 katına çıkar: 100, 150, 200
 | 10 bin | 240 bin |
 | 33 bin | 217 bin |
 | 60 bin | 190 bin |
+
+### 8.10 Son kontrol 30 testlik, örtüşen bölümler okur
+
+**Durum:** 30 test ve 10 test örtüşme kararlaştırıldı (30 Aralık 2026), kodlanmadı. 8.8'den sonra yapılır.
+
+**Bugün:** Testler yürütme sırasıyla 20'şer bölünür; konuya veya hatta göre gruplanmaz. İki test ancak aynı
+bölüme düşerse karşılaştırılır.
+
+**Yapılacak:** Bölüm 30 test olur, ardışık bölümler 10 test örtüşür: 1-30, 21-50, 41-70. İki sayı da ayardan
+değişir. Aynı test için iki bölümden gelen bulgular blok kontrolcüye birlikte gider ve bir kez sayılır. Örtüşen
+yerdeki bir test değişirse onu okuyan iki bölüm de yeniden okunur.
+
+Ölçüm dummy kart 90000002'nin eski bir koşusundaki metinlerle yapıldı (47 test, test başına yaklaşık 1.400 token):
+
+| 140 testlik kart | 20'şer, bugün | 30'ar, 10 örtüşen |
+|------------------|---------------|-------------------|
+| İstek sayısı | 7 | 7 |
+| Bir isteğin girdisi | 28-30 bin | 43-45 bin |
+| 250 bin toplamda cevaba kalan | 220 bin | 205 bin |
+| Birlikte okunan test çiftleri | %14 | %26 |
+
+**Kısaltılmış metin yeter mi?** Dil düzeltmesi için hayır: düzeltme metinden birebir alıntıyla yapılır, bu yüzden
+açıklama, ölçülen yer, amaç, arıza kontrol sırası ve önceki/sonraki test alanlarının tamamı gerekir. Çelişki
+bulmak için limit, ölçüm türü, hatlar, besleme ve yazılım durumu, açıklama, ölçülen yer ve amaç yeter. En uzun
+alan olan arıza kontrol sırası (girdinin üçte biri) çıkabilir, çünkü onu 8.8'den sonra blok kontrolcü tam okur.
+Besleme ve yazılım durumu bugün son kontrole gitmiyor; eklenmeli, yanlış çelişkilerin bilinen nedeni budur.
+
+**Bölümler arası karşılaştırmanın yerini tutar mı?** Kısmen. 10 testten yakın çiftler hep birlikte okunur, 30
+testten uzak olanlar hiç okunmaz. Dummy kartta aynı hattı ölçen 24 çiftin 17'si birbirine en çok 10 test
+uzaklıkta, 7'si daha uzakta (en çok 45). Kalan boşluk için kısa alanlarla **bütün kart tek istekte** okunabilir:
+test başına yaklaşık 750 token, 140 test için yaklaşık 105 bin girdi. Gerekli olup olmadığına, son kontrol
+bulguları sayıldıktan ve 30'luk bölüm denendikten sonra karar verilir. Uzun girdide modelin dikkati de
+dağılabilir; bu yalnız gerçek modelle görülür.
+
+**Düşünme kapalı son kontrol:** Denenecek seçenektir; bugün son kontrol düşünerek okur. Blok kontrolcü tam metni
+okumaya başlayınca son kontrole daha hafif bir iş kalır. Aynı bölümler düşünme açık ve kapalı okunur; doğru bulgu
+sayısı, yanlış alarm, süre ve takılma karşılaştırılır. Kapalı hâli takılmayı ve süreyi azaltabilir ama uzak
+testler arasındaki çelişkiyi kaçırabilir. Açık mı kapalı mı kalacağına bu sonuçla karar verilir.

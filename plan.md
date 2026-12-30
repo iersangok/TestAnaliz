@@ -483,38 +483,70 @@ okumaya başlayınca son kontrole daha hafif bir iş kalır. Aynı bölümler d�
 sayısı, yanlış alarm, süre ve takılma karşılaştırılır. Kapalı hâli takılmayı ve süreyi azaltabilir ama uzak
 testler arasındaki çelişkiyi kaçırabilir. Açık mı kapalı mı kalacağına bu sonuçla karar verilir.
 
-### 8.11 Hat, kısa devre niyeti ve "hattan beslenen" düzeltmeleri
+### 8.11 Ölçülen hat, kısa devre niyeti ve hattan beslenen malzemeler
 
 **Durum:** Kararlaştırıldı (30 Aralık 2026), kodlanmadı. **Zamanı:** Süren kart koşusu bitince, 8.2 ile birlikte ve
 tek grup olarak.
 
 **Neden birlikte ve koşu arasında:** Dördü de ajana giden kanıtı değiştirir. Kanıtı değişen testin kayıtlı analizi
-eskir ve yeniden yapılır. Yalnız "hattan beslenen" listesinin dolması bile dummy 90000002'de 38 testin 22'sini,
+eskir ve yeniden yapılır. Yalnız D'deki malzeme listesinin dolması bile dummy 90000002'de 38 testin 22'sini,
 90000001'de 7 testin 6'sını etkiler. Ayrı ayrı alınırsa aynı testler birkaç kez yeniden analiz edilir.
 
-#### A. Hat bulunamazsa ajana söylensin
+#### A. Hat bulunamazsa analist arar, o da bulamazsa kullanıcıya sorar
 
 **Bugün:** Ölçülen hat yalnız test ve sekans adında aranır (`evidence.infer_nets`). Bulunamazsa ajana söylenmez;
 malzeme, akım yolu ve ölçüm noktası kontrolleri de atlanır. Dummy 90000002'de 38 testin 7'si böyle: altı LED testi
 ve 5003 sıcaklık testi. Malzeme listesi ve arıza sırası boş bir LED analizi kural kontrolünden bulgusuz geçiyor.
 
-**Yapılacak:** Hat şu sırayla aranır, ilk bulunan kullanılır:
+**Akış:**
 
-1. Kullanıcının bu teste yazdığı bilgi. Yeni bir alan gerekmez: "Teste Özel Bilgi" metnindeki hat adları zaten
-   tanınıyor (`card_info.facts`), ama bugün ölçülen hat olarak kullanılmıyor.
-2. Test ve sekans adındaki hat adı (bugünkü yol).
-3. Test adındaki sinyal veya malzeme, şemadaki malzemelerin adı ve görev açıklamasında. Örnek: `PWR_LED` hat adı
-   değildir ama D3'ün görevi "Güç göstergesi LED (PWR_LED)"dir; hattı `/LED_PWR`'dir. 5003'te U9 adda yazıyor.
-4. Aynı adlı testin hattı, yalnız aday olarak (B).
+1. Kod hattı test ve sekans adında arar. Bulamazsa kanıta "ölçülen hat bulunamadı" ve varsa adayları yazar.
+2. Analist, teste özel bilgiye, test adına ve şemaya bakarak hattı arar. Açık eşleşmeyi kendisi kurar, kullanıcıya
+   sormaz: test "3V3 Güç Testi", hat `/PWR_3V3` ise eşleşme açıktır. Varsayımı analizde yazar: "Testteki 3V3'ün
+   /PWR_3V3 hattı olduğu varsayıldı."
+3. Birden çok hat aynı derecede uyuyorsa (iki kanal gibi) veya hiçbiri uymuyorsa tahmin etmez. "Ölçülen hat
+   bulunamadığı için analiz yapılamadı" bulgusunu, nereye baktığını ve ne bilgi gerektiğini yazar.
+4. Kullanıcı teste basınca eksik bilgiyi görür ve serbest metin yazar: "Ölçülen hat U5 ile R108 arasındaki hattır."
+   Yalnız o test yeniden analiz edilir. Koşu bu sırada beklemez.
 
-- Kanıtta hattın nereden geldiği yazar: kullanıcı, test adı, şema veya aynı adlı test.
-- 1-3 sonuç vermezse kanıta "ölçülen hat bulunamadı" yazılır. Ajan hattı araçlarla arar, emin değilse açık soru
-  olarak yazar, uydurmaz.
-- Hat bulunamasa da malzeme listesi ve arıza kontrol sırası boş bırakılamaz; boşsa analiste geri döner. Şemadan hiç
-  malzeme bulunamayan testte ajan nedenini yazarsa bu kabul edilir, yoksa test sonsuza kadar geri döner.
-- **Kullanıcıdan bilgi:** Hattı bulunamayan testler koşudan önce ve Canlı'da "hat bulunamadı, bilgi yazın" diye
-  listelenir, satırdan Teste Özel Bilgi kutusu açılır. Koşu cevap beklemez. Bilgi yazılınca yalnız o test yeniden
-  analiz edilir. Rapor da hattın bulunamadığını söyler.
+Ayrı bir "hatları gir" ekranı yapılmaz ve hat listeden seçtirilmez: şemada adı olmayan hatlar `$N65...` gibi
+adlarla geliyor, kullanıcı bunları tanıyamaz.
+
+**Hat gerekmeyen test:** Test adında malzeme (5003'te U9) veya şemada tek karşılığı olan LED (`PWR_LED`, D3) varsa
+analiz onunla yapılır. Hat bulunamadı bulgusu yalnız neyin ölçüldüğü hiç anlaşılamıyorsa yazılır; grup başlığı ve
+yazılım yükleme gibi ölçüm yapmayan adımlarda yazılmaz.
+
+**Kodda eksik olanlar:**
+
+- **Ad eşleşmesi tek yönlü.** Testte `PWR_3V3`, şemada `/3V3` ise bulunuyor; testte `3V3`, şemada `/PWR_3V3` ise
+  bulunmuyor (denendi). Tek uyan hat varsa kod ters yönü de bulsun.
+- **Analistin arama aracı yetersiz.** `get_net` kısa adları (`5V`) aramıyor, benzer hatlardan ilkini aday olduğunu
+  söylemeden seçebiliyor ve hatların listesini veren araç yok. Hat adı, malzeme adı ve görev açıklamasında arayan,
+  bütün adayları döndüren bir arama eklenir. Bu, bulgu listesindeki 17 numarayı (benzer hat adı) da kapatır.
+- Analistin bulduğu hat ayrı bir alanda döner; şemada varsa kural kontrolleri o hatla çalışır. Bugün yalnız kodun
+  bulduğu hatla çalışıyorlar.
+
+**Verifier ile boşuna tur dönmesin:** "Hat bulunamadı" cevabı ayrı bir sonuç türüdür. İlk turda düşünme kapalı
+olduğu için analist bir kez de düşünme açık arar. Yine bulamazsa sonuç kesinleşir: verifier çağrılmaz, düzeltme turu
+açılmaz, malzeme listesi boş diye geri gönderilmez. Blok ve son kontrol bu testi eksik veya çelişkili saymaz.
+Analist hattı varsayımla bulduysa verifier normal çalışır ve yalnız varsayımın makul olup olmadığına bakar; yazılmış
+bir varsayımı uydurma saymaz. Hattı bulunan testte malzeme listesi ve arıza sırası boş bırakılamaz.
+
+**Ekran:**
+
+- Test kırmızıdan ayrı, **mor ünlemle** görünür; Canlı'da ve Sonuçlar'da aynıdır. Tamamlanmış sayılmaz, bu yüzden
+  rapor bilgi girilene kadar aktarılamaz. "Onayla" düğmesi çıkmaz, çünkü onaylanacak analiz yoktur.
+- Test penceresinde neyin eksik olduğu yazar ve **"Bilgi ekle" düğmesi mavi** olur. Bilgi yazılınca mavi, bugün de
+  olan "Yeni bilgiyle yeniden başlat" düğmesine geçer.
+
+**Var olan bilgi girişi yeter mi?** Evet, yeni giriş gerekmez. "Bilgi ekle" kutusu, serbest metin, metnin analiste ve
+verifier'a gitmesi, koşu sürerken yalnız o testi yeniden başlatma ve öbür testlerin eskimemesi bugün var. Metindeki
+malzemeler tanınır ve bacaklarının hatları ajana verilir. İki eksik var:
+
+- "U5 ile R108 arasındaki hat" yazılınca iki malzemenin bütün hatları birlikte ilgili sayılıyor. Kod ikisinin
+  **ortak hattını** da bulup kanıta yazar; böylece `$N65...` adını kimsenin bilmesi gerekmez. Ortak hat birden
+  çoksa hepsi yazılır, toprak yalnız başka ortak hat yoksa verilir.
+- "Bilgi ekle" düğmesinin mavi hâli ve mor durum yok, eklenecek.
 
 #### B. Aynı adlı testin hattı kesin bilgi sayılmasın
 
@@ -529,7 +561,7 @@ ikinci kanal birincinin hattıyla analiz edilir.
 - Aynı adlı testler farklı hatlar gösteriyorsa hepsi aday olur. Kanalı veya limiti farklı olan aday, bu farkla yazılır.
 - Kural kontrolleri adayı ölçülen hat saymaz. Analiz adayı kullanırsa bunun doğrulanmadığını yazar; verifier adayı
   kesin bilgi gibi yazan analizi geri gönderir.
-- Bu test de A'daki "hat bulunamadı, bilgi yazın" listesine girer.
+- Analist adayı destekleyen bir şey bulamazsa A'daki "hat bulunamadı" sonucunu yazar ve adayı da kullanıcıya gösterir.
 
 #### C. Kısa devre testinin niyeti limitten okunsun
 
@@ -560,7 +592,7 @@ aynı kısa ön bilgi gider:
 sayıyor, yanlış niyette doğru analizi geri çevirir); blok ve son kontrole giden `intent` alanı. Python kural
 kontrollerinin hiçbiri niyeti kullanmıyor, orada değişiklik gerekmez.
 
-#### D. "Yük" yerine "hattan beslenen", ve listenin boş gelmesi
+#### D. Hattan beslenen malzemelerin listesi boş geliyor
 
 **Bugün:** `evidence.power_context` listeyi keserken hata alıyor, hata yutuluyor ve liste her hatta boş gidiyor.
 Ajan bunu "bu hattan beslenen yok" diye okuyabilir. Etkisi kısmen sınırlı: aynı malzemeler hattın üye listesinde var.
@@ -571,18 +603,20 @@ Ajan bunu "bu hattan beslenen yok" diye okuyabilir. Etkisi kısmen sınırlı: a
 - **Yalnız hatayı düzeltmek yetmez:** Bağlı hattın malzemeleri de aynı listeye giriyor: /3V3_RF'ten yalnız U10
   beslenirken listede /3V3'ün altı malzemesi de var. Her malzeme beslendiği hatla yazılır.
 - Hattı üreten regülatör listeye girmemeli. Dummy kartta girmiyor; başka kartlar için kontrol ve test eklenir.
-- Raporda, ekranda ve ajan metinlerinde bu malzemelere "yük" denmez, **"hattan beslenen"** denir. Tecrübesiz personel
-  "yük"ü hatta bağlı direnç veya yük modülü sanabilir. Örnek: "/3V3 hattından beslenen: U4, U5, U7".
-- Değişecek yerler: rapordaki "Güç Rayları" satırı (`agentic.render`), analist, verifier ve kart özeti talimatları,
-  `load_path` içindeki `yukler` alanı. Ajanın bu kelimeyi kendiliğinden yazmaması için talimata açık kural konur.
-- Test düzeneğindeki **elektronik yük** cihazının adı değişmez; o gerçekten yük modülüdür.
+- **Dil:** Sabit bir terim yok. "Hattan beslenen elemanlar", "akım çeken malzemeler", "3V3 kullanan entegreler" gibi
+  doğal anlatım serbesttir. "Yük" yasak değildir, yalnız tecrübesiz personel hatta bağlı direnç veya yük modülü
+  sanabileceği için tercih edilmez. Talimata bu tek cümle eklenir; kural kontrolü eklenmez, verifier bunun için
+  bulgu yazmaz.
+- Rapordaki "Güç Rayları" satırında "yükler" yerine "beslenen malzemeler" yazar (`agentic.render`).
 
 #### Sıra ve kontrol
 
 1. D, sonra A ve B, sonra C kodlanır; 8.2 ile aynı PR'da, süren koşu bitince alınır.
 2. Modelsiz kontrol: dummy kartlarda hattı bulunamayan test sayısı, hattın kaynağı ve her hattın beslenen listesi
-   eski ve yeni kodla karşılaştırılır. Beklenen: yedi testin hattı veya malzemesi bulunur, C tablosu doğru çıkar.
+   eski ve yeni kodla karşılaştırılır. Beklenen: yedi testin ölçtüğü hat veya malzeme bulunur, C tablosu doğru çıkar.
 3. Testler: iki kanalda aynı adlı test, 1-1000 ohm süreklilik, 20-10000 ohm besleme-toprak, mA birimli kısa devre,
-   hattı üreten regülatörün listede olmaması, bilgi yazılınca yalnız o testin yenilenmesi.
-4. Gerçek modelle önce birkaç kısa devre ve LED testi denenir, sonra kart koşulur. Kayıtlı analizler talimat
+   hattı üreten regülatörün listede olmaması; "3V3 Güç Testi" ile `/PWR_3V3`; iki eşit aday; hattı bulunamayan testte
+   verifier'ın çağrılmaması ve turun açılmaması; "U5 ile R108 arası" metninden ortak hat; bilgi yazılınca yalnız o
+   testin yenilenmesi.
+4. Gerçek modelle önce birkaç kısa devre, LED ve adı şemayla tutmayan test denenir, sonra kart koşulur. Kayıtlı analizler talimat
    değişince eskimez; yalnız kanıtı değişen testler yenilenir. Kısa devre testlerinin yenilendiği ayrıca kontrol edilir.

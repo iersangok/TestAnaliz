@@ -478,6 +478,18 @@ def test_check_of_a_fix_is_cut_and_repeated_from_the_screen(go, model, monkeypat
     assert audits == sum(1 for r in rows if r['type'] == 'block')      # blok bastan denetlenmedi
 
 
+def test_screen_is_told_when_a_returned_test_stays_unfixed(go, model, monkeypatch):
+    model.findings = ISSUE
+
+    def fail(kind, user):
+        if kind == 'analist' and '[block_controller:' in user:
+            raise ValueError('sunucu hatasi')
+    hook(model, monkeypatch, fail)
+    _code, rows = go()
+    gone = [r for r in rows if r['type'] == 'not_fixed']
+    assert [r['key'] for r in gone] == ['2003'] and 'sunucu hatasi' in gone[0]['error']
+
+
 def told(rows):
     """Ekrana bildirilen tahmin ile gercekte olan: (bloklar, bolumler, modelin denetledigi bloklar, okudugu bolumler)"""
     p = next(e for e in rows if e['type'] == 'audit_plan')

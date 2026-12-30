@@ -472,7 +472,8 @@ internet gerekmez; uygulama yalnız bu bilgisayardan açılır.
 - **Blok satırları:** Testler sekmesindeki satırlar koşunun başından itibaren birlikte denetlenen bloklardır (kalabalık
   grubun parçaları grup adının yanında Blok 1, Blok 2 diye alt alta durur), en altta "Son kontrolcü" satırı durur. Önceki koşuda denetlenen
   blok "denetlendi", yarım kalan "denetlenmedi" yazar; test analizi sürerken başlatılan blok, kendi testleri bitmişse ilk boş kanalda denetlenir. Durumlar: sırada, denetleniyor, duraksadı
-  (10 dakika sessizlik), hata aldı, denetlendi. Blokta "incele" yoktur; bulgu teste yazılır. Sonucu olmayan test bloğa girmez; kendi grubunda
+  (10 dakika sessizlik), hata aldı, denetlendi. Denetimi biten blok, geri gönderilen testi düzeltilirken ve düzeltme kontrolü beklenirken sarı
+  "3 bulgu, 1 test düzeltiliyor" yazar; hepsi kapanınca yeşile döner, düzelmeyen test kalırsa kırmızı "1 test düzelmedi" olur. Blokta "incele" yoktur; bulgu teste yazılır. Sonucu olmayan test bloğa girmez; kendi grubunda
   ayrı bir satırda "sonucu yok, yeniden başlatın" diye durur.
 - **Blokta ve son kontrolcüde Yeniden başlat:** yalnız o denetim yapılır, testler yeniden analiz edilmez. Süren denetim
   kesilir; model hâlâ yazıyorsa önce sorulur. Son kontrolün okuduğu bölümler korunur, yalnız süren ve hata alan bölümler

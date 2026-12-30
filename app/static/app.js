@@ -319,9 +319,9 @@ function divS() {
   const o = S ? open() : [], oldest = o.length ? Math.min(...o.map(k => k.t0)) : S.last;
   return autoDiv = S.end ? niceDiv(S.endT - S.run.started) : niceDiv(Math.max(45, (nowT() - oldest) * 1.25));
 }
-/* Kanal artinca satir, alttaki sekmelerin basi ekranda kalacak kadar kisalir; 40'in altinda yazi ile iz ust uste biner.
-   590: grafigin ustundekiler, kendi basligi ve ekseni, altta Testler'in ilk satirlari. */
-const laneH = n => n <= 6 ? 58 : Math.max(40, Math.min(58, Math.floor((innerHeight - 590) / n)));
+/* Kanal artinca satir, alttaki sekmelerin basi ekranda kalacak kadar kisalir; 46'nin altinda sagdaki liste sikisir.
+   540: grafigin ustundekiler, kendi basligi ve ekseni, altta Testler'in ilk satirlari. */
+const laneH = n => n <= 6 ? 58 : Math.max(46, Math.min(58, Math.floor((innerHeight - 540) / n)));
 function chosen() {
   const o = open(); return S.tasks.get(sel) || o.filter(k => k.tail).sort((a, b) => b.seen - a.seen).find(k => k.id === auto) || (auto = null, o.sort((a, b) => b.t0 - a.t0)[0]);
 }

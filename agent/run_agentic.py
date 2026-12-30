@@ -297,10 +297,11 @@ def _main():
             live.emit('stage', name='on_analiz')
             syn_force = args.force
             if not args.no_synth:
-                # testler baslamadan ikisi de hazir olur; birbirini beklemesinler
-                with ThreadPoolExecutor(max_workers=2) as ex:
+                # testler baslamadan ikisi de hazir olur; kanal varsa birbirini beklemesinler
+                states_cfg = dict(cfg, test_workers=max(1, lanes.size - 1))     # bir kanal sentezin
+                with ThreadPoolExecutor(max_workers=min(2, lanes.size)) as ex:
                     jobs = [ex.submit(agentic.synthesize, card, cfg, force=syn_force),
-                            ex.submit(agentic.interpret_states, card, cfg, force=syn_force)]
+                            ex.submit(agentic.interpret_states, card, states_cfg, force=syn_force)]
                     for job in jobs:
                         job.result()
             live.emit('stage', name='test')

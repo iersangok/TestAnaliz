@@ -370,7 +370,7 @@ def report(name, calls, say, tell):
     blk = [c for c in every if c['audit'] == 'tam']
     big = [c for c in blk if c['end'] != 'bitti' or c['tok'] > LONG]
     small = [c for c in blk if c not in big]
-    say('\n--- B. BLOK KONTROLCÜ: tam denetimde %d uzun/kesilen, %d kısa biten cevap ---' % (len(big), len(small)))
+    say('\n--- B. BLOK KONTROL: tam denetimde %d uzun/kesilen, %d kısa biten cevap ---' % (len(big), len(small)))
     if every:
         audits(every, say)
     if blk:

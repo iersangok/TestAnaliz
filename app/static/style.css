@@ -137,6 +137,7 @@ form{display:flex;flex-direction:column;gap:10px}details>label{margin-top:8px}
 .cell.r-caught{background:#3d2f2f;border:2px solid var(--red);color:var(--red);font-weight:600}.cell.r-open{border:2px solid var(--red);box-shadow:0 0 7px var(--red);font-weight:600}.cell.r-fixed{border:2px solid var(--ok);color:var(--ok);font-weight:600}.cell.r-caught small{color:var(--red)}
 .cell.none{background:none;border:1px dashed var(--edge);color:var(--soft)}.cell.again{background:none!important;border:2px dashed var(--accent)!important;box-shadow:none;color:var(--accent)!important;font-weight:600}.cell.again small{color:var(--accent)!important}
 .cell.ask{background:#3a3522;border:2px dashed var(--analist);color:var(--analist);font-weight:600}.cell.ask small{color:var(--analist)}
+.cell.past{background:none;border:1px solid var(--edge);color:var(--dim)}.cell.past.open{border-color:#8f5a52;color:#d3978c}.cell.past.resolved{border-color:#3f6d5b;color:#7fb39d}.cell.past.needs_review{border:2px solid var(--red);color:var(--red);font-weight:600}
 .cell.found{background:#3a3522;border:2px solid var(--analist);color:var(--analist);font-weight:600}.plan.fix{color:var(--analist);font-weight:500}
 .cell.aud{box-shadow:0 0 0 2px var(--blok)}
 /* 60'tan cok test: matris tam genislikte, grup basina bir satir */

@@ -411,4 +411,4 @@ def test_group_header_that_stays_wrong_needs_review(model):
     doc = final_control.finalize(DEMO, {}, lambda: run_agentic.load_results(DEMO), {}, ai=False)
     t = next(t for t in doc['tests'] if t['key'] == '2000')
     assert s['status'] == 'incomplete' and t['is_group'] and t['status'] == 'incele'
-    assert any(x.startswith('Blok Denetleyici') for x in t['review_reasons'])
+    assert any(x.startswith('Blok kontrol: ') for x in t['review_reasons'])

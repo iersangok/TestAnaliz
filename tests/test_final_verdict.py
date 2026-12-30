@@ -43,7 +43,7 @@ def test_accepted_finding_reaches_analyst_and_verifier(early, model):  # noqa: F
     assert model.count('karar') == 1 and model.count('cevap') == 0 and fixing(model) == 1
     for kind in ('analist', 'verifier'):
         text = [c['user'] for c in model.calls if c['kind'] == kind][-1]
-        assert 'Sıra çelişiyor. Blok kontrolcü: Şemada öyle değil. (duzeltme: U1 yazılmalı.)' in text
+        assert 'Sıra çelişiyor. Blok kontrol: Şemada öyle değil. (duzeltme: U1 yazılmalı.)' in text
     steps = [e['st'] for e in rows if e['type'] == 'final_step']
     order = [e['type'] for e in rows if e['type'] in ('final_chunk', 'final_verdict', 'sent_back')]
     assert steps == ['fix'] and order[-2:] == ['final_verdict', 'sent_back']
@@ -206,3 +206,38 @@ def test_edits_survive_a_rejected_finding(model):
     model.final = {'issues': [dict(ISSUE, key='2003')], 'edits': [{'key': '2003', 'field': 'q3', 'old': 'Amaç.', 'new': 'Amacı.'}]}
     d = final_control.finalize(DEMO, {}, lambda: run_agentic.load_results(DEMO), {}, blocks=lambda keys: None)
     assert next(t for t in d['tests'] if t['key'] == '2003')['analysis']['q3'] == 'Amacı.' and os.path.exists(d['paths'][0])
+
+
+def past_of(rows, type_, field):
+    last = [e for e in rows if e['type'] == type_][-1]
+    return {x['key']: x for c in last[field] for x in c['past']}
+
+
+def test_finished_findings_stay_on_the_screen_after_a_resume(early, model):  # noqa: F811
+    """Duzelen, vazgecilen ve anlasilamayan bulgular sonraki kosuda da satirinda durur; bastan analiz edilen testinki silinir."""
+    judge(model, {'2001': 'yanlis', '2002': 'dogru', '2003': 'kanit_yetersiz'})
+    model.reply = lambda x: 'tekrar_sor' if x['yazildigi_test'] == '2003' else 'vazgec'
+    issues = [ISSUE, dict(ISSUE, key='2002', issue='b'), dict(ISSUE, key='2003', issue='c')]
+    early(2, issues)
+    want = {'2001': 'resolved', '2002': 'withdrawn', '2003': 'needs_review'}
+    r = saved('3001')
+    r['analysis']['q3'] = 'Yeni amaç.'
+    agentic._save_result(DEMO, '3001', r, key='3001')       # yalniz son bolum yeniden okunur
+    _c, rows = early(2, [], lambda kind, user: None, '--restart-final')
+    for got in (past_of(rows, 'audit_plan', 'finals'), past_of(rows, 'final_chunks', 'chunks')):
+        assert {k: x['end'] for k, x in got.items()} == want
+        assert 'gerekçe' in got['2002']['why'] and 'yetersiz' in got['2003']['why'] and got['2001']['issue'] == ISSUE['issue']
+    _c, rows = early(2, [], lambda kind, user: None, '--restart', '2001')
+    assert '2001' not in past_of(rows, 'audit_plan', 'finals')
+
+
+def test_history_outlives_a_reread_of_its_own_section(early, model):  # noqa: F811
+    early(2, [ISSUE])
+    r = saved('1001')                   # 2001 ile ayni bolumde
+    r['analysis']['q3'] = 'Yeni amaç.'
+    agentic._save_result(DEMO, '1001', r, key='1001')
+    rec = record()
+    rec['issues'][0]['texts'] = {'2001': 'duzeltmeden onceki metin'}    # sahte model hep ayni metni yazar
+    final_control.block_controller._save_json(final_control._path(DEMO), rec)
+    early(2, [], lambda kind, user: None, '--restart-final')
+    assert record()['past']['2001']['end'] == 'resolved' and not by_key()

@@ -169,7 +169,7 @@ def summary(d, say):
     say('sonucu olan test: %d, kart: %d' % (len(d['results']), len({c for c, _ in d['results']})))
     say('\nanaliste dönen    bulgu  test')
     say('son kontrol      %6d %5d' % (len(finds), tests(FINAL)))
-    say('blok kontrolcü   %6d %5d' % (len(rows[BLOCK]), tests(BLOCK)))
+    say('blok kontrol     %6d %5d' % (len(rows[BLOCK]), tests(BLOCK)))
     both = {k[:2] for k in rows[FINAL]} & {k[:2] for k in rows[BLOCK]}
     say('ikisinin de döndürdüğü test: %d' % len(both))
     major = [sum(str(x.get('severity') or '').lower() in MAJOR for x in c.get('findings') or [] if isinstance(x, dict))
@@ -180,7 +180,7 @@ def summary(d, say):
     if d['left']:
         say('son denetimde kapanmayan son kontrol bulgusu: %d' % len(d['left']))
     if d['judged']:
-        say('\nblok kontrolcünün son kontrol bulgularına kararı (her bulgu bir kez, son kararıyla)')
+        say('\nblok kontrolün son kontrol bulgularına kararı (her bulgu bir kez, son kararıyla)')
         for k, name in (('asked', 'sorulan'), ('accepted', 'kabul'), ('rejected', 'ret'), ('weak', 'kanıt yetersiz'), ('unanswered', 'cevapsız'),
                         ('withdrawn', 'son kontrolün vazgeçtiği'), ('disputed', 'anlaşılamayıp incele olan')):
             say('  %4d  %s' % (d['judged'][k], name))

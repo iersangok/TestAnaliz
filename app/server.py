@@ -354,7 +354,7 @@ def _run_env(s, demo, port):
         c = conns.get(r['conn'])
         if not c or not r['model']:
             raise Bad('%s için bağlantı ve model seçin.' % {
-                'main': 'Ana model', 'block': 'Blok kontrolcü', 'final': 'Son kontrolcü'}[role],
+                'main': 'Ana model', 'block': 'Blok kontrol', 'final': 'Son kontrol'}[role],
                 need='models')
         env.update({prefix + 'BASE_URL': c['url'], prefix + 'API_KEY': key_of(c['id'])[0],
                     prefix + 'MODEL': r['model'], prefix + 'THINKING_STYLE': c['thinking_style'],
@@ -527,7 +527,7 @@ def _why_locked(r, rep):
     if r.get('incomplete') or (r.get('analysis') or {}).get('error'):
         return 'Bu testin tamamlanmış bir sonucu yok.'
     if not rep or (rep.get('analyzed_at'), rep.get('text_version')) != (r.get('at'), r.get('edited_at')):
-        return 'Blok kontrolcü ve son kontrol bu sonucu henüz okumadı; analiz tamamlanınca açılır.'
+        return 'Blok kontrol ve son kontrol bu sonucu henüz okumadı; analiz tamamlanınca açılır.'
     if rep.get('input_changed'):
         return 'Testin girdisi değişmiş; önce yeniden analiz edin.'
     return ''

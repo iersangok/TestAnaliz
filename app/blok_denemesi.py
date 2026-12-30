@@ -139,7 +139,7 @@ def cause(r):
 
 def report(blocks, done):
     """(paylasilabilir ozet, kart bilgisi iceren bulgular)"""
-    say = ['BLOK KONTROLCÜ DENEMESİ: özet ve tam metin', 'Bu dosyada kart bilgisi yoktur.', '']
+    say = ['BLOK KONTROL DENEMESİ: özet ve tam metin', 'Bu dosyada kart bilgisi yoktur.', '']
     tell = ['KART BİLGİSİ İÇERİR, PAYLAŞMAYIN', 'Her bulgunun yanına doğru veya yanlış yazın.', '']
     for n, (fam, keys, why) in enumerate(blocks, 1):
         say.append('%d. blok: %d test, %s' % (n, len(keys), why))
@@ -255,10 +255,10 @@ def main():
         raise SystemExit('Analiz sürüyor. Süreler karışmasın diye bitince yeniden çift tıklayın.')
     cfg = app_cfg()
     block_controller.evidence.set_options(cfg)
-    print('Blok kontrolcü denemesi. Uzun sürebilir; pencereyi kapatmayın, bilgisayar uykuya geçmesin.', flush=True)
+    print('Blok kontrol denemesi. Uzun sürebilir; pencereyi kapatmayın, bilgisayar uykuya geçmesin.', flush=True)
     blocks, done = trial(cfg, '--yeniden' in sys.argv)
     if not blocks:
-        raise SystemExit('Denetlenmiş blok bulunamadı. Önce bir kartı blok kontrolcüyle analiz edin.')
+        raise SystemExit('Denetlenmiş blok bulunamadı. Önce bir kartı blok kontrolle analiz edin.')
     paths = save(blocks, done)
     print('\n' + report(blocks, done)[0] + '\nPaylaşılabilir özet: %s\nSizde kalacak bulgular: %s' % tuple(paths))
     if hasattr(os, 'startfile'):

@@ -149,3 +149,8 @@ def test_a_doubtful_log_is_not_used(cut, old_version, why):
     else:
         open(old_version, 'a').write('{"t": 1, "type": "report"}\n')
     assert recovered() == {'metin': 1, 'bilgi': 0, 'sayi': 1, 'demo': 0, 'rapor': 0}[why]
+
+
+def test_report_without_the_model_does_not_write_the_record(cut, old_version):
+    final_control.finalize(DEMO, {}, lambda: run_agentic.load_results(DEMO), ai=False)
+    assert record() is None and recovered() == 2 and len(record()['chunk_sigs']) == 2

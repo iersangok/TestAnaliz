@@ -172,9 +172,10 @@ def _answer(card, idx, end):
     return out if ok else None
 
 
-def _record(card, results):
+def _record(card, results, save=True):
     """Son kontrolun kaydi. Eski surum, kosu durdurulunca okunmus bolumleri kaydetmiyordu; bunlar model
-    gunlugunden geri alinir. Yalniz testleri ayni olan ve okunduktan sonra metni degismeyen bolum alinir."""
+    gunlugunden geri alinir. Yalniz testleri ayni olan ve okunduktan sonra metni degismeyen bolum alinir.
+    save=False: dosyaya yazmaz (kosu surerken ayri surecte uretilen rapor motorun kaydini ezmesin)."""
     old = block_controller._load_json(_path(card)) or {}
     done, chunks = set(old.get('chunk_sigs') or []), _chunks(card, results)[1]
     if old.get('sig') == _sig(card, results) or all(_sig(card, c) in done for c in chunks):
@@ -204,7 +205,8 @@ def _record(card, results):
     rec = {k: [x for x in old.get(k) or [] if str(x.get('key')) not in new] + [
         x for _keys, rows in found.values() for x in rows[k]] for k in ('issues', 'edits')}
     rec.update(errors=[], sig=None, chunk_sigs=(old.get('chunk_sigs') or []) + list(found))
-    block_controller._save_json(_path(card), rec)
+    if save:
+        block_controller._save_json(_path(card), rec)
     print('  son kontrol: %d bolum onceki kosunun gunlugunden geri alindi' % len(found), flush=True)
     return rec
 
@@ -381,7 +383,7 @@ def finalize(card, cfg, load, syn=None, validation=None, expected=None, lanes=No
     program = evidence.execution_order_keys(card)
     current = lambda: [r for r in load() if str(r.get('occurrence_key')) in program]  # noqa: E731
     results = current()
-    rec = (_record(card, results) if ai else block_controller._load_json(_path(card))) or {}
+    rec = _record(card, results, save=ai) or {}
     if restarts:
         restarts.final = False      # asagida zaten okunacak
     if rec.get('sig') != _sig(card, results):

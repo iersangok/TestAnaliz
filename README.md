@@ -216,6 +216,9 @@ Tüm testler ve Blok Denetleyici bittikten sonra çalışır:
 - Analiste düzelttirdiği testlerin bloğu rapordan önce yeniden denetlenir; blok kontrolcü eski ve yeni metni karşılaştırır.
   Blok kontrolcü de metni değiştirtirse son kontrol o bölümü bir daha okur. Son kontrol bir testi en çok bir kez geri gönderir.
 - Bir test değişince yalnız onun bulunduğu 20'lik bölüm yeniden okunur.
+- Her bölüm okununca ve geri gönderilen her test bitince `_final_control.json` yazılır (`sig` boş, `chunk_sigs` okunan
+  bölümler). Koşu durdurulursa sonraki koşu yalnız eksik ve testi değişmiş bölümleri okur, gönderilmemiş bulguları gönderir.
+  Bunu yapmayan eski sürümde duran koşunun bölümleri, metin değişmediyse model günlüğünden geri alınır.
 - `--no-final-control` yalnız AI adımını atlar.
 
 ### Context Gates (`agent/context_gates.py`)
@@ -477,7 +480,7 @@ internet gerekmez; uygulama yalnız bu bilgisayardan açılır.
   ayrı bir satırda "sonucu yok, yeniden başlatın" diye durur.
 - **Blokta ve son kontrolcüde Yeniden başlat:** yalnız o denetim yapılır, testler yeniden analiz edilmez. Süren denetim
   kesilir; model hâlâ yazıyorsa önce sorulur. Son kontrolün okuduğu bölümler korunur, yalnız süren ve hata alan bölümler
-  okunur. Analiz bittikten sonra da çalışır: blok denetlenir, ardından son kontrol ve rapor yenilenir.
+  okunur. Son kontrol yarıda durduysa satır "6 / 7 bölüm bitti, yarım kaldı" yazar ve düğmenin adı "Sürdür" olur. Analiz bittikten sonra da çalışır: blok denetlenir, ardından son kontrol ve rapor yenilenir.
 - **"N bloğu yeniden başlat":** Canlı > Testler'de "N testi yeniden başlat"ın yanındadır. Hata alan, duraksayan ve denetlenmemiş
   blokların denetimini önce sorarak birlikte baştan başlatır; sorunsuz denetlenen ve normal süren bloklara dokunmaz, testleri yeniden
   analiz etmez. Böyle blok yoksa düğme görünmez.

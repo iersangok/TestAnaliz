@@ -171,7 +171,7 @@ function apply(e) {
     case 'restart_block': { const c = chunkOf(e.key); if (c) { c.again = !e.late; log(e, chunkLabel(c.family, c.tests) + (e.late ? ' denetimi bu arada bitti, yeniden başlatılmadı.' : ' denetimi yeniden başlatılıyor.')); } break; }
     case 'restart_verifier': log(e, testNo(e.key) + (e.late ? ' verifier\u2019ı bu arada bitti, yeniden başlatılmadı.' : ' verifier\u2019ı yeniden başlatılıyor; analistin metni korunuyor.')); break;
     case 'restart_final': S.finalAgain = !e.running; log(e, 'Son kontrol yeniden başlatılıyor.'); break;
-    case 'final_chunks': S.finals = e.count; S.finalsDone = 0; break;
+    case 'final_chunks': S.finals = e.count + (e.kept || 0); S.finalsDone = e.kept || 0; break;     // kept: onceki kosuda okunan bolumler
     case 'error': S.errors++; log(e, 'Hata: ' + e.error, true); break;
     case 'report': S.report = e; S.finalAgain = false; if (S.stageT.son) S.stageT.son.t1 = e.t; S.stage = 'rapor';
       for (const t of S.tests.values()) if (t.back?.st === 'caught') t.back = null;
@@ -387,12 +387,20 @@ function blockState(c) {
   if (c.st === 'wait' && ready < ts.length) return {t: 'sırada, ' + ready + ' / ' + ts.length + ' test bitti', c: ''};
   return {t: c.st === 'run' ? 'denetleniyor' : 'sırada', c: c.st === 'run' ? 'run' : ''};
 }
+/* Son kontrol bitmeden duran kosu: okunan bolumler kayitlidir, "Surdur" yalniz kalanlari okur. */
+function halfFinal() {
+  const plan = S.plan?.finals || [], all = S.finals || plan.length, got = S.finals ? S.finalsDone : plan.filter(c => c.state === 'kayitli').length;
+  if (!got) return '';
+  if (got < all) return got + ' / ' + all + ' bölüm ' + (S.finals ? 'bitti' : 'kayıtlı') + ', yarım kaldı';
+  return S.finals ? 'bütün bölümler okundu, düzeltmeler yarım kaldı' : 'bütün bölümler kayıtlı, rapor yarım kaldı';
+}
 function finalState() {
   const o = open(), ks = o.filter(k => k.kind === 'son'), part = S.finals > 1 ? S.finalsDone + ' / ' + S.finals + ' bölüm bitti' : '', r = S.report;
   if (ks.length) return {...auditing(ks), part};
   if (S.finalAgain && !S.end) return {t: LATER(), c: 'run'};
   if (r?.errors?.length) return {t: 'hata aldı', c: 'bad', why: r.errors[0], part, btn: 'primary'};
   if (r?.reviewed) return {t: 'denetlendi' + (r.issues == null ? '' : ', ' + found(r.issues)), c: 'ok'};
+  const half = S.end && halfFinal(); if (half) return {t: half, c: 'bad', btn: 'primary', go: 'Sürdür'};
   if (S.end) return {t: 'denetlenmedi', c: 'bad', btn: [...S.tests.values()].some(t => t.ver) ? 'primary' : null};
   if (S.stage === 'son' && S.finals) return o.length ? {t: 'geri gönderdiği testler düzeltiliyor', c: 'fix', part} : {t: 'denetleniyor', c: 'run', part};
   return {t: 'sırada', c: ''};
@@ -400,10 +408,10 @@ function finalState() {
 /* what: 'blok' | 'son'. Gonderilen istek, motorun olayi gelene kadar dugmeyi kapatir. */
 let asking = '';
 function auditCell(name, st, what, key, no = '') {
-  const only = what === 'blok' ? 'Yalnız bu bloğun denetimi baştan yapılır.' : 'Son kontrol yeniden okur; okuduğu bölümler korunur.';
+  const only = what === 'blok' ? 'Yalnız bu bloğun denetimi baştan yapılır.' : 'Yalnız okunmamış ve testi değişmiş bölümler okunur; okunan bölümler ve bulguları korunur.';
   return el('div', {}, el('div', {class: 'audit'}, el('b', {class: 'num'}, no), el('p', {class: 'num ' + (st.c || ''), title: st.why || null}, st.t),
-      st.btn ? el('button', {class: st.btn === 'primary' ? 'primary' : null, disabled: !!asking, 'aria-label': name + ' denetimini yeniden başlat', title: only + ' Testler yeniden analiz edilmez.',
-        onclick: e => { e.currentTarget.blur(); restartAudit(what, key, st); }}, 'Yeniden başlat') : null),
+      st.btn ? el('button', {class: st.btn === 'primary' ? 'primary' : null, disabled: !!asking, 'aria-label': name + (st.go ? ' denetimini sürdür' : ' denetimini yeniden başlat'), title: only + ' Testler yeniden analiz edilmez.',
+        onclick: e => { e.currentTarget.blur(); restartAudit(what, key, st); }}, st.go || 'Yeniden başlat') : null),
     st.why ? el('p', {class: 'why', title: st.why}, plain(st.why)) : null);
 }
 async function restartAudit(what, key, st) {

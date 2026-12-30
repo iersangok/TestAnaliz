@@ -221,7 +221,7 @@ kararlaştırılacak (Ersan, 30 Aralık 2026); asistanın nasıl açılacağı d
 
 | Yer | Düğme | Ne zaman açık |
 |-----|-------|---------------|
-| Üstte | Kart Hata Bulma Database'ine Aktar | Yalnız bütün testler analiz edilmiş, hata ve "incele" kalmamışsa |
+| Üstte | Kart Hata Bulma Database'ine Aktar | Yalnız bütün testler analiz edilmiş; hata, "incele" ve hattı bulunamayan test (8.11) kalmamışsa |
 | Altta | Kart Hata Bulma Asistanını Aç | Her zaman |
 
 Ayrıca daha önce üretilmiş bir `agentic_<kart>.md` dosyası Sonuçlar'a sonradan eklenebilir;
@@ -534,10 +534,22 @@ bir varsayımı uydurma saymaz. Hattı bulunan testte malzeme listesi ve arıza 
 
 **Ekran:**
 
-- Test kırmızıdan ayrı, **mor ünlemle** görünür; Canlı'da ve Sonuçlar'da aynıdır. Tamamlanmış sayılmaz, bu yüzden
-  rapor bilgi girilene kadar aktarılamaz. "Onayla" düğmesi çıkmaz, çünkü onaylanacak analiz yoktur.
+- Test kırmızıdan ayrı, **mor ünlemle** görünür; Canlı'da ve Sonuçlar'da aynıdır. "Onayla" düğmesi çıkmaz, çünkü
+  onaylanacak analiz yoktur.
 - Test penceresinde neyin eksik olduğu yazar ve **"Bilgi ekle" düğmesi mavi** olur. Bilgi yazılınca mavi, bugün de
   olan "Yeni bilgiyle yeniden başlat" düğmesine geçer.
+
+**Koşu, aktarma ve JSON** (karar: Ersan, 30 Aralık 2026):
+
+- Mor test koşuyu durdurmaz. Blok kontrol ve son kontrol öbür testleri normal denetler, koşu sonuna kadar gider.
+- **Hata bulma database'ine aktarma mor test kaldıkça bekler** (8.6). Kapalı düğmenin altında "2 testin ölçülen hattı
+  bulunamadı, bilgi girin" gibi ayrı bir neden yazar.
+- **JSON çıktısı kullanıcı isterse her zaman alınabilir.** Bugün de böyle: Sonuçlar'daki "JSON indir", eksik veya
+  "incele" kalan test varken de açık, aktarma koşuluna bakmıyor; koşu yarıda durmuşsa da o ana kadarki sonucu
+  veriyor. Bu davranış korunur ve testle sabitlenir.
+- JSON'da mor testin durumu "analiz edilemedi" olur; nedeni, bakılan yerler ve istenen bilgi yazar. Dosyanın genel
+  durumu "tamam" olmaz, `handoff.ready` kapalı kalır ve mor test sayısı ayrıca yazar. Böylece dosyayı okuyan program
+  eksik analizi tamam sanmaz. Markdown raporda da aynı not yazar.
 
 **Var olan bilgi girişi yeter mi?** Evet, yeni giriş gerekmez. "Bilgi ekle" kutusu, serbest metin, metnin analiste ve
 verifier'a gitmesi, koşu sürerken yalnız o testi yeniden başlatma ve öbür testlerin eskimemesi bugün var. Metindeki
@@ -616,7 +628,7 @@ Ajan bunu "bu hattan beslenen yok" diye okuyabilir. Etkisi kısmen sınırlı: a
    eski ve yeni kodla karşılaştırılır. Beklenen: yedi testin ölçtüğü hat veya malzeme bulunur, C tablosu doğru çıkar.
 3. Testler: iki kanalda aynı adlı test, 1-1000 ohm süreklilik, 20-10000 ohm besleme-toprak, mA birimli kısa devre,
    hattı üreten regülatörün listede olmaması; "3V3 Güç Testi" ile `/PWR_3V3`; iki eşit aday; hattı bulunamayan testte
-   verifier'ın çağrılmaması ve turun açılmaması; "U5 ile R108 arası" metninden ortak hat; bilgi yazılınca yalnız o
+   verifier'ın çağrılmaması ve turun açılmaması; mor test varken aktarmanın kapalı, JSON indirmenin açık olması; "U5 ile R108 arası" metninden ortak hat; bilgi yazılınca yalnız o
    testin yenilenmesi.
 4. Gerçek modelle önce birkaç kısa devre, LED ve adı şemayla tutmayan test denenir, sonra kart koşulur. Kayıtlı analizler talimat
    değişince eskimez; yalnız kanıtı değişen testler yenilenir. Kısa devre testlerinin yenilendiği ayrıca kontrol edilir.

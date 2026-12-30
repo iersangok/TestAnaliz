@@ -1,4 +1,4 @@
-﻿Son PR: #48
-Main'e alınma: 30.12.2026 15:02 (Türkiye saati)
-Konu: Paralel sayısı analiz dururken de Canlı'dan değiştirilir
-Commit: e176816
+﻿Son PR: #49
+Main'e alınma: 30.12.2026 15:17 (Türkiye saati)
+Konu: version.txt: main'deki son PR ve alınma saati
+Commit: a176e58

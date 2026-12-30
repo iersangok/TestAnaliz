@@ -162,6 +162,19 @@ def _loads_lenient(t):
     return None
 
 
+def list_problem(out, field):
+    """Cevabin bulgu listesi okunamiyorsa nedeni, okunabiliyorsa ''. Eksik alan "bulgu yok" demek degildir."""
+    rows = out.get(field) if isinstance(out, dict) else None
+    if not isinstance(rows, list):
+        return 'cevapta %s listesi yok' % field
+    return '%s listesindeki kayitlar okunamadi' % field if rows and not any(isinstance(x, dict) for x in rows) else ''
+
+
+def ask_again(why, field):
+    return ('\nONCEKI CEVABIN KULLANILAMADI: %s. Istenen semadaki JSON\'u bastan yaz; %s alani mutlaka olsun, '
+            'bulgu yoksa bos liste yaz.' % (why, field))
+
+
 def json_error(text):
     """Okunamayan JSON'da hatanin yeri; model ayni hatayi tekrarlamasin."""
     t = (text or '').strip()

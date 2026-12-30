@@ -248,11 +248,13 @@ function headline() {
   if (S.stage === 'rapor') return ['Rapor yazıldı', 'Koşu kapanıyor.'];
   return ['Analiz hazırlanıyor', 'Kart ve test akışı okunuyor.'];
 }
-/* Blok veya son kontrolden analiste donen testler: acikken kirmizi ok, hepsi duzelince yesil. */
+/* Blok veya son kontrolden analiste donen testler: acikken kirmizi ok, hepsi duzelince yesil.
+   Son kontrol baslayinca blogun yesil oku kalkar; duzelmeyen test varsa ok durur. */
 function returnArrow(source, cls) {
   const ts = [...S.tests.values()].filter(t => t.back?.source === source), n = st => ts.filter(t => t.back.st === st);
   if (!ts.length) return null;
   const bad = [...n('caught'), ...n('open'), ...n('failed')], fixed = n('fixed'), name = t => el('b', {class: t.back.st === 'fixed' ? 'fixed' : ''}, label(t.key) + (t.back.st === 'fixed' ? ' ✓' : ' !'));
+  if (source === 'block_controller' && !bad.length && ['son', 'rapor'].includes(S.stage)) return null;
   const show = [...bad, ...fixed].slice(0, 6), more = ts.length - show.length;
   return el('div', {class: 'ret ' + cls + (n('open').length ? ' open' : bad.length ? '' : ' fixed'), style: '--d:-' + (performance.now() / 1000 % 2.4).toFixed(2) + 's'},   // yol yeniden cizilince isik bastan baslamasin
     el('p', {},
@@ -320,8 +322,8 @@ function divS() {
   return autoDiv = S.end ? niceDiv(S.endT - S.run.started) : niceDiv(Math.max(45, (nowT() - oldest) * 1.25));
 }
 /* Kanal artinca satir, alttaki sekmelerin basi ekranda kalacak kadar kisalir; 46'nin altinda sagdaki liste sikisir.
-   540: grafigin ustundekiler, kendi basligi ve ekseni, altta Testler'in ilk satirlari. */
-const laneH = n => n <= 6 ? 58 : Math.max(46, Math.min(58, Math.floor((innerHeight - 540) / n)));
+   500: grafigin ustundekiler, kendi basligi ve ekseni, altta sekmeler. Tavan 6 kanalda 58, 10 kanalda 50. */
+const laneH = n => n <= 6 ? 58 : Math.max(46, Math.min(58 - (n - 6) * 2, Math.floor((innerHeight - 500) / n)));
 function chosen() {
   const o = open(); return S.tasks.get(sel) || o.filter(k => k.tail).sort((a, b) => b.seen - a.seen).find(k => k.id === auto) || (auto = null, o.sort((a, b) => b.t0 - a.t0)[0]);
 }
@@ -536,10 +538,8 @@ function render() {
   $('h-main').textContent = S.run.card + ' - ' + a; $('h-sub').textContent = b + (S.run.demo ? ' Bu bir demo, metinler gerçek analiz değildir.' : '');
   if (view === 'results') { drawBar(); drawRedo(); }
   if (view !== 'live') return;
-  const act = (S.end || '') + S.run.id + !!S.report?.handoff?.ready + counts().done; if ($('h-actions').dataset.s !== act) { $('h-actions').dataset.s = act; say('h-msg');
-    $('h-actions').replaceChildren(...(S.end && (S.report || counts().done) ? [el('button', {class: 'primary', onclick: () => showResults(S.run.card, S.run.demo)}, 'Sonuçları aç')] : []),
-      ...(S.report && S.end ? [handoffButton(S.report.handoff, S.run.demo, t => say('h-msg', t))] : []),
-      ...(S.end ? [el('button', {onclick: () => go('setup')}, 'Yeni analiz')] : [])); }
+  const act = (S.end || '') + S.run.id + !!S.report + counts().done; if ($('h-actions').dataset.s !== act) { $('h-actions').dataset.s = act; say('h-msg');
+    $('h-actions').replaceChildren(...(S.end && (S.report || counts().done) ? [el('button', {class: 'primary', onclick: () => showResults(S.run.card, S.run.demo)}, 'Sonuçları aç')] : [])); }
   drawPath(); drawPan(); drawLaneSel(); drawBar();
   const n = laneCount(), h = laneH(n); drawLanes(n, h);
   const k = chosen(); if (k) auto = k.id;

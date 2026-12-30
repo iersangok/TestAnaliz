@@ -1,0 +1,4 @@
+﻿Son PR: #48
+Main'e alınma: 30.12.2026 15:02 (Türkiye saati)
+Konu: Paralel sayısı analiz dururken de Canlı'dan değiştirilir
+Commit: e176816

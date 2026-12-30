@@ -280,8 +280,8 @@ docs/analysis/<kart>/agentic_<kart>.json + .md  +  docs/reviews/agentic_validati
 - **Token kullanımı (`agent/budget.py`):** ajan girdisi bilgi kaybetmeden küçültülür: iki kez
   gönderilen bölümler ve boş alanlar atılır, aynı satırlar "C1-C40" gibi birleştirilir. Bilgi
   çıkaran kısaltma varsayılan olarak kapalıdır, yalnız `AGENT_INPUT_TOKENS` verilirse çalışır.
-  Cevap ve düşünme sınırı `AGENT_OUTPUT_TOKENS`, ön analizci için `SYNTHESIS_OUTPUT_TOKENS`
-  (64.000); son kontrolde 64.000 sabittir. Cevap sınırda kesilirse aynı soru önce sınırın 1,5,
+  Cevap ve düşünme sınırı son kontrol dahil `AGENT_OUTPUT_TOKENS` (100.000), ön analizci için
+  `SYNTHESIS_OUTPUT_TOKENS` (64.000). Cevap sınırda kesilirse aynı soru önce sınırın 1,5,
   sonra 2 katıyla yeniden sorulur (`runner.Room`). Model aynı metni tekrarladıysa, modelin
   penceresinde yer yoksa veya sunucu yüksek sınırı reddederse artmaz. Koşu sonunda ajan başına gerçek kullanım yazılır.
 - **Eski sonuç:** kayıt, girdi parmak iziyle saklanır. Limit, şema veya önceki test değişirse test
@@ -518,6 +518,11 @@ Verifier aynı metni yineleyip takılıyor veya blok kontrolcü token sınırın
 çift tıklayın (veya `python -X utf8 app/takilma_teshis.py`). Kayıtları yalnız okur, analiz sürerken de çalışır; döngünün nerede
 başladığını, ne yinelendiğini ve blokların token'ı neye harcadığını `output/agent/takilma_teshis.txt` dosyasına yazar.
 Tam blok denetimleri, kısa kontrollerden ayrı ve sıcaklığa göre sayılır. Bu özette tanınmayan kelimeler ve sayılar gizlenir. Aynı klasördeki `takilma_ornekleri.txt` kart bilgisi içerir, paylaşmayın.
+
+Aynı çift tıklama son kontrolün analiste döndürdüğü bulguları da sayar (`app/son_kontrol_teshis.py`). `son_kontrol_ozeti.txt`
+yalnız sayı ve sabit sözler içerir: bulgu başka bir testi anıyor mu, o test aynı blokta ve aynı koşulda mı, dönen testin bugünkü
+durumu ne. `son_kontrol_bulgulari.txt` listeye eşit aralıkla yayılan en çok 10 bulguyu, testlerin limiti ve cihaz durumuyla yazar;
+doğru mu yanlış mı olduğuna mühendis karar verir. Bu dosya kart bilgisi içerir, paylaşmayın.
 
 ### Komut satırı
 

@@ -142,5 +142,5 @@ def test_finding_that_cannot_be_sent_is_announced(early, model):
     r['analysis']['q3'] = 'Yeni amaç.'
     run_agentic.agentic._save_result(DEMO, '2001', r, key='2001')
     _code, rows = early(2, [ISSUE], lambda kind, user: None, '--restart-final')
-    assert [(e['key'], e['note']) for e in rows if e['type'] == 'final_left'] == [('2001', 'daha once geri gonderildi')]
+    assert [(e['key'], e['note']) for e in rows if e['type'] == 'final_done'] == [('2001', 'daha once geri gonderildi')]
     assert not [x for x in places(rows) if x.startswith('gonder')]

@@ -213,6 +213,14 @@ def _record(card, results, save=True):
     return rec
 
 
+def _found(issues, tests):
+    """Ekrana: bu testlerdeki bulgu sayisi ve henuz analiste gonderilmemis bulgular."""
+    keys = {str(k) for k in tests}
+    xs = [x for x in issues or [] if isinstance(x, dict) and str(x.get('key')) in keys and x.get('issue')]
+    return {'found': len(xs), 'issues': [{k: x.get(k) for k in ('key', 'issue', 'correction')}
+                                         for x in xs if not x.get('status')]}
+
+
 def plan(card, results, coming):
     """Son kontrol baslamadan: onceki okumadan hangi bolumler gecerli? coming: metni bu kosuda yazilacak testler.
     Onceki okuma yoksa bos liste."""
@@ -229,7 +237,8 @@ def plan(card, results, coming):
     for c in chunks:
         keys = [str(r['occurrence_key']) for r in c]
         kept = whole or not set(keys) & set(coming) and _sig(card, c) in done
-        out.append({'tests': keys, 'state': 'kayitli' if kept else 'yenilenir'})
+        out.append({'tests': keys, 'state': 'kayitli' if kept else 'yenilenir',
+                    **_found(old.get('issues') if kept else [], keys)})
     return out
 
 
@@ -244,6 +253,7 @@ def review(card, results, cfg, lanes=None, old=None, restarts=None):
     `status` alani olmayan bulgu henuz analiste gonderilmemistir."""
     lanes = lanes or Lanes(4)
     good, chunks = _chunks(card, results)
+    parts = [([str(r.get('occurrence_key')) for r in c], _sig(card, c)) for c in chunks]
     done = set((old or {}).get('chunk_sigs') or [])
     same, chunks = [c for c in chunks if _sig(card, c) in done], [c for c in chunks if _sig(card, c) not in done]
     tests = [[str(r.get('occurrence_key')) for r in c] for c in chunks]
@@ -251,7 +261,9 @@ def review(card, results, cfg, lanes=None, old=None, restarts=None):
     kept = {k: [x for x in (old or {}).get(k) or [] if str(x.get('key')) in keys] for k in ('issues', 'edits')}
     waiting = [x for x in kept['issues'] if not x.get('status')]        # okundu, kosu durdugu icin gonderilmedi
     kept['issues'] = [x for x in kept['issues'] if x.get('status')]
-    live.emit('final_chunks', count=len(chunks), kept=len(same))
+    live.emit('final_chunks', count=len(chunks), kept=len(same), chunks=[
+        {'tests': ks, 'state': 'kayitli' if sig in done else 'yenilenir',
+         **_found(old.get('issues') if sig in done else [], ks)} for ks, sig in parts])
     lock, texts = threading.Lock(), {str(r.get('occurrence_key')): r for r in good}
     todo, reading, read, failed = list(range(len(chunks))), set(), {}, {}      # bolum numaralari
     begun, seen, sent = set(), set(), []       # islenen testler, islenen bulgular (id), analiste gidenler
@@ -293,9 +305,7 @@ def review(card, results, cfg, lanes=None, old=None, restarts=None):
                 with lock:
                     read[i] = out
                     store()
-                live.emit('final_chunk', tests=tests[i], issues=[
-                    {k: x.get(k) for k in ('key', 'issue', 'correction')}
-                    for x in out.get('issues') or [] if isinstance(x, dict) and x.get('issue')])
+                live.emit('final_chunk', tests=tests[i], **_found(out.get('issues'), texts))
                 return i, None, turn
             except live.Aborted:
                 continue
@@ -309,7 +319,6 @@ def review(card, results, cfg, lanes=None, old=None, restarts=None):
             note = 'metin kullanicinin; degistirilmedi'
         elif not again and not any(t.get('source') == SOURCE for t in r.get('triggers') or []):
             sent.append(key)
-            note = ''
             try:
                 res = agentic.escalate_test(
                     card, str(r['test']), cfg, source=SOURCE, occurrence=key, key=key,
@@ -317,18 +326,16 @@ def review(card, results, cfg, lanes=None, old=None, restarts=None):
                         x['issue'], x.get('correction') or '') for x in xs))
                 ok = bool(res) and not agentic.needs_repair(res.get('deterministic_issues'),
                                                             res.get('verifier'))
+                note = '' if ok else 'onarimdan sonra denetimden gecmedi'
             except Exception as e:
                 note = str(e)[:200] or type(e).__name__
-        if note:                    # gonderilmedi veya duzeltme yarida kaldi
-            live.emit('final_left', key=key, note=note)
-        elif not ok:
-            note = 'onarimdan sonra denetimden gecmedi'
         with lock:
             for x in xs:
                 x.update(status='resolved' if ok else 'needs_review', note=note)
             if not again:           # ikinci kez gelen bulguda ilk duzeltme suruyor olabilir
                 texts[key] = agentic._read_result(card, key) or r
             store()
+        live.emit('final_done', key=key, ok=ok, note=note)      # gonderilmeyen testi de ekran bekletmesin
 
     def take():
         if todo:

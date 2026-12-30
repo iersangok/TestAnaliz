@@ -483,9 +483,13 @@ internet gerekmez; uygulama yalnız bu bilgisayardan açılır.
   (10 dakika sessizlik), hata aldı, denetlendi. Denetimi biten blok, geri gönderilen testi düzeltilirken ve düzeltme kontrolü beklenirken sarı
   "3 bulgu, 1 test düzeltiliyor" yazar; hepsi kapanınca yeşile döner, düzelmeyen test kalırsa kırmızı "1 test düzelmedi" olur. Blokta "incele" yoktur; bulgu teste yazılır. Sonucu olmayan test bloğa girmez; kendi grubunda
   ayrı bir satırda "sonucu yok, yeniden başlatın" diye durur.
+- **Son kontrol satırları:** "Son kontrolcü"nün altında 20'şer testlik Son Kontrol Blok 1, 2, 3... durur. Bulgu çıkan testler, analiste gidene
+  kadar kendi satırında sarı görünür; aynı test yukarıda yeşil kalır, çünkü blok kontrolcüden geçmiştir. Analiste gidince aşağıdan silinir,
+  yukarıda "analiste döndü" olur. Bekleyen veya düzeltilen test varken "denetleniyor, 4 dk" yazısı da sarıdır. Koşu durdurulup sürdürülünce
+  kayıtlı blokların gönderilmemiş bulguları baştan görünür. Olaylar: `final_chunks.chunks`, `final_chunk`, `sent_back`, `final_done`.
 - **Blokta ve son kontrolcüde Yeniden başlat:** yalnız o denetim yapılır, testler yeniden analiz edilmez. Süren denetim
   kesilir; model hâlâ yazıyorsa önce sorulur. Son kontrolün okuduğu bölümler korunur, yalnız süren ve hata alan bölümler
-  okunur. Son kontrol yarıda durduysa satır "6 / 7 bölüm bitti, yarım kaldı" yazar ve düğmenin adı "Sürdür" olur. Analiz bittikten sonra da çalışır: blok denetlenir, ardından son kontrol ve rapor yenilenir.
+  okunur. Son kontrol yarıda durduysa satır "6 / 7 blok bitti, yarım kaldı" yazar ve düğmenin adı "Sürdür" olur. Analiz bittikten sonra da çalışır: blok denetlenir, ardından son kontrol ve rapor yenilenir.
 - **"N bloğu yeniden başlat":** Canlı > Testler'de "N testi yeniden başlat"ın yanındadır. Hata alan, duraksayan ve denetlenmemiş
   blokların denetimini önce sorarak birlikte baştan başlatır; sorunsuz denetlenen ve normal süren bloklara dokunmaz, testleri yeniden
   analiz etmez. Böyle blok yoksa düğme görünmez.

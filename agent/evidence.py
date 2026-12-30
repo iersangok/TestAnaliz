@@ -21,12 +21,13 @@ from limits import fmt_num, limit_text, normalize_unit  # noqa: E402,F401
 _CARDS = {}
 _CARD_LOCK = threading.Lock()
 # Baglam bilgileri ayri ayri kapatilabilir (DEVICE_STATE=0, NEIGHBOR_TESTS=0); etkileri olculebilsin
-OPTIONS = {'device_state': True, 'neighbors': True}
+OPTIONS = {'device_state': True, 'neighbors': True, 'block_full_text': False}
+DEFAULTS = dict(OPTIONS)
 
 
 def set_options(cfg):
     for k in OPTIONS:
-        OPTIONS[k] = bool((cfg or {}).get(k, True))
+        OPTIONS[k] = bool((cfg or {}).get(k, DEFAULTS[k]))
 
 
 

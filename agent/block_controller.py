@@ -234,7 +234,11 @@ def _result_state(card, key):
     }
 
 
-def _dossier(card, keys):
+TEXT = ('q1', 'q2', 'q3', 'q4', 'q5', 'q6_prev', 'q6_next')
+
+
+def _dossier(card, keys, full=False):
+    """full: metin kisaltilmaz, testin kendi limiti de verilir."""
     items = []
     for key in keys:
         d = _read_result(card, key)
@@ -306,6 +310,9 @@ def _dossier(card, keys):
             'repair_rounds': d.get('repair_rounds'),
             'analysis_error': a.get('error'),
         })
+        if full:
+            f = cc.get('facts') or {}
+            items[-1].update({k: a.get(k) for k in TEXT}, limit={k: f.get(k) for k in ('limit_text', 'unit') if f.get(k)})
     return items
 
 
@@ -356,9 +363,30 @@ def _context_text(card, keys, dossier):
     return text
 
 
-def audit_chunk(card, fam, keys, cfg, logp=None, changed=()):
-    """changed: tam metni de verilecek testler (_changed_rows); ozet, metindeki her cumleyi tasimaz."""
-    dossier = _dossier(card, keys)
+FULL_NOTE = """
+## Tam metinler
+
+Kayıtlar bu denetimde kısaltılmamıştır; `limit` alanı testin kendi ölçüm limitidir. Metin alanları: `q1` açıklama, `q2` ölçülen
+yer, `q3` amaç, `q4` kontrol edilecek malzemeler, `q5` arıza kontrol sırası, `q6_prev` / `q6_next` önceki ve sonraki testlerin
+etkisi. Her testin metnini baştan sona bir kez oku; kendi limiti, cihaz durumu ve öbür testlerle uyuşmayan yeri yaz.
+"""
+SHORT_ONLY = ('; en fazla 3 major bulgu.', ' Aile özeti kısaltılmıştır;')
+
+
+def _prompt(full):
+    text = agentic.system_prompt('block_controller_system.md')
+    if not full:
+        return text
+    for s in SHORT_ONLY:
+        text = text.replace(s, s[-1] if s[-1] == '.' else '')
+    return text.replace('\n## Sınırlar\n', FULL_NOTE + '\n## Sınırlar\n')
+
+
+def audit_chunk(card, fam, keys, cfg, logp=None, changed=(), full=None):
+    """changed: tam metni de verilecek testler (_changed_rows); ozet, metindeki her cumleyi tasimaz.
+    full: tam metinle mi denetlensin; verilmezse ayardan (BLOCK_FULL_TEXT)."""
+    full = evidence.OPTIONS['block_full_text'] if full is None else full
+    dossier = _dossier(card, keys, full)
     if not dossier:
         return None
     context = _context_text(card, keys, dossier)
@@ -366,11 +394,12 @@ def audit_chunk(card, fam, keys, cfg, logp=None, changed=()):
     defs = [d for d in defs
             if (d.get('function') or {}).get('name') != 'submit_analysis']
     impls.pop('submit_analysis', None)
-    user = ('Aile: %s\nAsagidaki ayni ailedeki test analizi ozetlerini aile-tutarlilik '
+    user = ('Aile: %s\nAsagidaki ayni ailedeki test analizi %s aile-tutarlilik '
             've kacmis hata acisindan denetle. Her kaydin `key` alani ic occurrence '
             'anahtaridir; ayni step_id birden fazla kez gecerse finding.occurrence '
             'alanina ilgili kaydin `key` degerini kopyala. Supheli ref/net/pin icin '
-            'tool kullan. Sonunda YALNIZ JSON dondur.\n' % fam + context + 'AILE_OZETI:\n' +
+            'tool kullan. Sonunda YALNIZ JSON dondur.\n' % (fam, 'kayitlarini' if full else 'ozetlerini') + context +
+            ('AILE_KAYITLARI:\n' if full else 'AILE_OZETI:\n') +
             json.dumps(dossier, ensure_ascii=False))
     if changed:
         user += '\nDEGISEN_METINLER:\n' + json.dumps(changed, ensure_ascii=False)
@@ -380,7 +409,7 @@ def audit_chunk(card, fam, keys, cfg, logp=None, changed=()):
     with live.task('blok', family=fam, tests=list(keys), thinking=True,
                    timeout=bcfg.get('timeout')) as tk:
         content = runner.run_tool_loop(
-            bcfg, agentic.system_prompt('block_controller_system.md'), user, defs, impls,
+            bcfg, _prompt(full), user, defs, impls,
             max_rounds=4, log_path=logp, max_tokens=room, thinking=True)
         rows = (runner.extract_json(content) or {}).get('findings') or []
         tk.result = {'issues': len(rows)}
@@ -437,7 +466,7 @@ def _snapshot(card, keys):
         out[d['key']] = {
             'sig': _result_sig(r), 'limit': [f.get('limit_text'), f.get('unit'), d['mode'], d['intent']],
             'nets': [d['measured_nets'], (r.get('condition_card') or {}).get('nets'), d['test_points']],
-            'text': {k: a.get(k) for k in ('q1', 'q2', 'q3', 'q4', 'q5', 'q6_prev', 'q6_next')}}
+            'text': {k: a.get(k) for k in TEXT}}
     return json.loads(json.dumps(out, ensure_ascii=False))      # diskten okunanla ayni bicim
 
 
@@ -692,7 +721,8 @@ def _result_sig(r):
 
 
 def _options():
-    return [] if evidence.OPTIONS['neighbors'] else ['komsu testler verilmedi']
+    return ([] if evidence.OPTIONS['neighbors'] else ['komsu testler verilmedi']) + (
+        ['tam metin'] if evidence.OPTIONS['block_full_text'] else [])
 
 
 def _results_sig(card, keys, coming=None):

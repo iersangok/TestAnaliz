@@ -33,7 +33,7 @@ def fast(monkeypatch):
 def go(tmp_path, monkeypatch, model):
     """go(...): motoru canli olaylarla calistirir. go.ask(key): ekrandaki Yeniden baslat."""
     run = tmp_path / 'kosu'
-    monkeypatch.setattr(runner, 'load_cfg', lambda: {'test_workers': 2, 'block_workers': 2})
+    monkeypatch.setattr(runner, 'load_cfg', lambda: {'test_workers': 2})
     monkeypatch.setenv('TESTANALIZ_EVENTS', str(run / 'events.jsonl'))
 
     monkeypatch.setenv('TESTANALIZ_OUTPUT', str(tmp_path / 'cikti'))
@@ -721,7 +721,7 @@ def test_blocks_are_told_before_the_tests_and_can_be_asked_then(go, model, monke
     asks = ['blok@1001']
     rows = go(*keys, '--restart', '2001')[1]
     assert {e['tests'][0] for e in rows if e['type'] == 'block' and not e['cached']} == {'1001', '2001'}
-    assert [c.get('left') for e in rows if e['type'] == 'blocks' for c in e['chunks']] == [None, None, 'yok']
+    assert [c.get('left') for e in rows if e['type'] == 'blocks' for c in e['chunks']] == ['yok', None, 'yok']     # 1001 sonra istendi
     asks = ['3001']
     rows = go(*keys, '--restart', '2001')[1]
     plan = next(e for e in rows if e['type'] == 'audit_plan')['blocks']

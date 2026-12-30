@@ -105,6 +105,7 @@ form{display:flex;flex-direction:column;gap:10px}details>label{margin-top:8px}
 .scope{background:var(--screen);color:var(--on);border-radius:9px;border:1px solid var(--edge);flex:none}
 .scopehead{display:flex;gap:22px;align-items:center;padding:8px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
 .pan{margin-left:auto;display:flex;gap:6px}.pan button{min-height:32px;padding:3px 11px}#p-now{border-color:var(--accent);color:var(--accent);font-weight:500}
+.lanesel{display:flex;gap:5px;align-items:center}.lanesel[hidden]{display:none}.lanesel b{color:var(--on);min-width:22px;text-align:center;font-weight:600}.lanesel button{min-height:32px;width:32px;padding:0;font-size:18px;line-height:1}
 .scopehead label{display:flex;gap:8px;align-items:center;color:var(--dim)}
 .scopehead select{background:var(--field);color:var(--on);width:auto;min-height:32px;padding:3px 8px}
 .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:15px;color:var(--dim)}.legend span{display:flex;gap:6px;align-items:center}

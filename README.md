@@ -156,7 +156,7 @@ yönlendirmedir.
 
 1. **Aile çıkarımı:** `occurrence_specs` üzerinden `sekans_adi` → occurrence anahtarları
    gruplanır; yalnız sonucu olan testler işlenir.
-2. **Parçalama:** aileler `CHUNK=15`'lik parçalara bölünür; `AUDIT_WORKERS=6` ile paralel
+2. **Parçalama:** aileler `CHUNK=15`'lik parçalara bölünür; `TEST_WORKERS` kanalında paralel
    denetlenir. Sonuçlar `output/agent/block_controller/` altında
    `block_controller_<kart>_<aile>_<nn>.json` olarak tutulur.
    Eski `output/agent/layer_e/layer_e_*.json` dosyaları okunup yeni bulgu modeline
@@ -262,8 +262,10 @@ docs/analysis/<kart>/agentic_<kart>.json + .md  +  docs/reviews/agentic_validati
 
 ### Turlar ve onarım mantığı
 
-- **Paralellik:** her testi kendi analist ve verifier ajanı işler; aynı anda `TEST_WORKERS`
-  (varsayılan 6) test koşar. Aynı testte verifier analisti bekler.
+- **Paralellik (`agent/lanes.py`):** tek sayı, `TEST_WORKERS` (varsayılan 6), aynı anda çalışan bütün ajanları sınırlar: analist,
+  verifier, blok kontrolcü ve son kontrol. Her testi kendi analist ve verifier ajanı işler; aynı testte verifier analisti bekler.
+- **Bloklar bütün testleri beklemez:** blok, kendi testlerinin hepsi bitince ilk boşalan kanala, sırada bekleyen öbür testlerden önce
+  girer. Son kontrol bütün blokları bekler. Sonucu çıkmayan test bloğundan çıkarılır, kalanlar yine denetlenir.
 - **Thinking ayarı** her çağrıda açıkça gönderilir (`thinking` ve `enable_thinking`);
   `agent_decide.py --probe` çıktısındaki `thinking_ok` ayarın işlediğini gösterir.
 - **Sıcaklık:** düşünmesi kapalı çağrılar 0, düşünmesi açık bütün çağrılar 0,6 (`THINKING_TEMPERATURE`), testin üçüncü ve
@@ -297,7 +299,7 @@ docs/analysis/<kart>/agentic_<kart>.json + .md  +  docs/reviews/agentic_validati
   mevcut round'dan devam ettirir. Onarım turları harcanmış olsa bile Blok Denetleyici için bir
   tur açılır; aynı test en çok 2 kez geri gönderilir, sonrası `needs_review` olarak raporlanır.
   Düzeltme, bulguyu veren blok parçası biter bitmez başlar; uzun süren başka parçaları beklemez. Denetim
-  ve düzeltmeler aynı havuzdadır: denetim sürerken toplam eşzamanlı iş `block_workers` sayısını aşmaz.
+  ve düzeltmeler de aynı kanalları paylaşır.
 
 ### Birleştirme (merge) işleri
 
@@ -465,9 +467,11 @@ internet gerekmez; uygulama yalnız bu bilgisayardan açılır.
 - **"N testi yeniden başlat":** "incele" veya "hata" durumundaki testlerin hepsini önce sorarak baştan başlatır. Canlı > Testler'de sayımın
   sağında, Sonuçlar'da "Yalnız incelenecekler" kutusunun altındadır. Elle düzenlenen veya onaylanan testler atlanır; sırada olan veya
   o anda işlenen test ikinci kez eklenmez. Böyle test yoksa düğme görünmez, başka bir kartın analizi sürerken kapalıdır.
+- **Paralel sayısı:** "Paralel kanallar" başlığının yanındaki − / + düğmeleri, koşu sürerken aynı anda çalışan ajan sayısını 1-10 arasında
+  değiştirir. Bir iki saniyede geçerli olur ve sonraki analiz için de saklanır. Azaltınca çalışan işler kesilmez; bitenlerin yerine yenisi başlamaz.
 - **Blok satırları:** Testler sekmesindeki satırlar koşunun başından itibaren birlikte denetlenen bloklardır (kalabalık
   grubun parçaları grup adının yanında Blok 1, Blok 2 diye alt alta durur), en altta "Son kontrolcü" satırı durur. Önceki koşuda denetlenen
-  blok "denetlendi", yarım kalan "denetlenmedi" yazar; test analizi sürerken başlatılan blok, o aşama bitince denetlenir. Durumlar: sırada, denetleniyor, duraksadı
+  blok "denetlendi", yarım kalan "denetlenmedi" yazar; test analizi sürerken başlatılan blok, kendi testleri bitmişse ilk boş kanalda denetlenir. Durumlar: sırada, denetleniyor, duraksadı
   (10 dakika sessizlik), hata aldı, denetlendi. Blokta "incele" yoktur; bulgu teste yazılır. Sonucu olmayan test bloğa girmez; kendi grubunda
   ayrı bir satırda "sonucu yok, yeniden başlatın" diye durur.
 - **Blokta ve son kontrolcüde Yeniden başlat:** yalnız o denetim yapılır, testler yeniden analiz edilmez. Süren denetim

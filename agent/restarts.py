@@ -25,7 +25,6 @@ class Restarts:
         self.final, self.finals = False, 0  # bekleyen son kontrol istegi; simdiye kadarki istek sayisi
         self.hot = set()                    # yeniden istenen bloklarin denetimi daha yuksek sicaklikla sorulur
         self.hot_final = False              # son kontrol icin ayni
-        self.run = None                     # run(key): testi bastan analiz eder; yeni sonuc yazildiysa True
         self.active = bool(folder and os.path.isdir(folder))
         live.interrupts = self.active
         if self.active:

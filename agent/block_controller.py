@@ -36,12 +36,11 @@ import evidence  # noqa: E402
 import limits  # noqa: E402
 import live  # noqa: E402
 import runner  # noqa: E402
+from lanes import Lanes, TestQueue  # noqa: E402
 
 OUT = os.path.join(agentic.OUTPUT, 'block_controller')
 LEGACY_OUT = os.path.join(agentic.OUTPUT, 'layer_e')
 CHUNK = 15
-AUDIT_WORKERS = 6
-ESC_WORKERS = 4
 STATE_VERSION = 2
 AFTER_FIX = 'Düzeltmeden sonra: '      # kisa kontrolun bulgusu; ilk bulguyla ayni sayilmasin
 QUICK_MAX = 3           # daha cok test degistiyse fark degil, butun parca okunur
@@ -717,11 +716,13 @@ def _chunk_descs(card, chunk_size, family_filter, only_keys=None, coming=()):
             continue
         if only_keys is not None and not set(keys) & set(only_keys):
             continue
-        done = [k for k in keys if k in coming or os.path.exists(_result_path(card, k))]
-        if not done:
-            continue
-        for i in range(0, len(done), chunk_size):
-            sub = done[i:i + chunk_size]
+        has = {k for k in keys if k in coming or os.path.exists(_result_path(card, k))}
+        # kosudaki bir testin sonucu olmasa da yeri ayrilir: sonucu gelince veya gelmeyince obur bloklar kaymaz
+        slots = [k for k in keys if k in has or only_keys is not None and k in only_keys]
+        for i in range(0, len(slots), chunk_size):
+            sub = [k for k in slots[i:i + chunk_size] if k in has]
+            if not sub:
+                continue
             fname = 'block_controller_%s_%s_%02d.json' % (card, _slug(fam), i // chunk_size)
             lname = 'layer_e_%s_%s_%02d.json' % (card, _slug(fam), i // chunk_size)
             descs.append({
@@ -832,14 +833,17 @@ def _row_issues(row):
 
 
 def audit_card(card, cfg, chunk_size=CHUNK, escalate=True, family_filter=None,
-               force=False, workers=None, esc_workers=ESC_WORKERS,
-               only_keys=None, restarts=None, renew=None, asked=None):
+               force=False, workers=None,
+               only_keys=None, restarts=None, renew=None, asked=None, queue=None, lanes=None):
     """restarts: kosu surerken yeniden baslatilan testler (restarts.Restarts). renew: verilirse yalniz bu
     testlerin bloklari denetlenir, digerlerinin kayitli denetimi kullanilir. asked: kosu icindeki tekrar turu;
-    hata almis blok yalniz bu testlerden birini iceriyorsa yeniden denetlenir."""
+    hata almis blok yalniz bu testlerden birini iceriyorsa yeniden denetlenir.
+    queue: bu kosuda analiz edilecek testler (lanes.TestQueue); blok, kendi testleri bitince denetlenir, oburlerini
+    beklemez. lanes: butun islerin paylastigi kanallar (lanes.Lanes); verilmezse `workers` kanal acilir."""
     os.makedirs(OUT, exist_ok=True)
-    workers = workers or (cfg or {}).get('block_workers') or AUDIT_WORKERS
-    descs = _chunk_descs(card, chunk_size, family_filter, only_keys)
+    lanes = lanes or Lanes(workers or (cfg or {}).get('test_workers') or 6)
+    queue = queue or TestQueue([], [], None)
+    descs = _chunk_descs(card, chunk_size, family_filter, only_keys, queue.left)
     results, left = {}, {}          # left: bu turda denetlenmeyecek, gecerli denetimi de olmayan bloklar
     for d in descs:
         old = _load_json(d['fpath']) or {}
@@ -1076,25 +1080,25 @@ def audit_card(card, cfg, chunk_size=CHUNK, escalate=True, family_filter=None,
             _save_chunk_idx(desc['idx'])
 
     # Bulgu, parcasi biter bitmez analiste doner; uzun suren baska parcayi beklemez.
-    # Denetim ve duzeltme ayni havuzu paylasir: denetim surerken toplam is `workers` sayisini
-    # asmaz. Bir test, icinde bulundugu parca denetlenirken degistirilmez ve ayni anda iki kez
+    # Denetim ve duzeltme ayni havuzu paylasir: toplam is kanal sayisini asmaz. Bir test, icinde bulundugu parca denetlenirken degistirilmez ve ayni anda iki kez
     # duzeltilmez.
     # Bir parcanin butun duzeltmeleri bitince kendi bulgusunun giderildigine kisa bir cagriyla bakilir ('kontrol').
     # Suren veya yeni bulgu ayni yoldan analiste doner; test basina hak (MAX_ESCALATIONS) donguyu bitirir.
+    # Testlerin analizi de bu dongudedir: blok, icindeki testlerin hepsi bitince siraya girer ve ilk bosalan kanala,
+    # sirada bekleyen baska testlerden once girer.
     # Yeniden baslatilan test siradaki bos kanala girer; blogu denetleniyorsa o denetim kesilir ve
     # yeni sonuctan sonra bastan yapilir. Yeni sonuc yazilamadiysa eski denetim gecerli kalir.
-    workers, esc_workers = max(1, int(workers)), max(1, int(esc_workers))
     owner = {k: d['idx'] for d in descs for k in d['sub']}
     todo = [d for d in descs if d['idx'] not in left]
     unfinished = {d['idx'] for d in todo}
-    waiting, again = {}, []
-    running = {}            # is -> ('denetim' | 'kontrol', parca) | ('duzeltme' | 'yeniden', test)
+    waiting = {}
+    running = {}            # is -> ('denetim' | 'kontrol', parca) | ('duzeltme' | 'analiz', test)
     PART = ('denetim', 'kontrol')
 
     def _unchecked():
         """Duzeltmeleri bitmis, kisa kontrolu bekleyen parcalar."""
         busy = {owner.get(v) if kind not in PART else v for kind, v in running.values()} | {
-            owner.get(k) for k in list(waiting) + again}
+            owner.get(k) for k in set(waiting) | queue.left}
         return [i for i, res in results.items() if i not in unfinished and i not in busy and
                 escalate and res.get('check') and not res.get('check_error')]
 
@@ -1144,6 +1148,8 @@ def audit_card(card, cfg, chunk_size=CHUNK, escalate=True, family_filter=None,
         bitmisse yeniden yapilmaz."""
         auditing = {v for kind, v in running.values() if kind in PART}
         for key in reversed(restarts.take_blocks()):    # her biri basa eklenir: toplu istek sirasiyla islensin
+            if renew is not None:
+                renew.add(key)
             idx = owner.get(key)
             if idx in auditing:
                 if not live.abort(descs[idx]['fname']):     # tam bitti veya baslamak uzere: sonraki turda bakilir
@@ -1156,50 +1162,79 @@ def audit_card(card, cfg, chunk_size=CHUNK, escalate=True, family_filter=None,
                 _cool(descs[idx])
                 live.emit('restart_block', key=key, late=True)
 
-    with ThreadPoolExecutor(max_workers=max(workers, esc_workers)) as ex:
-        while todo or waiting or running or again or (
-                restarts and (restarts.waiting or restarts.blocks)) or _unchecked():
-            for key in restarts.take() if restarts else ():
-                if key not in again:
-                    again.append(key)
-                if key in owner:
-                    _requeue(owner[key])
-                    live.abort(descs[owner[key]]['fname'])
-            if restarts:
-                _restart_audits()
+    def _requests():
+        for key in reversed(restarts.take()) if restarts else ():   # her biri basa eklenir: toplu istek sirasiyla islensin
+            queue.restart(key)
+            if key in owner:
+                _requeue(owner[key])
+                live.abort(descs[owner[key]]['fname'])
+        if restarts:
+            _restart_audits()
+
+    def _room():
+        return len(running) < lanes.size
+
+    def _tests(busy, urgent=False):
+        """Bosta kanal oldukca siradaki testleri baslatir. busy: su an dokunulmayacak testler."""
+        while _room():
+            job = queue.take(busy, urgent)
+            if not job:
+                break
+            busy.add(job[0])
+            running[ex.submit(lanes.on, job[1])] = ('analiz', job[0])
+
+    def _drop_missing(d):
+        """Analiz edilemeyen ve eski sonucu da olmayan test bloktan cikar; kalan testler yine denetlenir."""
+        gone = [k for k in d['sub'] if not os.path.exists(_result_path(card, k))]
+        if gone:
+            d['sub'] = [k for k in d['sub'] if k not in gone]
+            for k in gone:
+                del owner[k]
+            live.emit('block_left_out', keys=gone)
+        return bool(d['sub'])
+
+    with lanes.pool() as ex:
+        while True:
+            _requests()
+            queue.check_empty()
+            lanes.refresh()
+            if not (todo or waiting or running or queue.left or
+                    restarts and (restarts.waiting or restarts.blocks) or _unchecked()):
+                break
             fixing = {v for kind, v in running.values() if kind not in PART}
             auditing = {v for kind, v in running.values() if kind in PART}
-            limit = workers if unfinished else esc_workers
-            for key in list(again):
-                if len(running) < limit and key not in fixing and owner.get(key) not in auditing:
-                    again.remove(key)
-                    fixing.add(key)
-                    running[ex.submit(restarts.run, key)] = ('yeniden', key)
             for key in [k for k in waiting if k not in fixing and owner.get(k) not in unfinished]:
-                if len(running) >= limit or len(fixing) >= esc_workers:
+                if not _room():
                     break
                 fixing.add(key)
-                running[ex.submit(_run_esc_group, key, waiting.pop(key))] = ('duzeltme', key)
+                running[ex.submit(lanes.on, _run_esc_group, key, waiting.pop(key))] = ('duzeltme', key)
+            busy = fixing | {k for i in auditing for k in descs[i]['sub']}
+            _tests(busy, urgent=True)
             for idx in _unchecked():
-                if len(running) >= limit:
+                if not _room():
                     break
-                running[ex.submit(_check, descs[idx])] = ('kontrol', idx)
-            for d in [d for d in todo if d['idx'] not in auditing and not set(d['sub']) & (fixing | set(again))]:
-                if len(running) >= limit:
+                running[ex.submit(lanes.on, _check, descs[idx])] = ('kontrol', idx)
+            for d in [d for d in todo if d['idx'] not in auditing and not set(d['sub']) & (fixing | queue.left)]:
+                if not _room():
                     break
                 todo.remove(d)
-                running[ex.submit(_audit, d)] = ('denetim', d['idx'])
-            for fut in wait(running, timeout=restarts and restarts.poll(),
-                            return_when=FIRST_COMPLETED).done:
+                if _drop_missing(d):
+                    running[ex.submit(lanes.on, _audit, d)] = ('denetim', d['idx'])
+                else:
+                    unfinished.discard(d['idx'])
+            _tests(busy | {k for kind, v in running.values() if kind in PART for k in descs[v]['sub']})
+            finished = wait(running, timeout=restarts and restarts.poll(), return_when=FIRST_COMPLETED).done
+            _requests()                 # kesilen isin istegi, sonucundan once alinir
+            for fut in finished:
                 kind, what = running.pop(fut)
                 if kind == 'denetim' and (isinstance(fut.exception(), live.Aborted) or
-                                          set(descs[what]['sub']) & set(again)):
+                                          set(descs[what]['sub']) & queue.left):
                     todo.insert(0, descs[what])
                 elif kind == 'kontrol':     # kesildiyse: ya yeniden yapilir ya da blok bastan denetlenir
                     if what not in unfinished and not isinstance(fut.exception(), live.Aborted):
                         _checked(descs[what], fut)
-                elif kind == 'yeniden':
-                    if not fut.exception() and fut.result() and what not in owner:
+                elif kind == 'analiz':
+                    if queue.done(what, fut) and what not in owner and restarts:
                         restarts.unaudited.append(what)
                 elif kind == 'denetim':
                     unfinished.discard(what)
@@ -1359,7 +1394,7 @@ def _write_summary(card, summary):
     return rp
 
 
-def audit_legacy_chunks(card, cfg, escalate=True, esc_workers=ESC_WORKERS):
+def audit_legacy_chunks(card, cfg, escalate=True):
     """Legacy layer_e chunk dosyalarini (yeni family bolunmesinden bagimsiz) tara.
 
     24C icin: eski layer_e_<kart>_*.json dosyalarini bulgu durum modeline tasir,
@@ -1384,7 +1419,7 @@ def audit_legacy_chunks(card, cfg, escalate=True, esc_workers=ESC_WORKERS):
         _derive_chunk_state(card, data)
         _save_json(dst, data)
         migrated += 1
-    return audit_card(card, cfg, escalate=escalate, esc_workers=esc_workers)
+    return audit_card(card, cfg, escalate=escalate)
 
 
 def main():
@@ -1397,9 +1432,7 @@ def main():
     ap.add_argument('--force', action='store_true',
                     help='mevcut chunk dosyalarini yok say, yeniden denetle')
     ap.add_argument('--workers', type=int, default=0,
-                    help='paralel chunk denetim worker sayisi')
-    ap.add_argument('--esc-workers', type=int, default=ESC_WORKERS,
-                    help='paralel test eskalasyon worker sayisi')
+                    help='ayni anda yuruyen denetim ve duzeltme sayisi (varsayilan: TEST_WORKERS veya 6)')
     ap.add_argument('--legacy-scan', action='store_true',
                     help='eski layer_e chunk dosyalarini tara/tasit')
     args = ap.parse_args()
@@ -1408,13 +1441,12 @@ def main():
     for card in [c.strip() for c in args.cards.split(',') if c.strip()]:
         print('== BLOK DENETLEYICI %s ==' % card, flush=True)
         if args.legacy_scan:
-            audit_legacy_chunks(card, cfg, escalate=not args.no_escalate,
-                                esc_workers=args.esc_workers)
+            audit_legacy_chunks(card, cfg, escalate=not args.no_escalate)
         else:
             audit_card(card, cfg, chunk_size=args.chunk,
                        escalate=not args.no_escalate,
                        family_filter=args.family, force=args.force,
-                       workers=args.workers, esc_workers=args.esc_workers)
+                       workers=args.workers)
 
 
 if __name__ == '__main__':

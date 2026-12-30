@@ -201,7 +201,19 @@ def note(type_, **data):
     emit(type_, **dict(_ctx(), **data))
 
 
+@contextlib.contextmanager
+def lane(n):
+    """Icinde acilan isler ekranda bu kanalda gorunur."""
+    _local.lane = n
+    try:
+        yield
+    finally:
+        _local.lane = None
+
+
 def _lane():
+    if getattr(_local, 'lane', None) is not None:
+        return _local.lane
     tail = threading.current_thread().name.rsplit('_', 1)[-1]
     return int(tail) if tail.isdigit() else 0
 

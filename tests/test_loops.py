@@ -332,8 +332,7 @@ def test_tests_run_in_parallel_and_block_audit_follows(model, monkeypatch):
     heads = [c['user'].split('\n')[0] for c in model.calls if c['kind'] == 'analist']
     assert len(heads) == len(set(heads)) == 10
     order = model.order()
-    assert order[0] == 'kart' and order.index('blok') > max(
-        i for i, k in enumerate(order) if k == 'verifier')
+    assert order[0] == 'kart' and order.index('blok') > order.index('verifier')
     assert order[-1] == 'son'
 
 

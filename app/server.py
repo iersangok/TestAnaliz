@@ -41,8 +41,8 @@ DEMO_OUTPUT = os.path.join(OUTPUT, 'demo')
 DEMO_CARD = '90000001'
 ALIVE_S = 20            # nabiz 5 saniyede bir atar
 ROLES = ('main', 'block', 'final')
-MAX_WORKERS = 10        # ayni anda calisan test ve blok ust siniri (index.html ile ayni)
-DEFAULTS = {'connections': [], 'workers': 6, 'block_workers': 6, 'card_context': True,
+MAX_WORKERS = 10        # ayni anda calisan ajan ust siniri (index.html ile ayni)
+DEFAULTS = {'connections': [], 'workers': 6, 'card_context': True,
             'timeouts': {'main': 900, 'block': 14400, 'final': 900},
             'roles': {'main': {'conn': '', 'model': ''}, 'block': None, 'final': None}}
 _proc = {}              # run id -> Popen (bu sunucunun baslattiklari)
@@ -71,8 +71,8 @@ def safe(name, what='ad'):
 
 def settings():
     s = dict(DEFAULTS, **keystore.read_json('settings.json', {}))
-    for k in ('workers', 'block_workers'):      # sinir dusmeden once kaydedilmis olabilir
-        s[k] = min(MAX_WORKERS, s[k])
+    s['workers'] = min(MAX_WORKERS, s['workers'])      # sinir dusmeden once kaydedilmis olabilir
+    s.pop('block_workers', None)        # eski surumde bloklarin ayri sayisi vardi
     s['timeouts'] = dict(DEFAULTS['timeouts'], **s['timeouts'])
     s['roles'] = dict(DEFAULTS['roles'], **s['roles'])
     if not s['connections']:            # ilk acilis: varsa .env ayarlariyla basla
@@ -122,7 +122,6 @@ def save_settings(new):
     s['roles'] = roles
     try:
         s['workers'] = min(MAX_WORKERS, max(1, int(new.get('workers', s['workers']))))
-        s['block_workers'] = min(MAX_WORKERS, max(1, int(new.get('block_workers', s['block_workers']))))
         s['timeouts'] = {r: min(86400, max(10, int((new.get('timeouts') or {}).get(r, t))))
                          for r, t in s['timeouts'].items()}
     except (TypeError, ValueError):
@@ -338,7 +337,7 @@ def _run_env(s, demo, port):
         'BASE_URL', 'API_KEY', 'MODEL', 'THINKING_STYLE', 'SSL_VERIFY')})
     env['ANALYST_CARD_CONTEXT_TOKENS'] = (env.get('ANALYST_CARD_CONTEXT_TOKENS') or '2000'
                                           ) if s['card_context'] else '0'
-    env.update(TEST_WORKERS=str(s['workers']), BLOCK_WORKERS=str(s['block_workers']),
+    env.update(TEST_WORKERS=str(s['workers']),
                WORKER_STREAM='1', WORKER_TIMEOUT=str(s['timeouts']['main']),
                BLOCK_TIMEOUT=str(s['timeouts']['block']), FINAL_TIMEOUT=str(s['timeouts']['final']))
     if demo:
@@ -597,6 +596,20 @@ def _approve(card, job, demo):
     return {'status': t['status']}
 
 
+def set_lanes(d):
+    """Suren kosunun paralel sayisi: motor dosyayi saniyede bir okur (agent/lanes.py). Sonraki analizde de gecerlidir."""
+    rid = safe(d.get('id'), 'koşu')
+    try:
+        new = {'workers': min(MAX_WORKERS, max(1, int(d.get('workers'))))}
+    except (TypeError, ValueError):
+        raise Bad('Paralel sayısı sayı olmalı.') from None
+    if not run_info(rid)['alive']:
+        raise Bad('Analiz bitti; sayıyı Yeni analiz ekranından değiştirebilirsiniz.', 409)
+    keystore.write_json(os.path.join(runs_dir(), rid, 'paralel.json'), new)
+    save_settings(new)
+    return new
+
+
 def stop_run(rid):
     if not run_info(rid)['alive']:
         return {}
@@ -819,6 +832,7 @@ class Handler(BaseHTTPRequestHandler):
               '/api/start': lambda: start_run(d, port),
               '/api/restart': lambda: restart_test(d, port),
               '/api/manual': lambda: by_hand(d, port),
+              '/api/lanes': lambda: set_lanes(d),
               '/api/stop': lambda: stop_run(safe(d.get('id'), 'koşu'))}.get(self.path)
         if not fn:
             raise Bad('Bulunamadı.', 404)

@@ -36,6 +36,7 @@ import evidence  # noqa: E402
 import limits  # noqa: E402
 import live  # noqa: E402
 import runner  # noqa: E402
+from lanes import TestQueue  # noqa: E402
 
 OUT = os.path.join(agentic.OUTPUT, 'block_controller')
 LEGACY_OUT = os.path.join(agentic.OUTPUT, 'layer_e')
@@ -717,11 +718,13 @@ def _chunk_descs(card, chunk_size, family_filter, only_keys=None, coming=()):
             continue
         if only_keys is not None and not set(keys) & set(only_keys):
             continue
-        done = [k for k in keys if k in coming or os.path.exists(_result_path(card, k))]
-        if not done:
-            continue
-        for i in range(0, len(done), chunk_size):
-            sub = done[i:i + chunk_size]
+        has = {k for k in keys if k in coming or os.path.exists(_result_path(card, k))}
+        # kosudaki bir testin sonucu olmasa da yeri ayrilir: sonucu gelince veya gelmeyince obur bloklar kaymaz
+        slots = [k for k in keys if k in has or only_keys is not None and k in only_keys]
+        for i in range(0, len(slots), chunk_size):
+            sub = [k for k in slots[i:i + chunk_size] if k in has]
+            if not sub:
+                continue
             fname = 'block_controller_%s_%s_%02d.json' % (card, _slug(fam), i // chunk_size)
             lname = 'layer_e_%s_%s_%02d.json' % (card, _slug(fam), i // chunk_size)
             descs.append({
@@ -827,13 +830,16 @@ def _row_issues(row):
 
 def audit_card(card, cfg, chunk_size=CHUNK, escalate=True, family_filter=None,
                force=False, workers=None, esc_workers=ESC_WORKERS,
-               only_keys=None, restarts=None, renew=None, asked=None):
+               only_keys=None, restarts=None, renew=None, asked=None, queue=None, lanes=None):
     """restarts: kosu surerken yeniden baslatilan testler (restarts.Restarts). renew: verilirse yalniz bu
     testlerin bloklari denetlenir, digerlerinin kayitli denetimi kullanilir. asked: kosu icindeki tekrar turu;
-    hata almis blok yalniz bu testlerden birini iceriyorsa yeniden denetlenir."""
+    hata almis blok yalniz bu testlerden birini iceriyorsa yeniden denetlenir.
+    queue: bu kosuda analiz edilecek testler (lanes.TestQueue); blok, kendi testleri bitince denetlenir, oburlerini
+    beklemez. lanes: test ve blok sayisi ayri ayri sinirlanir; verilmezse butun isler `workers` sayisini paylasir."""
     os.makedirs(OUT, exist_ok=True)
     workers = workers or (cfg or {}).get('block_workers') or AUDIT_WORKERS
-    descs = _chunk_descs(card, chunk_size, family_filter, only_keys)
+    queue = queue or TestQueue([], [], None)
+    descs = _chunk_descs(card, chunk_size, family_filter, only_keys, queue.left)
     results, left = {}, {}          # left: bu turda denetlenmeyecek, gecerli denetimi de olmayan bloklar
     for d in descs:
         old = _load_json(d['fpath']) or {}
@@ -1075,20 +1081,21 @@ def audit_card(card, cfg, chunk_size=CHUNK, escalate=True, family_filter=None,
     # duzeltilmez.
     # Bir parcanin butun duzeltmeleri bitince kendi bulgusunun giderildigine kisa bir cagriyla bakilir ('kontrol').
     # Suren veya yeni bulgu ayni yoldan analiste doner; test basina hak (MAX_ESCALATIONS) donguyu bitirir.
+    # Testlerin analizi de bu dongudedir: blok, icindeki testlerin hepsi bitince siraya girer.
     # Yeniden baslatilan test siradaki bos kanala girer; blogu denetleniyorsa o denetim kesilir ve
     # yeni sonuctan sonra bastan yapilir. Yeni sonuc yazilamadiysa eski denetim gecerli kalir.
     workers, esc_workers = max(1, int(workers)), max(1, int(esc_workers))
     owner = {k: d['idx'] for d in descs for k in d['sub']}
     todo = [d for d in descs if d['idx'] not in left]
     unfinished = {d['idx'] for d in todo}
-    waiting, again = {}, []
-    running = {}            # is -> ('denetim' | 'kontrol', parca) | ('duzeltme' | 'yeniden', test)
+    waiting = {}
+    running = {}            # is -> ('denetim' | 'kontrol', parca) | ('duzeltme' | 'analiz', test)
     PART = ('denetim', 'kontrol')
 
     def _unchecked():
         """Duzeltmeleri bitmis, kisa kontrolu bekleyen parcalar."""
         busy = {owner.get(v) if kind not in PART else v for kind, v in running.values()} | {
-            owner.get(k) for k in list(waiting) + again}
+            owner.get(k) for k in set(waiting) | queue.left}
         return [i for i, res in results.items() if i not in unfinished and i not in busy and
                 escalate and res.get('check') and not res.get('check_error')]
 
@@ -1150,50 +1157,80 @@ def audit_card(card, cfg, chunk_size=CHUNK, escalate=True, family_filter=None,
                 _cool(descs[idx])
                 live.emit('restart_block', key=key, late=True)
 
-    with ThreadPoolExecutor(max_workers=max(workers, esc_workers)) as ex:
-        while todo or waiting or running or again or (
-                restarts and (restarts.waiting or restarts.blocks)) or _unchecked():
-            for key in restarts.take() if restarts else ():
-                if key not in again:
-                    again.append(key)
-                if key in owner:
-                    _requeue(owner[key])
-                    live.abort(descs[owner[key]]['fname'])
-            if restarts:
-                _restart_audits()
+    def _requests():
+        for key in reversed(restarts.take()) if restarts else ():   # her biri basa eklenir: toplu istek sirasiyla islensin
+            queue.restart(key)
+            if key in owner:
+                _requeue(owner[key])
+                live.abort(descs[owner[key]]['fname'])
+        if restarts:
+            _restart_audits()
+
+    def _room(block):
+        """Bu turden (blok | test) bir is daha baslayabilir mi?"""
+        n = sum(kind in PART for kind, _v in running.values())
+        if lanes:
+            return n < lanes.blocks if block else len(running) - n < lanes.tests
+        return len(running) < (workers if unfinished else esc_workers) and (block or len(running) - n < esc_workers)
+
+    def _drop_missing(d):
+        """Analiz edilemeyen ve eski sonucu da olmayan test bloktan cikar; kalan testler yine denetlenir."""
+        gone = [k for k in d['sub'] if not os.path.exists(_result_path(card, k))]
+        if gone:
+            d['sub'] = [k for k in d['sub'] if k not in gone]
+            for k in gone:
+                del owner[k]
+            live.emit('block_left_out', keys=gone)
+        return bool(d['sub'])
+
+    ex, on = (lanes.pool(), lanes.on) if lanes else (
+        ThreadPoolExecutor(max_workers=max(workers, esc_workers)), lambda fn, *a: fn(*a))
+    with ex:
+        while True:
+            _requests()
+            queue.check_empty()
+            if lanes:
+                lanes.refresh()
+            if not (todo or waiting or running or queue.left or
+                    restarts and (restarts.waiting or restarts.blocks) or _unchecked()):
+                break
             fixing = {v for kind, v in running.values() if kind not in PART}
             auditing = {v for kind, v in running.values() if kind in PART}
-            limit = workers if unfinished else esc_workers
-            for key in list(again):
-                if len(running) < limit and key not in fixing and owner.get(key) not in auditing:
-                    again.remove(key)
-                    fixing.add(key)
-                    running[ex.submit(restarts.run, key)] = ('yeniden', key)
             for key in [k for k in waiting if k not in fixing and owner.get(k) not in unfinished]:
-                if len(running) >= limit or len(fixing) >= esc_workers:
+                if not _room(False):
                     break
                 fixing.add(key)
-                running[ex.submit(_run_esc_group, key, waiting.pop(key))] = ('duzeltme', key)
-            for idx in _unchecked():
-                if len(running) >= limit:
+                running[ex.submit(on, _run_esc_group, key, waiting.pop(key))] = ('duzeltme', key)
+            while _room(False):
+                job = queue.take(fixing | {k for i in auditing for k in descs[i]['sub']})
+                if not job:
                     break
-                running[ex.submit(_check, descs[idx])] = ('kontrol', idx)
-            for d in [d for d in todo if d['idx'] not in auditing and not set(d['sub']) & (fixing | set(again))]:
-                if len(running) >= limit:
+                fixing.add(job[0])
+                running[ex.submit(on, job[1])] = ('analiz', job[0])
+            for idx in _unchecked():
+                if not _room(True):
+                    break
+                running[ex.submit(on, _check, descs[idx])] = ('kontrol', idx)
+            for d in [d for d in todo if d['idx'] not in auditing and not set(d['sub']) & (fixing | queue.left)]:
+                if not _room(True):
                     break
                 todo.remove(d)
-                running[ex.submit(_audit, d)] = ('denetim', d['idx'])
-            for fut in wait(running, timeout=restarts and restarts.poll(),
-                            return_when=FIRST_COMPLETED).done:
+                if _drop_missing(d):
+                    running[ex.submit(on, _audit, d)] = ('denetim', d['idx'])
+                else:
+                    unfinished.discard(d['idx'])
+            finished = wait(running, timeout=restarts and restarts.poll(), return_when=FIRST_COMPLETED).done
+            _requests()                 # kesilen isin istegi, sonucundan once alinir
+            for fut in finished:
                 kind, what = running.pop(fut)
                 if kind == 'denetim' and (isinstance(fut.exception(), live.Aborted) or
-                                          set(descs[what]['sub']) & set(again)):
+                                          set(descs[what]['sub']) & queue.left):
                     todo.insert(0, descs[what])
                 elif kind == 'kontrol':     # kesildiyse: ya yeniden yapilir ya da blok bastan denetlenir
                     if what not in unfinished and not isinstance(fut.exception(), live.Aborted):
                         _checked(descs[what], fut)
-                elif kind == 'yeniden':
-                    if not fut.exception() and fut.result() and what not in owner:
+                elif kind == 'analiz':
+                    if queue.done(what, fut) and what not in owner and restarts:
                         restarts.unaudited.append(what)
                 elif kind == 'denetim':
                     unfinished.discard(what)

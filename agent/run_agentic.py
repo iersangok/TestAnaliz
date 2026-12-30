@@ -15,7 +15,7 @@ import os
 import re
 import sys
 import time
-from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'agent'))
@@ -23,6 +23,7 @@ import agent_decide  # noqa: E402
 import agentic  # noqa: E402
 import card_info  # noqa: E402
 import evidence  # noqa: E402
+import lanes as lanes_mod  # noqa: E402
 import live  # noqa: E402
 import manual  # noqa: E402
 import restarts as restarts_mod  # noqa: E402
@@ -122,7 +123,7 @@ def integrity_report(card, results):
     return dangling
 
 
-def _announce(card, tests, cfg, workers):
+def _announce(card, tests, cfg, lanes):
     """Arayuzun kosuyu cizebilmesi icin kart, test ve model bilgisi. Adres ve anahtar yazilmaz."""
     specs = {sp['key']: sp for sp in evidence.occurrence_specs(card, include_headers=True)}
     rows = []
@@ -134,8 +135,8 @@ def _announce(card, tests, cfg, workers):
                      'limit': (cc.get('facts') or {}).get('limit_text') or '',
                      'mode': cc.get('mode') or '', 'info': bool(card_info.text(card, t))})
     roles = {r: agent_decide.role_cfg(cfg, r) for r in ('main', 'block', 'final')}
-    live.emit('run', card=str(card), tests=rows, workers=workers, verifier_restart=True,
-              block_workers=cfg.get('block_workers'),
+    live.emit('run', card=str(card), tests=rows, workers=lanes.tests, block_workers=lanes.blocks, verifier_restart=True,
+              lanes=bool(lanes.path),      # sayilar kosu surerken degistirilebilir
               card_info=bool(card_info.text(card)),
               models={r: c.get('model') for r, c in roles.items()},
               timeouts={r: c.get('timeout') for r, c in roles.items()})
@@ -187,41 +188,6 @@ def _process(card, key, cfg, failed, force=False, restart=False, retry=False):
         'PASS' if (res.get('verifier') or {}).get('pass') else 'FAIL',
         ((res.get('analysis') or {}).get('facts') or {}).get('value_text') or ''), flush=True)
     return True
-
-
-def _analyze(todo, redo, run, workers, restarts):
-    """Testleri paralel isler. redo: bastan analiz edilecekler. Kosu surerken yeniden baslatilan test
-    siradaki bos kanala girer; o anda isleniyorsa gecisi kesilmistir ve hemen bastan baslar.
-    API hatasi alan test, sirada bekleyen kalmayinca ilk bos kanalda bir kez daha denenir."""
-    todo, redo, running = list(todo), set(redo), {}
-    lost, retried, fresh = [], set(), set()     # fresh: bastan analiz edilirken islenenler
-    with ThreadPoolExecutor(max_workers=workers) as ex:
-        while todo or running or lost:
-            while (todo or lost) and len(running) < workers:
-                if not todo:
-                    key = lost.pop(0)
-                    retried.add(key)
-                    live.emit('retry_failed', keys=[key])
-                    print('  %-7s API hatasi almisti, bir kez daha deneniyor' % key, flush=True)
-                    running[ex.submit(run, key, restart=key in fresh, retry=True)] = key
-                    continue
-                key = todo.pop(0)
-                (fresh.add if key in redo else fresh.discard)(key)
-                running[ex.submit(run, key, restart=key in redo)] = key
-                redo.discard(key)
-            done = wait(running, timeout=restarts.poll(), return_when=FIRST_COMPLETED).done
-            for key in reversed(restarts.take()):       # her biri basa eklenir: toplu istek kart sirasiyla islensin
-                redo.add(key)
-                retried.discard(key)
-                lost = [k for k in lost if k != key]
-                if key not in running.values():
-                    todo = [key] + [k for k in todo if k != key]
-            for fut in done:
-                key = running.pop(fut)
-                if key in redo:
-                    todo.insert(0, key)
-                elif fut.result() == 'lost' and key not in retried:
-                    lost.append(key)
 
 
 def main():
@@ -309,6 +275,8 @@ def _main():
     events = os.environ.get('TESTANALIZ_EVENTS')
     restarts = restarts_mod.Restarts(os.path.join(os.path.dirname(events), 'restart') if events else None)
     restarts.hot, restarts.hot_final = set(blocks), args.restart_final
+    lanes = lanes_mod.Lanes(workers, cfg.get('block_workers') or 6,
+                            os.path.join(os.path.dirname(events), 'paralel.json') if restarts.active else None)
     for card in cards:
         failed, renew, asked = {}, set(only + blocks) if narrow else None, None
         print('== CARD %s ==' % card)
@@ -326,7 +294,7 @@ def _main():
 
         if not args.render_only:
             live.emit('stage', name='hazirlik')
-            _announce(card, tests, cfg, workers)
+            _announce(card, tests, cfg, lanes)
             live.emit('stage', name='on_analiz')
             syn_force = args.force
             if not args.no_synth:
@@ -361,7 +329,7 @@ def _main():
                 if t in redo:
                     live.emit('restart', key=t, running=False)
             print('  %d test kayitli, %d test islenecek (paralel %d)' % (
-                len(tests) - len(todo), len(todo), workers))
+                len(tests) - len(todo), len(todo), lanes.tests))
             if args.max_tests and len(todo) > args.max_tests:
                 print('  (max-tests: ilk %d test islenecek)' % args.max_tests)
                 todo = todo[:args.max_tests]
@@ -377,16 +345,26 @@ def _main():
                         agentic.drop_draft(card, key)
                     force = now == before.get(key)      # bu kosuda biten turlar yeniden denemede korunur
                 return _process(card, key, cfg, failed, force=force, restart=restart, retry=retry)
-            restarts.run = lambda key: run(key) is True
             first = restarts.take()
             _announce_audits(card, tests, list(dict.fromkeys(first + todo)), set(first + redo), renew, args.force)
-            _analyze(first + [t for t in todo if t not in first], first + redo, run, workers, restarts)
+            queue = lanes_mod.TestQueue(first + [t for t in todo if t not in first], first + redo, run, lambda: analyzed())
 
-        def audit_blocks(renew, asked):
+        def analyzed():
+            """Butun testler analiz edildi; geriye kalan yalniz blok denetimleri ve duzeltmelerdir."""
+            done = set(os.path.splitext(os.path.basename(p))[0]
+                       for p in glob.glob(os.path.join(agentic.RESULTS, str(card), '*.json')))
+            missing = [t for t in tests if t not in done]
+            print('  ilerleme: %d/%d tamam' % (len(tests) - len(missing), len(tests)))
+            if not args.no_block_controller:
+                live.emit('stage', name='blok')
+
+        def audit_blocks(renew, asked, queue):
+            """Siradaki testleri analiz eder; her blok, kendi testleri bitince denetlenir."""
             try:
                 import block_controller as _bc
                 while True:
-                    _bc.audit_card(card, cfg, only_keys=tests, restarts=restarts, renew=renew, asked=asked)
+                    _bc.audit_card(card, cfg, only_keys=tests, restarts=restarts, renew=renew, asked=asked,
+                                   queue=queue, lanes=lanes)
                     if not restarts.unaudited:
                         break
                     # sonucu ilk kez olusan test icin bloklar yeniden kurulur; digerleri kayitli
@@ -396,22 +374,20 @@ def _main():
             except Exception as e:
                 live.emit('error', where='blok', error=str(e)[:300])
                 print('  BLOK-DENETLEYICI HATA %s' % str(e)[:200])
+                queue.requeue_busy()        # denetim yapilamasa da testlerin analizi tamamlanir
+                lanes_mod.analyze(queue, lanes, restarts)
 
         def reread(keys):
             live.emit('stage', name='blok')
-            audit_blocks(set(keys), set(keys))
+            audit_blocks(set(keys), set(keys), lanes_mod.TestQueue([], [], run))
             live.emit('stage', name='son')
 
         while True:
             if not args.render_only:
-                # eksik kalan
-                done = set(os.path.splitext(os.path.basename(p))[0]
-                           for p in glob.glob(os.path.join(agentic.RESULTS, str(card), '*.json')))
-                missing = [t for t in tests if t not in done]
-                print('  ilerleme: %d/%d tamam' % (len(tests) - len(missing), len(tests)))
-                if not args.no_block_controller:
-                    live.emit('stage', name='blok')
-                    audit_blocks(renew, asked)
+                if args.no_block_controller:
+                    lanes_mod.analyze(queue, lanes, restarts)
+                else:
+                    audit_blocks(renew, asked, queue)
 
             if not (args.render_only or args.no_render):
                 live.emit('stage', name='son')
@@ -448,7 +424,7 @@ def _main():
                 import final_control
                 doc = final_control.finalize(
                     card, cfg, lambda: load_results(card), agentic.load_synthesis(card), val,
-                    workers=workers, ai=not (args.render_only or args.no_final_control),
+                    lanes=lanes, ai=not (args.render_only or args.no_final_control),
                     restarts=restarts, blocks=None if args.no_block_controller else reread)
                 fc = doc['final_control']
                 live.emit('report', status=doc['status'], counts=doc['counts'],
@@ -471,9 +447,9 @@ def _main():
             again = restarts.take()
             asked = set(again + restarts.take_blocks())
             renew = renew if renew is None else renew | asked
+            queue = lanes_mod.TestQueue(again, again, run, analyzed)
             if again:
                 live.emit('stage', name='test')
-                _analyze(again, again, run, workers, restarts)
         if val:
             all_val.append(val)
         failures += len(failed)

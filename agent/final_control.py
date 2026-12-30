@@ -14,7 +14,6 @@ import os
 import re
 import time
 from collections import Counter
-from concurrent.futures import ThreadPoolExecutor
 
 import agent_decide
 import agentic
@@ -25,6 +24,7 @@ import limits
 import live
 import manual
 import runner
+from lanes import Lanes
 
 CHUNK = 20
 OUTPUT_TOKENS = 64000      # cevap + dusunme; kesilirse artar (runner.Room)
@@ -137,10 +137,11 @@ def plan(card, results, coming):
     return out
 
 
-def review(card, results, cfg, workers=4, old=None, restarts=None):
+def review(card, results, cfg, lanes=None, old=None, restarts=None):
     """AI denetimi; geri gonderilen testleri ve onerilen dil duzeltmelerini dondurur. old: onceki kayit;
     icindeki hicbir test degismemis bolum yeniden okunmaz. restarts: son kontrol yeniden baslatilirsa suren
     ve hata almis bolumler bastan okunur, okunmus bolumler korunur."""
+    lanes = lanes or Lanes(4)
     good, chunks = _chunks(card, results)
     rec, done = {'issues': [], 'edits': [], 'errors': []}, set((old or {}).get('chunk_sigs') or [])
     same, chunks = [c for c in chunks if _sig(card, c) in done], [c for c in chunks if _sig(card, c) not in done]
@@ -160,8 +161,7 @@ def review(card, results, cfg, workers=4, old=None, restarts=None):
                 return {'error': str(e)[:200] or type(e).__name__, 'turn': turn}
     outs, todo = {}, list(range(len(chunks)))
     while todo:
-        with ThreadPoolExecutor(max_workers=max(1, workers)) as ex:
-            outs.update(zip(todo, ex.map(one, todo)))
+        outs.update(zip(todo, lanes.map(one, todo)))
         todo = []
         if restarts:
             restarts.final = False
@@ -206,8 +206,7 @@ def review(card, results, cfg, workers=4, old=None, restarts=None):
                 note = str(e)[:200]
         for x in xs:
             x.update(status='resolved' if ok else 'needs_review', note=note)
-    with ThreadPoolExecutor(max_workers=max(1, workers)) as ex:
-        list(ex.map(send, grouped.items()))
+    lanes.map(send, grouped.items())
     # yeniden yazilan testin eski metnine ait duzeltmeler gecersizdir
     rec['edits'] = [e for e in rec['edits'] if str(e.get('key')) not in grouped]
     for k, xs in kept.items():
@@ -256,7 +255,7 @@ def handoff(card, program, doc):
     return {'ready': not why, 'reasons': why}
 
 
-def finalize(card, cfg, load, syn=None, validation=None, expected=None, workers=4, ai=True, restarts=None,
+def finalize(card, cfg, load, syn=None, validation=None, expected=None, lanes=None, ai=True, restarts=None,
              blocks=None):
     """load(): guncel sonuc listesi. Donen: agentic JSON nesnesi (dosyalar da yazilir).
     blocks(keys): bu testlerin bloklarini yeniden denetler. Son kontrolun yeniden yazdirdigi metni blok kontrolcu
@@ -271,7 +270,7 @@ def finalize(card, cfg, load, syn=None, validation=None, expected=None, workers=
     if rec.get('sig') != _sig(card, results):
         old, rec = rec, {}
         while ai and results:
-            rec = review(card, results, cfg, workers, old, restarts)
+            rec = review(card, results, cfg, lanes, old, restarts)
             results = current()
             unread, sent = set(rec.pop('unread')), rec.pop('sent')
             rec['sig'] = _sig(card, results)

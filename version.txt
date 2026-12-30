@@ -1,4 +1,4 @@
-﻿Son PR: #49
-Main'e alınma: 30.12.2026 15:17 (Türkiye saati)
-Konu: version.txt: main'deki son PR ve alınma saati
-Commit: a176e58
+﻿Son PR: #51
+Main'e alınma: 30.12.2026 16:07 (Türkiye saati)
+Konu: Son kontrol bulgusu, öbür bölümler beklenmeden analiste gider
+Commit: 10e85e7

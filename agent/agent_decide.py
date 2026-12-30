@@ -117,13 +117,15 @@ def thinking_params(cfg, on):
     return {"chat_template_kwargs": {"thinking": bool(on), "enable_thinking": bool(on)}}
 
 
-def temperature(cfg, thinking, round_=None):
-    """Cagrinin sicakligi. Dusunmesi kapali cagri 0'da kalir. round_: testin turu; test turu olmayan is icin None."""
-    if not thinking:
-        return 0.0
-    if (round_ or 0) >= LATE_ROUND:
-        return (cfg or {}).get("thinking_temperature_late", THINKING_TEMPERATURE_LATE)
-    return (cfg or {}).get("thinking_temperature", THINKING_TEMPERATURE)
+def temperature(cfg, thinking, round_=None, restarted=False):
+    """Cagrinin sicakligi: dusunmesi kapali 0, acik 0,6, testin 3. ve sonraki turlari 1,0. round_: testin turu; test
+    turu olmayan is icin None. restarted: is ekrandan yeniden baslatildi; ayni sicaklik ayni donguye goturebildigi
+    icin bir ust basamak kullanilir."""
+    cfg = cfg or {}
+    steps = (0.0, cfg.get("thinking_temperature", THINKING_TEMPERATURE),
+             cfg.get("thinking_temperature_late", THINKING_TEMPERATURE_LATE))
+    step = 0 if not thinking else 2 if (round_ or 0) >= LATE_ROUND else 1
+    return steps[min(step + bool(restarted), 2)]
 
 
 def reasoning_of(msg):

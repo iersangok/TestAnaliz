@@ -308,6 +308,7 @@ def _main():
     narrow = bool(only or blocks or args.restart_final)     # digerlerinin kayitli hali kullanilir
     events = os.environ.get('TESTANALIZ_EVENTS')
     restarts = restarts_mod.Restarts(os.path.join(os.path.dirname(events), 'restart') if events else None)
+    restarts.hot, restarts.hot_final = set(blocks), args.restart_final
     for card in cards:
         failed, renew, asked = {}, set(only + blocks) if narrow else None, None
         print('== CARD %s ==' % card)

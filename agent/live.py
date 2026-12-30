@@ -104,6 +104,21 @@ def context(**kw):
         _local.ctx = old
 
 
+@contextlib.contextmanager
+def restarted(on=True):
+    """Icindeki model cagrilari, kullanicinin yeniden baslattigi ise aittir (sicaklik: agent_decide.temperature)."""
+    old = is_restarted()
+    _local.restarted = old or bool(on)
+    try:
+        yield
+    finally:
+        _local.restarted = old
+
+
+def is_restarted():
+    return getattr(_local, 'restarted', False)
+
+
 class Aborted(Exception):
     """Kullanici testi yeniden baslatti; surmekte olan gecis birakildi."""
 

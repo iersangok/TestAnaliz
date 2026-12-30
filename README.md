@@ -268,7 +268,9 @@ docs/analysis/<kart>/agentic_<kart>.json + .md  +  docs/reviews/agentic_validati
   `agent_decide.py --probe` çıktısındaki `thinking_ok` ayarın işlediğini gösterir.
 - **Sıcaklık:** düşünmesi kapalı çağrılar 0, düşünmesi açık bütün çağrılar 0,6 (`THINKING_TEMPERATURE`), testin üçüncü ve
   sonraki turları 1,0 (`THINKING_TEMPERATURE_LATE`) ile gider. Düşünen model düşük sıcaklıkta aynı metni tekrarlayıp
-  durabilir; yüksek sıcaklık bunu azaltır, bitirmez. Değerler model adına bağlı değildir, `.env` dosyasından değişir ve
+  durabilir; yüksek sıcaklık bunu azaltır, bitirmez. Ekrandaki yeniden başlatma düğmelerinin hepsi (test, verifier, blok, son kontrol
+  ve toplu düğmeler) o işi bir üst basamakla sorar, çünkü aynı soru aynı sıcaklıkta yine takılabilir: düşünmesi kapalı çağrı 0,6,
+  açık çağrı 1,0. İş bitince sonraki denetimler olağan sıcaklığa döner. Değerler model adına bağlı değildir, `.env` dosyasından değişir ve
   ekrandan başlatılan koşuda da geçerlidir. Değiştirmek kayıtlı sonuçları geçersiz kılmaz. Çağrının sıcaklığı
   `call_times.jsonl` dosyasına yazılır.
 - **Kart özeti:** Katman A2'nin en çok 2.000 token'lık özeti analistin sistem promptunun
@@ -459,9 +461,7 @@ internet gerekmez; uygulama yalnız bu bilgisayardan açılır.
   başlar. Biten testin eski sonucu yenisi tamamlanana kadar durur. Bloğu yeni sonuçla yeniden denetlenir; son kontrol
   sırasında istenirse rapor da yenilenir. Analiz bittikten sonra yalnız o test işlenir.
 - **Verifier'ı yeniden başlat:** testin verifier'ı çalışırken test penceresinde çıkar. Süren denetim kesilir; analistin metni, tur
-  sayısı ve önceki bulgular korunur, aynı denetim aynı kanalda hemen baştan yapılır. Aynı soru aynı sıcaklıkta yine
-  takılabileceği için yeniden sorulan denetim, düşünmesi kapalı ilk turda `THINKING_TEMPERATURE` (0,6), düşünmesi açık bütün denetimlerde
-  `THINKING_TEMPERATURE_LATE` (1,0) ile sorulur. Düğme düşünmeyi açıp kapatmaz.
+  sayısı ve önceki bulgular korunur, aynı denetim aynı kanalda hemen baştan yapılır. Düğme düşünmeyi açıp kapatmaz.
 - **"N testi yeniden başlat":** "incele" veya "hata" durumundaki testlerin hepsini önce sorarak baştan başlatır. Canlı > Testler'de sayımın
   sağında, Sonuçlar'da "Yalnız incelenecekler" kutusunun altındadır. Elle düzenlenen veya onaylanan testler atlanır; sırada olan veya
   o anda işlenen test ikinci kez eklenmez. Böyle test yoksa düğme görünmez, başka bir kartın analizi sürerken kapalıdır.

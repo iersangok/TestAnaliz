@@ -258,17 +258,21 @@ function drawPath() {
     node(4, 'rapor', 'Rapor', S.report ? 'Hazır' : 'Sırada', '', null, null),
     ...[returnArrow('block_controller', 'r-blok'), returnArrow('final_control', 'r-son')].filter(Boolean));
 }
-/* Suren kosunun paralel sayisi. Dugmeye art arda basilinca yalniz son sayi gonderilir. Eski surumle baslamis kosu bunu tanimaz. */
+/* Paralel sayisi. Kosu surerken ona iletilir; bitmis veya durmus kosuda ayar olarak saklanir, surdurunce gecerli olur.
+   Eski surumle baslamis kosu degisikligi tanimaz: sayi yalniz gorunur. Art arda basilinca yalniz son sayi gonderilir. */
 let lanesWant = 0, lanesTimer = 0;
+const lanesNow = () => lanesWant || (S.end ? app.settings.workers : S.info.workers);
 function drawLaneSel() {
-  const on = !S.end && !!S.info?.lanes; $('lanesel').hidden = !on; if (!on) return;
-  const v = lanesWant || S.info.workers; $('ln-workers').textContent = v;
-  for (const b of $('lanesel').querySelectorAll('button')) b.disabled = !!S.lost || (b.dataset.d < 0 ? v <= 1 : v >= +$('s-workers').max);
+  $('lanesel').hidden = !S.end && !S.info; if ($('lanesel').hidden) return;
+  const v = lanesNow(), old = !S.end && !S.info.lanes; $('ln-workers').textContent = v;
+  $('ln-note').textContent = S.end ? 'sürdürünce veya yeni analizde geçerli' : old ? 'bu analiz eski sürümle başladı, değiştirilemez' : '';
+  for (const b of $('lanesel').querySelectorAll('button')) b.disabled = old || !S.end && !!S.lost || (b.dataset.d < 0 ? v <= 1 : v >= +$('s-workers').max);
 }
 $('lanesel').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
-  const id = S.run.id; lanesWant = (lanesWant || S.info.workers) + +b.dataset.d;
-  drawLaneSel(); clearTimeout(lanesTimer); lanesTimer = setTimeout(async () => { const want = lanesWant;
-    try { const r = await api('/api/lanes', {id, workers: want}, 10000); if (S.run.id === id) S.info.workers = r.workers; app.settings.workers = $('s-workers').value = r.workers; say('h-msg'); }
+  lanesWant = lanesNow() + +b.dataset.d;
+  drawLaneSel(); clearTimeout(lanesTimer); lanesTimer = setTimeout(async () => { const want = lanesWant, run = S;
+    try { if (run.end) await api('/api/settings', {workers: want}, 10000); else { await api('/api/lanes', {id: run.run.id, workers: want}, 10000); if (run.info) run.info.workers = want; }
+      app.settings.workers = $('s-workers').value = want; say('h-msg'); }
     catch (x) { say('h-msg', 'Paralel sayısı değiştirilemedi: ' + x.message, 'err'); }
     if (lanesWant === want) lanesWant = 0;     // bu arada yeniden basilmadiysa
     drawLaneSel(); }, 500); });

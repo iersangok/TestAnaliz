@@ -121,6 +121,10 @@ def families(card):
     return fam
 
 
+def _summary_of(card):
+    return _load_json(os.path.join(OUT, 'block_controller_summary_%s.json' % card)) or {}
+
+
 def _is_aggregate(card, key):
     """Container/aggregate adim mi? Cagri hedefine bakan deterministik kural."""
     k = str(key or '')
@@ -495,6 +499,14 @@ def _row(card, key, text):
             'limit': {k: f.get(k) for k in ('limit_text', 'unit') if f.get(k)}, 'yeni': text}
 
 
+def _confirmed(card, key, snap):
+    """Onceki blok denetiminden sonra testi analiste gonderen son kontrol bulgusu; giderildi mi diye bakilir."""
+    r = _read_result(card, key) or {}
+    seen = (snap.get(key) or {}).get('sig') or []
+    new = [t.get('feedback') for t in _triggers_of(r) if t.get('source') == 'final_control' and 'son %s' % t.get('at') not in seen]
+    return {'son_kontrol_bulgusu': new[-1]} if new and new[-1] else {}
+
+
 def _changed_rows(card, keys, prev):
     """Tam denetimde butun metni okunacak testler: elle yazilanlar ve onceki denetimden beri degisen az sayida
     test. Cogu degistiyse blok zaten bastan yazilmistir; ozetler yeter."""
@@ -505,11 +517,12 @@ def _changed_rows(card, keys, prev):
     rows = []
     for k in now:
         edit = (_read_result(card, k) or {}).get('edit')
-        if k not in changed and not edit:
+        told = _confirmed(card, k, snap) if k in snap else {}
+        if k not in changed and not edit and not told:
             continue
         first = ((edit or {}).get('original') or {}).get('analysis') or {}
         old = snap[k]['text'] if k in changed else {f: first.get(f) for f in now[k]['text']} if first else None
-        rows.append(dict(_row(card, k, now[k]['text']), **({'eski': old} if old else {})))
+        rows.append(dict(_row(card, k, now[k]['text']), **({'eski': old} if old else {}), **told))
     return rows
 
 
@@ -531,7 +544,7 @@ def quick_audit(card, desc, prev, cfg, logp=None):
     dossier = _dossier(card, keys)
     context = _context_text(card, keys, dossier)
     left = [fd for fd in prev.get('findings') or [] if fd.get('occurrence_key') not in changed]
-    rows = [{**_row(card, k, now[k]['text']), 'eski': snap[k]['text'],
+    rows = [{**_row(card, k, now[k]['text']), 'eski': snap[k]['text'], **_confirmed(card, k, snap),
              'acik_bulgular': [fd.get('issue') for fd in prev.get('findings') or []
                                if fd.get('occurrence_key') == k and fd.get('status') in OPEN_MAJOR]} for k in changed]
     user = card_info.prompt(card, keys) + 'Aile: %s\n%sDEGISENLER:\n%s\nDIGER_TESTLER:\n%s' % (

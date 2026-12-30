@@ -890,6 +890,7 @@ def audit_card(card, cfg, chunk_size=CHUNK, escalate=True, family_filter=None,
             if used >= agentic.MAX_ESCALATIONS:
                 fd['status'] = 'deferred_max_rounds'
                 fd['repair_rounds'] = st['repair_rounds']
+                live.emit('not_fixed', key=key)     # geri gonderme hakki bitti: ekranda duzeltiliyor gorunmesin
                 continue
             matched = [tr for tr in st['triggers']
                        if _trigger_matches_finding(tr, fd)]
@@ -1005,6 +1006,8 @@ def audit_card(card, cfg, chunk_size=CHUNK, escalate=True, family_filter=None,
                 if err or deferred or not st['ok']:         # zaten incelenecek; kisa kontrol gerekmez
                     res['check'].pop(key, None)
                 _save_chunk_idx(idx)
+        if err or deferred:
+            live.emit('not_fixed', key=key, error=err or None)
         if deferred:
             print('  [BC] ertelendi (max tur) %s / %s' % (card, display), flush=True)
             return None

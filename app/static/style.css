@@ -146,7 +146,7 @@ form{display:flex;flex-direction:column;gap:10px}details>label{margin-top:8px}
 /* Kalabalik grubun parcalari: ad solda bir kez yazar, cizgi parcalari ayni gruba baglar */
 .part{display:grid;grid-template-columns:326px minmax(0,1fr);gap:16px;align-items:start}.part+.part{border-top:1px solid #434c53;margin-top:5px;padding-top:5px}
 .parts{padding-left:13px;border-left:3px solid transparent}.parts.many{border-color:var(--edge)}.part>p{line-height:30px}.big .part .cells{padding-top:3px}
-.audit{display:flex;gap:10px;align-items:center;min-height:30px}.audit>b{flex:none;width:50px;font-weight:600}.lone,.why{padding-left:60px}.lone.bad{color:var(--red);font-weight:500}.audit p{color:var(--soft)}.audit .run{color:var(--blok)}.final .audit .run{color:var(--son)}.audit .ok{color:var(--ok)}.audit .bad{color:var(--red);font-weight:500}
+.audit{display:flex;gap:10px;align-items:center;min-height:30px}.audit>b{flex:none;width:50px;font-weight:600}.lone,.why{padding-left:60px}.lone.bad{color:var(--red);font-weight:500}.audit p{color:var(--soft)}.audit .run{color:var(--blok)}.final .audit .run{color:var(--son)}.audit .ok{color:var(--ok)}.audit .fix{color:var(--analist)}.audit .bad{color:var(--red);font-weight:500}
 .audit button{flex:none;margin-left:auto;min-height:28px;padding:2px 11px;font-size:15px}.why{font-size:14px;line-height:1.25;color:var(--soft);overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
 @media(max-width:1300px){#matrix.blocks section{grid-template-columns:minmax(0,1fr);gap:0}}
 .big .cells{display:flex;flex-wrap:wrap;gap:4px;align-content:start}

@@ -213,8 +213,9 @@ döngüyü azaltması beklenir, bitireceği kesin değildir; gerçek modelle hen
 
 ### 8.6 Database'e aktarma, asistanı açma ve agentic.md dosyasını Sonuçlar'a ekleme
 
-**Durum:** Planlandı, kodlanmadı. Database'in ne olduğu ve asistanın nasıl açılacağı Ersan'ın
-kararını bekliyor (aşağıda "Karar bekleyenler").
+**Durum:** Planlandı, kodlanmadı. Database'in ne olduğu sonra
+kararlaştırılacak (Ersan, 30 Aralık 2026); asistanın nasıl açılacağı da belli değil
+(aşağıda "Karar bekleyenler").
 
 **İstenen:** Sonuçlar'daki tek "Kart Hata Bulma Asistanına aktar" düğmesi ikiye ayrılır:
 

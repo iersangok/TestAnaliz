@@ -330,3 +330,97 @@ bekler. Otomatik testler en az şunları kapsar: eksik testli, "incele"li, blok 
 yapılmamış raporun `.md` dosyasından bu durumun okunması; dosyadan eklenen raporun JSON ile aynı
 çıkması; elle değiştirilmiş, eski ve bozuk dosyalar; koşul sağlanmadan sunucudan
 aktarım istenmesi; aynı raporun iki kez aktarılması; yarıda kalan aktarım.
+
+### 8.7 Son kontrol bulgusu önce blok kontrolcüye gider
+
+**Durum:** Akış kararlaştırıldı (30 Aralık 2026), kodlanmadı; kodlama için ayrıca onay alınacak.
+
+**Neden:** Son kontrol metnin tamamını okur ama şemaya bakamaz ve cihaz durumunu ayrı bilgi olarak
+almaz. Bulgusu bugün doğrudan analiste "zorunlu düzeltme" olarak gider. Dummy kartın bir koşusunda aynı
+hattı 28 V ve 24 V kaynakla ölçen iki doğru test için çelişki yazdı.
+
+#### Akış
+
+1. Son kontrol bulgusunu yazar; analiste bir şey gitmez.
+2. Düzeltilmesi istenen testin bloğu yalnız bu bulguya bakar. Bulguda adı geçen her testin tam metnini,
+   limitini, ölçüm türünü, cihaz durumunu ve şema araçlarını görür. Bir bloğun bulguları birlikte sorulur.
+3. **Kabul:** Yanlış bulunan test analiste gider. Bulguyu **hem analist hem verifier** görür.
+4. **Ret:** Gerekçesi son kontrole döner. Son kontrol vazgeçer ya da yeni gerekçeyle bir kez daha sorar.
+5. İkinci turda da ret çıkarsa metin değişmez. Test kırmızı "incele" olur; pencerede son kontrolün bulgusu
+   ve blok kontrolcünün cevabı birlikte durur, kararı kullanıcı verir.
+   Son kontrol ilk cevaptan sonra vazgeçerse test onaylı kalır, yazışma yine pencerede görünür.
+
+#### Hangi test düzeltilecek?
+
+Blok kontrolcü testleri birbirine göre değil, her birini kendi limitine, cihaz durumuna ve şemaya göre
+değerlendirir. Her test için ayrı karar yazar: doğru, yanlış veya belirsiz.
+
+| Durum | Sonuç |
+|-------|-------|
+| Suçlanan test yanlış | O düzeltilir |
+| Aslında öbür test yanlış | Öbürü düzeltilir |
+| İkisi de yanlış | İkisi de düzeltilir |
+| İkisi de doğru, koşullar farklı | Hiçbiri değişmez, bulgu reddedilir |
+| Kanıt yetmiyor | Metinler değişmez, ikisi de "incele" olur |
+
+Kararı kod da denetler: "yanlış" için gösterilen cümle metinde yoksa veya testin kendi limitiyse karar
+geçersizdir; cihaz durumu "belirsiz" ise ona dayanarak "yanlış" denemez; karar yazılmamış test yeniden
+sorulur. Bu kural yalnız mantık olarak denendi, gerçek modelle denenmedi.
+
+#### Düzeltme ve döngünün bitmesi
+
+- Yeni metin verifier'dan geçmezse test normal akıştaki gibi yeniden analiste gider. Tur sınırı biterse
+  "incele" olur.
+- Verifier'dan geçen metinde blok kontrolcü bulgunun giderilip giderilmediğine kısaca bakar.
+- Bir bulgu en çok iki kez sorulur. Son kontrol bir testi en çok bir kez, blok kontrolcü en çok iki kez
+  analiste döndürür. Sınır dolunca yeni bulgu yalnız "incele" yazar.
+- "İncele" olan test kendiliğinden yeniden denenmez. Kullanıcı düzenler veya yeniden başlatırsa verifier,
+  bloğu ve son kontrol bölümü yeniden okur. Elle yazılan metni ajanlar değiştirmez, yalnız itiraz yazar.
+  Yeniden başlatma geri gönderme sayacını sıfırlar.
+- Blok kontrolcü hata alır veya token sınırına takılırsa koşu durmaz. Karara bağlanamayan testin metni
+  değişmez, test "incele" olur ve denetim ekrandan yeniden başlatılabilir.
+
+### 8.8 Blok kontrolcü normal denetimde tam metni görür
+
+**Durum:** Kararlaştırıldı (30 Aralık 2026), kodlanmadı; kodlama için ayrıca onay alınacak.
+
+**Bugün:** v2'deki gibi özet görür: açıklama, ölçülen yer ve amaç gitmez, arıza kontrol sırasının ilk 2 adımı
+en çok 120'şer karakterle gider, testin kendi limiti yoktur. En çok 3 önemli bulgu yazar.
+
+**Yapılacak:**
+
+- Her testin tam metni ve limiti verilir. "En çok 3 önemli bulgu" sınırı kalkar; yalnız emin olduğu bulguyu
+  yazma kuralı kalır.
+- Önce ayardan açılıp kapanan bir seçenek olur. Biri kalabalık 3 blok iki hâliyle de çalıştırılır; doğru bulgu
+  sayısı, süre ve sınıra çarpma karşılaştırılır.
+- Dummy kartta ölçülen test boyuyla 15 testlik bloğun test bilgileri 14 binden 33 bin token'a çıkar.
+- Sınıra daha sık çarparsa blok 15 yerine en çok 10 teste iner. Bu, 8.2'deki eşit bölme ile birlikte yapılır:
+  ikisi de eski blok denetimlerini bir kez yeniletir.
+- Sınıra yine takılan blok koşuyu durdurmaz; denetlenmemiş testleri "incele" olur. Bugün yalnız blok hatalı
+  görünür ve rapor aktarılamaz, testler yeşil kalır.
+
+**Sıra:** Önce kayıtlardaki son kontrol bulguları sayılır (`app/son_kontrol_teshis.py`), sonra 8.7, sonra 8.8.
+Ayrı yapılır ki hangisinin işe yaradığı görülsün.
+
+### 8.9 Bir istekte girdi ve cevap toplamı en çok 250 bin token
+
+**Durum:** Kararlaştırıldı (30 Aralık 2026), kodlanmadı.
+
+**Bugün:** Uygulama model penceresini sunucudan okur (`agent_decide.context_window`), sunucu bildirmezse
+bilmez; elle yazılacak bir ayar yoktur. Pencere yalnız kesilen cevabın sınırı artarken hesaba katılır, ilk
+istekte katılmaz. Sınır ilk değerin en çok 2 katına çıkar: 100, 150, 200 bin.
+
+**Yapılacak:**
+
+- Tek bir "istek başına toplam token" ayarı eklenir, varsayılanı **250 bin**. 512 bin pencereli modele de
+  256 bin pencereli modele de sığar. Sunucu daha küçük pencere bildirirse o geçerlidir.
+- Cevap ve düşünme sınırı 100, 150, 200 bin, sonra toplamda kalan yer kadar olur.
+- Her istekte, ilk istek dahil: `sınır = en küçüğü(istenen sınır, toplam - girdi)`. Girdi sayısı tahminse
+  küçük bir pay bırakılır.
+- Model aynı metni yineliyorsa sınır bugünkü gibi artmaz.
+
+| Girdi | En yüksek cevap |
+|-------|-----------------|
+| 10 bin | 240 bin |
+| 33 bin | 217 bin |
+| 60 bin | 190 bin |

@@ -555,6 +555,78 @@ def test_every_thinking_layer_uses_the_thinking_temperature(go, model):
     assert {c['temperature'] for c in model.calls if not c['thinking']} == {0.0}
 
 
+def heat(model, *kinds):
+    return [c['temperature'] for c in model.calls if c['kind'] in kinds]
+
+
+def test_restarted_test_is_asked_one_step_hotter(go, model):
+    go('--tests', '2003')
+    model.calls.clear()
+    model.verifier_fails = 1
+    go('--tests', '2003', '--restart', '2003')
+    assert heat(model, 'analist', 'verifier') == [0.6, 0.6, 1.0, 1.0]
+    assert heat(model, 'blok', 'son') == [0.6, 0.6]         # kendiliginden yenilenen denetim olagan sicaklikta
+
+
+def test_test_restarted_during_the_run_is_hotter_and_its_block_is_not(go, model, cut_verifier):
+    temps = cut_verifier(1, '2003')
+    go('--tests', '2003')
+    assert temps == [0.0, 0.6] and heat(model, 'analist') == [0.0, 0.6] and heat(model, 'blok') == [0.6]
+
+
+@pytest.mark.parametrize('during', [False, True])
+def test_restarted_block_is_hotter_until_it_succeeds(go, model, monkeypatch, during):
+    left = [1]
+
+    def fail(kind, user):
+        if kind == 'blok' and '"3001"' in user and left:
+            left.pop()
+            raise ValueError('sunucu hatasi')
+        if kind == 'son' and during and not heat(model, 'son'):
+            go.ask('blok@3001')
+            time.sleep(.1)
+    hook(model, monkeypatch, fail)
+    go('--tests', '3001')
+    if not during:
+        go('--tests', '3001', '--restart-block', '3001')
+    assert heat(model, 'blok') == [1.0]         # hata alan ilk cagri sayilmaz
+    go('--tests', '3001', '--restart', '3001')
+    assert heat(model, 'blok') == [1.0, 0.6, 0.6]       # once kisa, sonra tam denetim
+
+
+def test_restarted_check_of_a_fix_is_hotter(go, model, monkeypatch):
+    left = [1]
+
+    def fail(kind, user):
+        if 'DUZELTILENLER' in user and left:
+            left.pop()
+            raise ValueError('sunucu hatasi')
+    model.findings = ISSUE
+    hook(model, monkeypatch, fail)
+    go()
+    assert not heat(model, 'kontrol')
+    go('--restart-block', '2003')
+    assert heat(model, 'kontrol') == [1.0]
+
+
+@pytest.mark.parametrize('during', [False, True])
+def test_restarted_final_control_is_hotter(go, model, monkeypatch, during):
+    left = [1]
+
+    def fail(kind, user):
+        if kind == 'son' and left:
+            left.pop()
+            if during:
+                go.ask('son@')
+                time.sleep(.3)
+            raise ValueError('sunucu hatasi')
+    hook(model, monkeypatch, fail)
+    go(*TESTS)
+    if not during:
+        go(*TESTS, '--restart-final')
+    assert heat(model, 'son') == [1.0]
+
+
 # ---- yalniz verifier -----------------------------------------------------------------------
 
 @pytest.fixture
@@ -592,7 +664,7 @@ def test_verifier_of_a_repair_round_keeps_the_round_and_its_text(go, model, cut_
     model.verifier_fails = 1
     temps = cut_verifier(2, 'verifier@2003')
     code, rows = go('--tests', '2003')
-    assert code == 0 and model.count('analist') == 2 and temps == [0.0, 0.6, 0.6]
+    assert code == 0 and model.count('analist') == 2 and temps == [0.0, 0.6, 1.0]
     assert [e['round'] for e in rows if e['type'] == 'task' and e['kind'] == 'verifier'] == [1, 2, 2]
     assert [c['thinking'] for c in model.calls if c['kind'] == 'verifier'] == [False, True]
     assert saved('2003')['repair_rounds'] == 1 and not saved('2003')['incomplete']
@@ -616,7 +688,7 @@ def test_verifier_after_a_block_finding_starts_over_alone(go, model, cut_verifie
 def test_full_restart_during_the_verifier_still_calls_the_analyst(go, model, cut_verifier, asks):
     temps = cut_verifier(1, *asks)
     code, _rows = go('--tests', '2003')
-    assert code == 0 and model.count('analist') == 2 and temps == [0.0, 0.0]
+    assert code == 0 and model.count('analist') == 2 and temps == [0.0, 0.6]
 
 
 def test_verifier_request_without_a_running_verifier_is_dropped(go, model, monkeypatch):

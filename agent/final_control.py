@@ -152,7 +152,7 @@ def review(card, results, cfg, workers=4, old=None, restarts=None):
         while True:
             turn = restarts.finals if restarts else 0
             try:
-                with live.abortable('son'):
+                with live.restarted(restarts and restarts.hot_final), live.abortable('son'):
                     return _review_chunk(card, cfg, i, chunks[i])
             except live.Aborted:
                 continue
@@ -166,6 +166,8 @@ def review(card, results, cfg, workers=4, old=None, restarts=None):
         if restarts:
             restarts.final = False
             todo = [i for i, out in outs.items() if out.get('error') and out['turn'] < restarts.finals]
+    if restarts and not restarts.final:
+        restarts.hot_final = False
     failed = set()
     for i, out in outs.items():
         if out.get('error'):

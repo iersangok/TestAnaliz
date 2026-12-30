@@ -1033,6 +1033,11 @@ def audit_card(card, cfg, chunk_size=CHUNK, escalate=True, family_filter=None,
             flush=True)
         return row
 
+    def _cool(d):
+        """Yeniden istenen is bitti; blogun sonraki denetimleri olagan sicaklikla sorulur."""
+        if restarts:
+            restarts.hot -= set(d['sub'])
+
     def _audited(d, fut):
         try:
             desc, res, existing = fut.result()
@@ -1055,6 +1060,8 @@ def audit_card(card, cfg, chunk_size=CHUNK, escalate=True, family_filter=None,
             print('  [BC] denetim %s / %s: %d bulgu, %d not' % (
                 card, _slug(desc['fam']), len(res.get('findings') or []),
                 len(res.get('family_notes') or [])), flush=True)
+        if not existing and not res.get('error'):
+            _cool(desc)
         with save_lock:
             results[desc['idx']] = res
             if escalate:
@@ -1085,8 +1092,16 @@ def audit_card(card, cfg, chunk_size=CHUNK, escalate=True, family_filter=None,
         return [i for i, res in results.items() if i not in unfinished and i not in busy and
                 escalate and res.get('check') and not res.get('check_error')]
 
+    def _hot(d):
+        """Bu blogun denetimi ekrandan yeniden mi baslatildi?"""
+        return bool(restarts and restarts.hot & set(d['sub']))
+
+    def _audit(d):
+        with live.restarted(_hot(d)):
+            return _audit_one(card, cfg, d, force)
+
     def _check(d):
-        with live.abortable(d['fname']):
+        with live.restarted(_hot(d)), live.abortable(d['fname']):
             return check_fixes(card, d, results[d['idx']], cfg, logp=_log_path(card, d))
 
     def _checked(d, fut):
@@ -1105,6 +1120,7 @@ def audit_card(card, cfg, chunk_size=CHUNK, escalate=True, family_filter=None,
             else:
                 first = len(res.get('findings') or [])
                 res.pop('check')
+                _cool(d)
                 res['findings'] = list(res.get('findings') or []) + found
                 for key, refs in _collect(d['idx'], first).items():
                     waiting.setdefault(key, []).extend(refs)
@@ -1131,6 +1147,7 @@ def audit_card(card, cfg, chunk_size=CHUNK, escalate=True, family_filter=None,
             elif idx not in unfinished and results[idx].pop('check_error', None):
                 pass                    # yalniz kisa kontrol yinelenir
             elif idx not in unfinished:
+                _cool(descs[idx])
                 live.emit('restart_block', key=key, late=True)
 
     with ThreadPoolExecutor(max_workers=max(workers, esc_workers)) as ex:
@@ -1165,7 +1182,7 @@ def audit_card(card, cfg, chunk_size=CHUNK, escalate=True, family_filter=None,
                 if len(running) >= limit:
                     break
                 todo.remove(d)
-                running[ex.submit(_audit_one, card, cfg, d, force)] = ('denetim', d['idx'])
+                running[ex.submit(_audit, d)] = ('denetim', d['idx'])
             for fut in wait(running, timeout=restarts and restarts.poll(),
                             return_when=FIRST_COMPLETED).done:
                 kind, what = running.pop(fut)

@@ -23,6 +23,8 @@ class Restarts:
         self.waiting, self.unaudited = [], []       # unaudited: henuz hicbir blokta olmayan yeni sonuclar
         self.blocks = []                    # denetimi yeniden istenen bloklar (iclerindeki bir test)
         self.final, self.finals = False, 0  # bekleyen son kontrol istegi; simdiye kadarki istek sayisi
+        self.hot = set()                    # yeniden istenen bloklarin denetimi daha yuksek sicaklikla sorulur
+        self.hot_final = False              # son kontrol icin ayni
         self.run = None                     # run(key): testi bastan analiz eder; yeni sonuc yazildiysa True
         self.active = bool(folder and os.path.isdir(folder))
         live.interrupts = self.active
@@ -56,7 +58,7 @@ class Restarts:
                     self.blocks.append(key)
                 return live.emit('restart_block', key=key)
             if key == FINAL:
-                self.final, self.finals = True, self.finals + 1
+                self.final, self.finals, self.hot_final = True, self.finals + 1, True
                 return live.emit('restart_final', running=live.abort('son'))
             if key.startswith(VERIFIER):        # ayni kanalda hemen yeniden sorulur; bittiyse istek dusurulur
                 return live.emit('restart_verifier', key=key[len(VERIFIER):], late=not live.abort(key))
@@ -76,6 +78,7 @@ class Restarts:
     def take_blocks(self):
         with self.cond:
             out, self.blocks = self.blocks, []
+            self.hot.update(out)
             return out
 
     def close(self):

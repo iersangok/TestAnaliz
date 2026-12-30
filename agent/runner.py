@@ -199,11 +199,11 @@ def _digest(results, limit=14000):
 
 
 def run_tool_loop(cfg, system, user, tools, impls, max_rounds=6, log_path=None,
-                  max_tokens=None, min_temperature=0.0, thinking=False):
+                  max_tokens=None, thinking=False):
     """max_tokens: sayi veya Room. Room verilirse cagiran, artan siniri sonraki cagriya tasir ve
     cevabin neden kesik kaldigini (room.why) okur."""
     room = max_tokens if isinstance(max_tokens, Room) else Room(max_tokens)
-    temperature = max(min_temperature, ad.temperature(cfg, thinking, live.current_round()))
+    temperature = ad.temperature(cfg, thinking, live.current_round(), live.is_restarted())
     cap = int((cfg or {}).get('input_tokens') or 0)
     messages = [{'role': 'system', 'content': system},
                 {'role': 'user', 'content': user}]

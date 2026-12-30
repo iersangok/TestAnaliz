@@ -1273,6 +1273,7 @@ def _run_test(card, test, occurrence, cfg, force, max_repairs, result_key, resta
 
 
 MAX_ESCALATIONS = 2
+FEEDBACK_CHARS = 4000       # ekranda gosterilen geri gonderme nedeni
 
 
 def escalate_test(card, test, cfg, feedback='', source='block_controller',
@@ -1320,7 +1321,7 @@ def escalate_test(card, test, cfg, feedback='', source='block_controller',
         t.get('source') == source for t in trig)
     if not same_eid:
         trec = {'source': source, 'at': time.strftime('%Y-%m-%d %H:%M:%S'),
-                'feedback': (feedback or '')[:500]}
+                'feedback': (feedback or '')[:FEEDBACK_CHARS]}
         if eid:
             trec['eid'] = str(eid)
         if finding_ids:
@@ -1334,7 +1335,7 @@ def escalate_test(card, test, cfg, feedback='', source='block_controller',
             incomplete=need_more, triggers=trig, det_fp=fp_, key=rk), key=rk)
 
     with live.context(key=rk, source=source):
-        live.note('sent_back', feedback=(feedback or '')[:300])
+        live.note('sent_back', feedback=(feedback or '')[:FEEDBACK_CHARS])
         analysis, cc, ledger, det, ver, rounds, det_fp = _repair_loop(
             card, test, occurrence, cfg, analysis, cc, ledger, det, ver,
             rounds, max_repairs, first_feedback=fb, on_round=_on_round,

@@ -243,6 +243,12 @@ def test_demo_run_reports_every_stage_and_test(ui, tmp_path):
     assert {e['id'] for e in tasks} == {e['id'] for e in rows if e['type'] == 'task_end'}
     assert len({e['lane'] for e in tasks if e['kind'] == 'analist'}) > 1      # paralel kanallar
     assert ui('/api/test?card=90000001&key=2003&demo=1')[1]['rounds'] == 2
+    # geri gonderilen testin nedeni ve istenen duzeltme once olaylarda, sonra sonucta durur
+    f = next(e for e in rows if e['type'] == 'block' and e['findings'])['findings'][0]
+    sent = next(e for e in rows if e['type'] == 'sent_back')
+    assert f['correction'] and f['issue'] in sent['feedback'] and f['correction'] in sent['feedback']
+    t = ui('/api/test?card=90000001&key=2002&demo=1')[1]['triggers'][0]
+    assert t['feedback'] == sent['feedback'] and t['at'] and t['source'] == 'block_controller'
     assert ui('/api/report?card=90000001&demo=1')[1]['counts']['missing'] == 0
     assert ui('/api/report?card=90000001&demo=1')[1]['handoff'] == {'ready': True, 'reasons': []}
     # demo gercek sonuclara karismaz

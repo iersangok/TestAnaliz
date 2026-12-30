@@ -74,6 +74,13 @@ const BIG = 60;   // bundan cok testte sikisik gorunum
 function grouped(tests) { const g = new Map(); for (const t of tests) { const s = t.sequence || 'Diğer'; g.has(s) || g.set(s, []); g.get(s).push(t); } return g; }
 const quote = m => m?.length ? ': ' + m[0] : '';
 
+/* Blok kontrolcunun bulgusu, test analiste donmeden once de testin penceresinde gorunur. */
+function caught(t, f) { t.back = {source: 'block_controller', st: 'caught', found: [...(t.back?.st === 'caught' ? t.back.found : []), f]}; }
+/* Motorun analiste gonderdigi metin: her bulgu "[kaynak] bulgu (duzeltme: oneri)" ile baslar. Uzun metnin sonu kesilmis olabilir. */
+function findings(text) {
+  return String(text || '').split(/^\[(?:block_controller|son_kontrol)[^\]]*\]\s*/m).filter(x => x.trim()).map(x => {
+    const at = x.lastIndexOf(' (duzeltme: '); return at < 0 ? {issue: x.trim()} : {issue: x.slice(0, at).trim(), correction: x.slice(at + 12).trim().replace(/\)$/, '')}; });
+}
 function apply(e) {
   S.last = e.t; S.dirty = true;
   const T = e.key != null ? S.tests.get(e.key) : null, k = S.tasks.get(e.id);
@@ -143,17 +150,17 @@ function apply(e) {
     case 'retry_failed': for (const key of e.keys) { const t = S.tests.get(key); if (t) Object.assign(t, {st: 'wait', done: false}); }
       log(e, 'API hatası alan ' + (e.keys.length > 1 ? e.keys.length + ' ' : '') + 'test bir kez daha deneniyor: ' + e.keys.map(label).join(', ')); break;
     case 'skipped': if (T) T.st = 'none'; break;
-    case 'sent_back': S.returns++; if (T) T.back = {source: e.source, st: 'open'};
+    case 'sent_back': S.returns++; if (T) T.back = {source: e.source, st: 'open', found: findings(e.feedback)};
       log(e, SOURCE[e.source] + ' ' + testNo(e.key) + ' testini analiste geri gönderdi.', 'back'); break;
     case 'lanes': S.info.workers = e.workers; log(e, 'Aynı anda çalışan ajan sayısı ' + e.workers + ' oldu.'); break;
     case 'block_left_out': for (const c of S.chunks) c.tests = c.tests.filter(k => !e.keys.includes(k)); S.chunks = S.chunks.filter(c => c.tests.length); break;
     case 'blocks': S.auditing = true; S.chunks = e.chunks.map(c => ({...c, st: LEFT[c.left] || 'wait'})); break;
     case 'block': { const c = chunkOf(e.tests[0]); if (c) Object.assign(c, {st: e.error ? 'error' : 'ok', error: e.error, checkError: e.check_error, found: e.findings.length, again: false}); }
       if (!e.cached) for (const f of e.findings) { const t = S.tests.get(f.occurrence_key);   // analiste donmeyi bekleyen test
-        if (t && !t.edited && !t.approved && /major|critical/.test(f.severity) && t.back?.st !== 'open') t.back = {source: 'block_controller', st: 'caught'}; }
+        if (t && !t.edited && !t.approved && /major|critical/.test(f.severity) && t.back?.st !== 'open') caught(t, f); }
        if (!e.cached || !S.stageT.son) log(e, chunkLabel(e.family, e.tests) + (e.error ? ' denetlenemedi: ' + e.error : (e.quick && !e.cached ? ' için değişiklik denetlendi, ' : ' denetlendi, ') + (e.findings.length ? e.findings.length + ' bulgu: ' + e.findings[0].issue : 'bulgu yok.')), !!e.error); break;
     case 'block_check': { const c = chunkOf(e.tests[0]), no = e.checked.map(testNo).join(', '); if (c) Object.assign(c, {st: 'ok', checkError: e.error, again: false});
-      for (const f of e.findings) { const t = S.tests.get(f.occurrence_key); if (t && !t.edited && !t.approved && /major|critical/.test(f.severity)) t.back = {source: 'block_controller', st: 'caught'}; }
+      for (const f of e.findings) { const t = S.tests.get(f.occurrence_key); if (t && !t.edited && !t.approved && /major|critical/.test(f.severity)) caught(t, f); }
       log(e, chunkLabel(e.family, e.tests) + ': ' + no + (e.error ? ' düzeltmesi kontrol edilemedi: ' + e.error : e.findings.length ? ' düzeltmesi yeterli değil: ' + e.findings[0].issue : ' düzeltmesi uygun.'), e.error ? true : e.findings.length ? 'back' : 'good'); break; }
     case 'timing': for (const [k, r] of Object.entries(e.kinds)) if (r.median != null) log(e, 'Süre, ' + KIND[k] + ': ' + r.calls + ' çağrı, ortanca ' + dur(r.median) + ', en uzun ' + dur(r.max) + (r.timeouts ? ', ' + r.timeouts + ' zaman aşımı' : '') + '.'); break;
     case 'restart_block': { const c = chunkOf(e.key); if (c) { c.again = !e.late; log(e, chunkLabel(c.family, c.tests) + (e.late ? ' denetimi bu arada bitti, yeniden başlatılmadı.' : ' denetimi yeniden başlatılıyor.')); } break; }
@@ -877,9 +884,19 @@ function tint(text, names) {
   for (const m of text.matchAll(names.re)) { out.push(text.slice(at, m.index), el('span', {class: names.kind.get(m[0])}, m[0])); at = m.index + m[0].length; }
   return [...out, text.slice(at)];
 }
+/* Testi kim, neden geri gonderdi? Suren duzeltme sonuc dosyasina ancak turu bitince yazilir; o ana kadar bulgu olaylardan (back) gelir. */
+function returned(triggers, back, names) {
+  const T = v => tint(v, names), all = list(triggers).map(t => ({source: t.source, at: t.at, found: findings(t.feedback)}));
+  const first = x => (x.found?.[0]?.issue || '').slice(0, 200), last = all.at(-1);
+  if (back) { if (last && last.source === back.source && first(last) === first(back)) last.st = back.st; else all.push(back); }
+  return all.reverse().map(x => el('section', {class: 'back' + (x.st === 'fixed' ? ' fixed' : x.st ? ' now' : '')},
+    el('b', {}, (SOURCE[x.source] || x.source) + (x.st === 'caught' ? ' bu testte hata buldu' : ' bu testi geri gönderdi')),
+    el('span', {class: 'num'}, {caught: 'analiste dönecek', open: 'şimdi düzeltiliyor', fixed: 'düzeldi', failed: 'düzelmedi'}[x.st] || (x.at || '').slice(0, 16)),
+    x.found?.length ? el('ul', {}, x.found.map(f => el('li', {}, T(txt(f.issue)), txt(f.correction) ? el('p', {}, el('i', {}, 'İstenen düzeltme: '), T(txt(f.correction))) : null))) : el('p', {}, 'Bulgu metni kaydedilmemiş.')));
+}
 const list = v => Array.isArray(v) ? v : v ? [v] : [];
 const txt = v => typeof v === 'string' ? v : v == null ? '' : v.text || v.message || v.claim || JSON.stringify(v);
-function detail(d, names) {
+function detail(d, names, back) {
   const T = v => tint(v, names);
   const a = d.analysis || {}, f = [['Limit', d.limit], ['Ağ', list(d.nets).join(', ')], ['Cihaz', d.instrument], ['Tur', d.rounds], ['Araç sorgusu', d.tools]].filter(x => x[1]);
   const sec = (t, v) => txt(v) ? [el('h3', {}, t), el('p', {}, T(txt(v)))] : [];
@@ -892,10 +909,10 @@ function detail(d, names) {
   return el('div', {class: 'doc'}, el('h2', {}, label(d.key) + ' ' + (d.description || '')), el('p', {class: 'muted'}, d.sequence || ''),
     m.edited ? el('p', {class: 'mark'}, 'Elle düzenlendi, ' + day(m.edited)) : null, m.approved ? el('p', {class: 'mark'}, 'Elle onaylandı, ' + day(m.approved)) : null,
     el('div', {class: 'facts'}, f.map(([t, v]) => el('div', {}, el('span', {}, t), el('b', {}, t === 'Ağ' ? T(v) : String(v))))),
+    returned(d.triggers, back, names),
     warn.length ? el('div', {class: 'warn' + (m.approved ? ' told' : '')}, el('b', {}, d.incomplete ? 'Düzeltme sürüyor' : m.approved ? 'Kontrollerin itirazı (siz onayladınız)' : 'İncelenmeli'), el('ul', {}, warn.map(x => el('li', {}, T(x))))) : null,
     a.error ? sec('Analiz üretilemedi', a.error) : null, body(a),
     list(a.open_questions).length ? [el('h3', {}, 'Açık sorular'), el('ul', {}, list(a.open_questions).map(x => el('li', {}, T(txt(x)))))] : null,
-    list(d.triggers).length ? [el('h3', {}, 'Geri gönderilme nedeni'), el('ul', {}, d.triggers.map(t => el('li', {}, (SOURCE[t.source] || t.source) + ': ', T((t.feedback || '').replace(/^\[[^\]]*\]\s*/, '')))))] : null,
     d.original ? el('details', {}, el('summary', {}, 'Modelin özgün metni'), body(d.original)) : null);
 }
 /* Test sonucu ve dugmeleri (d-main): canli ekranda teste basinca acilan pencerede, Sonuclar ekraninda sagda durur.
@@ -922,12 +939,12 @@ async function loadBox(me, t) {
   me.ver = boxVer(t);
   const head = [el('h2', {}, label(t.key) + ' ' + t.desc), el('p', {class: 'muted'}, t.limit ? 'Limit ' + t.limit : '')]; let kids;
   let d = null; const ver = me.ver;
-  try { d = await api('/api/test?card=' + encodeURIComponent(me.card) + '&key=' + encodeURIComponent(t.key) + (me.demo ? '&demo=1' : '')); kids = [detail(d, await namesOf(me.card))]; }
+  try { d = await api('/api/test?card=' + encodeURIComponent(me.card) + '&key=' + encodeURIComponent(t.key) + (me.demo ? '&demo=1' : '')); kids = [detail(d, await namesOf(me.card), own(me) ? t.back : null)]; }
   catch (x) { kids = me.row ? [detail(reported(me.row), await namesOf(me.card))] : [...head, el('p', {}, x.message)]; }
   if (me === box && me.ver === ver && !me.form) { me.d = d; $('d-body').replaceChildren(...kids); drawBar(); }
 }
 /* Kosu bitince rapor da yazilmistir: kilit ve itirazlar yeniden okunur. */
-const boxVer = t => (t.ver || 0) + '|' + (own(box) ? (S.end || '') + S.run.id : 'rapor');
+const boxVer = t => (t.ver || 0) + '|' + (t.back ? t.back.st + (t.back.found?.length || 0) : '') + '|' + (own(box) ? (S.end || '') + S.run.id : 'rapor');
 /* Testin suren verifier'i. Eski surumle baslamis kosu bu istegi tanimaz. */
 const verifying = t => own(box) && !S.end && S.info?.verifier_restart && !again(t) && open().find(k => k.key === t.key && k.kind === 'verifier');
 /* Basinca ne olacagi, basmadan once yazar. */

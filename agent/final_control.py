@@ -8,10 +8,12 @@
 3. Cikti: agentic_<kart>.json ve .md. Test basina kayitlara dokunulmaz.
 """
 import copy
+import glob
 import hashlib
 import json
 import os
 import re
+import threading
 import time
 from collections import Counter
 
@@ -117,10 +119,103 @@ def _chunks(card, results):
     return good, [good[i:i + CHUNK] for i in range(0, len(good), CHUNK)]
 
 
+def _written_at(r):
+    """Sonucun metni en son ne zaman degisti (epoch)?"""
+    try:
+        at = time.mktime(time.strptime(str(r.get('at')), '%Y-%m-%d %H:%M:%S'))
+    except ValueError:
+        return float('inf')
+    return max([at] + [r[k] for k in ('edited_at', 'restarted_at', 'forced_at') if isinstance(r.get(k), (int, float))])
+
+
+def _last_reading(card):
+    """Son kontrole gelmis en son kosunun okumalari: [{t, tests, end}]; rapor yazildiysa bos."""
+    now = os.path.abspath(os.environ.get('TESTANALIZ_EVENTS') or '')
+    paths = sorted(glob.glob(os.path.join(os.path.dirname(agentic.WORK), 'runs', '*', 'events.jsonl')), reverse=True)
+    for path in [p for p in paths if os.path.abspath(p) != now][:20]:
+        if (block_controller._load_json(os.path.join(os.path.dirname(path), 'meta.json')) or {}).get('demo'):
+            continue
+        mine, tasks = False, None
+        with open(path, encoding='utf-8', errors='replace') as f:
+            for raw in f:
+                if not re.search(r'"type": "(?:run|final_chunks|task|task_end|report)"', raw[:80]):
+                    continue        # dosyanin cogu modelin akan metnidir
+                try:
+                    e = json.loads(raw)
+                except ValueError:
+                    continue
+                if e['type'] == 'run':
+                    mine = str(e.get('card')) == str(card)
+                elif e['type'] == 'final_chunks':
+                    tasks = {}
+                elif e['type'] == 'report':
+                    tasks = {} if tasks is not None else None
+                elif tasks is not None and e['type'] == 'task' and e.get('kind') == 'son':
+                    tasks[e['id']] = {'t': e['t'], 'tests': [str(k) for k in e.get('tests') or []], 'end': None}
+                elif tasks and e['type'] == 'task_end' and e.get('id') in tasks:
+                    tasks[e['id']]['end'] = e
+        if mine and tasks is not None:
+            return list(tasks.values())
+    return []
+
+
+def _answer(card, idx, end):
+    """Bolumun gunluge yazilmis son cevabi; olay kaydindaki sayilarla uyusmuyorsa None."""
+    try:
+        with open(os.path.join(agentic.WORK, str(card), '_final_control_%02d.jsonl' % idx), encoding='utf-8') as f:
+            rows = [json.loads(x) for x in f if x.strip()][-max(1, end.get('calls') or 1):]
+    except (OSError, ValueError):
+        return None
+    out = runner.extract_json(((rows[-1].get('message') or {}).get('content')) if rows else '')
+    used = sum((x.get('usage') or {}).get('completion_tokens') or 0 for x in rows)
+    ok = isinstance(out, dict) and used == end.get('tokens_out') and len(out.get('issues') or []) == end.get('issues')
+    return out if ok else None
+
+
+def _record(card, results, save=True):
+    """Son kontrolun kaydi. Eski surum, kosu durdurulunca okunmus bolumleri kaydetmiyordu; bunlar model
+    gunlugunden geri alinir. Yalniz testleri ayni olan ve okunduktan sonra metni degismeyen bolum alinir.
+    save=False: dosyaya yazmaz (kosu surerken ayri surecte uretilen rapor motorun kaydini ezmesin)."""
+    old = block_controller._load_json(_path(card)) or {}
+    done, chunks = set(old.get('chunk_sigs') or []), _chunks(card, results)[1]
+    if old.get('sig') == _sig(card, results) or all(_sig(card, c) in done for c in chunks):
+        return old
+    try:
+        tasks, program = _last_reading(card), evidence.execution_order_keys(card)
+        info = os.path.getmtime(card_info._path(card)) if os.path.exists(card_info._path(card)) else 0
+        # bolumler sirayla baslatilir: gunluk numarasi, baslamis bolumler icindeki siradir
+        first = sorted({t['tests'][0] for t in tasks if t['tests'] and t['tests'][0] in program}, key=program.index)
+        found = {}
+        for t in tasks:
+            end = t['end'] or {'error': 'yarim'}
+            c = next((c for c in chunks if [str(r.get('occurrence_key')) for r in c] == t['tests']), None)
+            if not c or end.get('error') or end.get('aborted') or _sig(card, c) in done or \
+                    max([info] + [_written_at(r) for r in c]) >= t['t']:
+                continue
+            out = _answer(card, first.index(t['tests'][0]), end)
+            rows = {k: [x for x in (out or {}).get(k) or [] if isinstance(x, dict)] for k in ('issues', 'edits')}
+            if out is not None and not {str(x.get('key')) for xs in rows.values() for x in xs} & set(program) - set(t['tests']):
+                found[_sig(card, c)] = (set(t['tests']), rows)
+    except Exception as e:          # geri alinamazsa bolumler yeniden okunur
+        print('  son kontrol gunlugu okunamadi: %s' % str(e)[:200], flush=True)
+        return old
+    if not found:
+        return old
+    new = set().union(*(keys for keys, _rows in found.values()))
+    rec = {k: [x for x in old.get(k) or [] if str(x.get('key')) not in new] + [
+        x for _keys, rows in found.values() for x in rows[k]] for k in ('issues', 'edits')}
+    rec.update(errors=[], sig=None, chunk_sigs=(old.get('chunk_sigs') or []) + list(found))
+    if save:
+        block_controller._save_json(_path(card), rec)
+    print('  son kontrol: %d bolum onceki kosunun gunlugunden geri alindi' % len(found), flush=True)
+    return rec
+
+
 def plan(card, results, coming):
     """Son kontrol baslamadan: onceki okumadan hangi bolumler gecerli? coming: metni bu kosuda yazilacak testler.
     Onceki okuma yoksa bos liste."""
-    old, program = block_controller._load_json(_path(card)) or {}, evidence.execution_order_keys(card)
+    program = evidence.execution_order_keys(card)
+    old = _record(card, [r for r in results if str(r.get('occurrence_key')) in program])
     done = set(old.get('chunk_sigs') or [])
     if not done and not old.get('sig'):
         return []
@@ -139,21 +234,42 @@ def plan(card, results, coming):
 def review(card, results, cfg, lanes=None, old=None, restarts=None):
     """AI denetimi; geri gonderilen testleri ve onerilen dil duzeltmelerini dondurur. old: onceki kayit;
     icindeki hicbir test degismemis bolum yeniden okunmaz. restarts: son kontrol yeniden baslatilirsa suren
-    ve hata almis bolumler bastan okunur, okunmus bolumler korunur."""
+    ve hata almis bolumler bastan okunur, okunmus bolumler korunur.
+    Her bolum ve her geri gonderme bitince kayit yazilir (sig yok): durdurulan kosu kaldigi yerden surer.
+    `status` alani olmayan bulgu henuz analiste gonderilmemistir."""
     lanes = lanes or Lanes(4)
     good, chunks = _chunks(card, results)
     rec, done = {'issues': [], 'edits': [], 'errors': []}, set((old or {}).get('chunk_sigs') or [])
     same, chunks = [c for c in chunks if _sig(card, c) in done], [c for c in chunks if _sig(card, c) not in done]
     keys = {str(r.get('occurrence_key')) for c in same for r in c}
     kept = {k: [x for x in (old or {}).get(k) or [] if str(x.get('key')) in keys] for k in ('issues', 'edits')}
-    live.emit('final_chunks', count=len(chunks))
+    rec['issues'] = [x for x in kept['issues'] if not x.get('status')]      # okundu, kosu durdugu icin gonderilmedi
+    kept['issues'] = [x for x in kept['issues'] if x.get('status')]
+    live.emit('final_chunks', count=len(chunks), kept=len(same))
+    lock, read, texts = threading.Lock(), {}, {str(r.get('occurrence_key')): r for r in good}
+
+    def store(issues, edits, unread):
+        body = {'issues': issues + kept['issues'], 'edits': edits + kept['edits'], 'errors': [], 'sig': None,
+                'chunk_sigs': [_sig(card, [texts[str(r.get('occurrence_key'))] for r in c])
+                               for c in same + [c for i, c in enumerate(chunks) if i not in unread]]}
+        try:
+            block_controller._save_json(_path(card), body)
+        except OSError as e:        # ara kayit yazilamasa da son kontrol surer
+            print('  son kontrol ara kaydi yazilamadi: %s' % str(e)[:200], flush=True)
+
+    def rows(outs, k):
+        return [x for i in sorted(outs) for x in outs[i].get(k) or [] if isinstance(x, dict)]
 
     def one(i):
         while True:
             turn = restarts.finals if restarts else 0
             try:
                 with live.restarted(restarts and restarts.hot_final), live.abortable('son'):
-                    return _review_chunk(card, cfg, i, chunks[i])
+                    out = _review_chunk(card, cfg, i, chunks[i])
+                with lock:
+                    read[i] = out
+                    store(rec['issues'] + rows(read, 'issues'), rows(read, 'edits'), set(range(len(chunks))) - set(read))
+                return out
             except live.Aborted:
                 continue
             except Exception as e:
@@ -172,8 +288,8 @@ def review(card, results, cfg, lanes=None, old=None, restarts=None):
         if out.get('error'):
             rec['errors'].append(out['error'])
             failed |= {str(r.get('occurrence_key')) for r in chunks[i]}
-        for k in ('issues', 'edits'):
-            rec[k] += [x for x in (out.get(k) or []) if isinstance(x, dict)]
+    for k in ('issues', 'edits'):
+        rec[k] += rows(outs, k)
     rec['unread'] = sorted(failed)
     by_key = {str(r.get('occurrence_key')): r for r in good}
     grouped = {}
@@ -181,6 +297,9 @@ def review(card, results, cfg, lanes=None, old=None, restarts=None):
         if str(x.get('key')) in by_key and x.get('issue'):
             grouped.setdefault(str(x['key']), []).append(x)
     rec['issues'] = [x for xs in grouped.values() for x in xs]
+    # yeniden yazilan testin eski metnine ait duzeltmeler gecersizdir
+    rec['edits'], kept['edits'] = ([e for e in es if str(e.get('key')) not in grouped]
+                                   for es in (rec['edits'], kept['edits']))
 
     sent = []
 
@@ -203,11 +322,12 @@ def review(card, results, cfg, lanes=None, old=None, restarts=None):
                 note = '' if ok else 'onarimdan sonra denetimden gecmedi'
             except Exception as e:
                 note = str(e)[:200]
-        for x in xs:
-            x.update(status='resolved' if ok else 'needs_review', note=note)
+        with lock:
+            for x in xs:
+                x.update(status='resolved' if ok else 'needs_review', note=note)
+            texts[key] = agentic._read_result(card, key) or r
+            store(rec['issues'], rec['edits'], {i for i, out in outs.items() if out.get('error')})
     lanes.map(send, grouped.items())
-    # yeniden yazilan testin eski metnine ait duzeltmeler gecersizdir
-    rec['edits'] = [e for e in rec['edits'] if str(e.get('key')) not in grouped]
     for k, xs in kept.items():
         rec[k] += xs
     rec['sent'] = sorted(sent)
@@ -263,7 +383,7 @@ def finalize(card, cfg, load, syn=None, validation=None, expected=None, lanes=No
     program = evidence.execution_order_keys(card)
     current = lambda: [r for r in load() if str(r.get('occurrence_key')) in program]  # noqa: E731
     results = current()
-    rec = block_controller._load_json(_path(card)) or {}
+    rec = _record(card, results, save=ai) or {}
     if restarts:
         restarts.final = False      # asagida zaten okunacak
     if rec.get('sig') != _sig(card, results):

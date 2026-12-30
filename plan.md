@@ -450,7 +450,8 @@ bölüme düşerse karşılaştırılır.
 
 **Yapılacak:** Bölüm 30 test olur, ardışık bölümler 10 test örtüşür: 1-30, 21-50, 41-70. İki sayı da ayardan
 değişir. Aynı test için iki bölümden gelen bulgular blok kontrolcüye birlikte gider ve bir kez sayılır. Örtüşen
-yerdeki bir test değişirse onu okuyan iki bölüm de yeniden okunur.
+yerdeki bir test değişirse onu okuyan iki bölüm de yeniden okunur. Bulgular bugün bölüm biter bitmez analiste gider;
+örtüşen test ise onu okuyan iki bölümün de bitmesini bekler.
 
 Ölçüm dummy kart 90000002'nin eski bir koşusundaki metinlerle yapıldı (47 test, test başına yaklaşık 1.400 token):
 

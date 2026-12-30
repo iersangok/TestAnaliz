@@ -159,7 +159,9 @@ def test_lowered_number_does_not_cut_running_work(tmp_path, monkeypatch):
         with lock:
             now[0] -= 1
         return i * 10
-    assert ln.map(work, range(6)) == [0, 10, 20, 30, 40, 50]
+    todo, out = [lambda i=i: work(i) for i in range(6)], []
+    ln.drain(lambda: todo.pop(0) if todo else None, out.append)
+    assert sorted(out) == [0, 10, 20, 30, 40, 50]
     assert max(seen[:3]) == 3 and set(seen[3:]) == {1}
 
 

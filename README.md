@@ -383,6 +383,7 @@ Not: Test 2004'ün `nets` alanında komşu testler nedeniyle ek netler görüneb
 ├── plan.md                  # kısa canlı plan / mimari özet
 ├── README.md                # bu dosya
 ├── baslat.bat               # arayüzü açar (Windows)
+├── version.txt              # main'e alınan son PR ve saati; GitHub'da kendiliğinden güncellenir
 ├── app/                     # arayüz: yerel sunucu, ekran, demo modeli
 ├── agent/                   # ajan sistemi
 │   ├── agent_decide.py      # .env okuyan tek giriş; API probe/chat

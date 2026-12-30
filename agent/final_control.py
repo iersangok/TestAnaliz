@@ -27,7 +27,6 @@ import runner
 from lanes import Lanes
 
 CHUNK = 20
-OUTPUT_TOKENS = 64000      # cevap + dusunme; kesilirse artar (runner.Room)
 FIELDS = ('q1', 'q2', 'q3', 'q5', 'q6_prev', 'q6_next')
 SOURCE = 'final_control'
 _NEG = re.compile(r'\b(?:değil\w*|yok\w*|hiç\w*|asla|\w+m[ae]z(?:se|sa|lar|ler)?'
@@ -99,7 +98,7 @@ def _review_chunk(card, cfg, idx, results):
                      'intent': cc.get('intent'), 'nets': cc.get('nets'),
                      'q4': [x.get('ref') for x in a.get('q4') or [] if isinstance(x, dict)],
                      **{k: a.get(k) for k in FIELDS}})
-    room = runner.Room(OUTPUT_TOKENS)
+    room = runner.Room(agentic._out(cfg))       # obur ajanlarla ayni sinir; kesilirse artar
     with live.task('son', tests=[r['key'] for r in rows], thinking=True) as tk:
         content = runner.run_tool_loop(
             agent_decide.role_cfg(cfg, 'final'), agentic.system_prompt('final_control_system.md'),

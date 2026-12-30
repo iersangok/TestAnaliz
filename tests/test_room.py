@@ -129,7 +129,7 @@ def test_block_and_final_control_ask_again(ask, model):
         100000, 150000, 200000]
     assert '200.000 token sınırında kesildi' in ask.out['error']
     ok = dict(reply({'issues': [], 'edits': []})['choices'][0], finish_reason='stop')
-    assert ask(BROKEN, ok, call=lambda: final_control.review(DEMO, [r], {})) == [64000, 96000]
+    assert ask(BROKEN, ok, call=lambda: final_control.review(DEMO, [r], {})) == [100000, 150000]
     assert ask.out['errors'] == []
     ask(BROKEN, call=lambda: final_control.review(DEMO, [r], {}))
-    assert '128.000 token sınırında kesildi' in ask.out['errors'][0]
+    assert '200.000 token sınırında kesildi' in ask.out['errors'][0]

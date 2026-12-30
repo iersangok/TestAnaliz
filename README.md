@@ -280,8 +280,8 @@ docs/analysis/<kart>/agentic_<kart>.json + .md  +  docs/reviews/agentic_validati
 - **Token kullanımı (`agent/budget.py`):** ajan girdisi bilgi kaybetmeden küçültülür: iki kez
   gönderilen bölümler ve boş alanlar atılır, aynı satırlar "C1-C40" gibi birleştirilir. Bilgi
   çıkaran kısaltma varsayılan olarak kapalıdır, yalnız `AGENT_INPUT_TOKENS` verilirse çalışır.
-  Cevap ve düşünme sınırı `AGENT_OUTPUT_TOKENS`, ön analizci için `SYNTHESIS_OUTPUT_TOKENS`
-  (64.000); son kontrolde 64.000 sabittir. Cevap sınırda kesilirse aynı soru önce sınırın 1,5,
+  Cevap ve düşünme sınırı son kontrol dahil `AGENT_OUTPUT_TOKENS` (100.000), ön analizci için
+  `SYNTHESIS_OUTPUT_TOKENS` (64.000). Cevap sınırda kesilirse aynı soru önce sınırın 1,5,
   sonra 2 katıyla yeniden sorulur (`runner.Room`). Model aynı metni tekrarladıysa, modelin
   penceresinde yer yoksa veya sunucu yüksek sınırı reddederse artmaz. Koşu sonunda ajan başına gerçek kullanım yazılır.
 - **Eski sonuç:** kayıt, girdi parmak iziyle saklanır. Limit, şema veya önceki test değişirse test

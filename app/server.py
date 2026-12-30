@@ -718,7 +718,7 @@ def test_result(card, key, demo):
             'analysis': {k: x for k, x in a.items() if k != '_meta'}, 'verifier_pass': v.get('pass'),
             'issues': v.get('issues') or [], 'rules': r.get('deterministic_issues') or [],
             'rounds': (r.get('repair_rounds') or 0) + 1, 'incomplete': r.get('incomplete'),
-            'triggers': [{'source': t.get('source'), 'feedback': t.get('feedback')}
+            'triggers': [{'source': t.get('source'), 'at': t.get('at'), 'feedback': t.get('feedback')}
                          for t in r.get('triggers') or [] if isinstance(t, dict)],
             'tools': len(r.get('tool_evidence') or []), 'at': r.get('at')}
 

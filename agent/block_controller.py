@@ -1064,7 +1064,7 @@ def audit_card(card, cfg, chunk_size=CHUNK, escalate=True, family_filter=None,
                 res.pop('check_error', None)
         live.emit('block', family=desc['fam'], tests=desc['sub'], cached=existing, check_error=res.get('check_error'),
                   error=res.get('error'), quick=(res.get('quick') or {}).get('tests'), findings=[
-                      {k: fd.get(k) for k in ('occurrence_key', 'severity', 'issue')}
+                      {k: fd.get(k) for k in ('occurrence_key', 'severity', 'issue', 'correction')}
                       for fd in res.get('findings') or [] if isinstance(fd, dict)])
         if not existing:
             print('  [BC] denetim %s / %s: %d bulgu, %d not' % (
@@ -1123,7 +1123,7 @@ def audit_card(card, cfg, chunk_size=CHUNK, escalate=True, family_filter=None,
             print('  [BC] duzeltme kontrolu HATA %s / %s: %s' % (card, _slug(d['fam']), error), flush=True)
         live.emit('block_check', family=d['fam'], tests=d['sub'], error=error or None,
                   checked=[k for k in res['check'] if not agentic.user_text(_read_result(card, k))], findings=[
-                      {k: fd.get(k) for k in ('occurrence_key', 'severity', 'issue')} for fd in found])
+                      {k: fd.get(k) for k in ('occurrence_key', 'severity', 'issue', 'correction')} for fd in found])
         with save_lock:
             if error:
                 res['check_error'] = error

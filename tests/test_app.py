@@ -619,6 +619,12 @@ def test_stopped_run_shows_and_downloads_the_current_results(ui):
     assert name == 'agentic_90000001_son_kontrol_eksik.json' and json.loads(body) == doc
     assert 'Son kontrol tamamlanmadı' in server.download('90000001', 'md', True)[1].decode('utf-8')
     assert ui('/api/report' + q)[1]['generated_at'] == doc['generated_at']         # degisiklik yoksa yeniden uretilmez
+    # incele varken aktarma kapali, guncel JSON yine iner
+    r['verifier'] = {'pass': False, 'issues': [{'severity': 'major', 'message': 'hata'}]}
+    json.dump(r, open(path, 'w', encoding='utf-8'))
+    body = json.loads(server.download('90000001', 'json', True)[1])
+    assert body['counts']['needs_review'] == 1 and not body['handoff']['ready']
+    assert '1 test incelenmeli.' in body['handoff']['reasons']
     # motorun raporu durur: blok ve son kontrolun okumadigi metin duzenlemeye acilmaz
     assert open(official, encoding='utf-8').read() == before
     d = ui('/api/test%s&key=2003' % q)[1]

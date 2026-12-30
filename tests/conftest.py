@@ -81,6 +81,8 @@ class Model:
         self.states = lambda user: []
         self.after_fix = []             # blok kontrolcunun duzeltme sonrasi kisa kontrolu
         self.final = {'issues': [], 'edits': []}
+        self.judge = lambda x, key: 'yanlis'    # blok kontrolcunun son kontrol bulgusuna karari: str veya dict
+        self.reply = lambda x: 'vazgec'         # son kontrolun kabul edilmeyen bulguya cevabi
 
     def __call__(self, cfg, messages, **kw):
         system, user = messages[0]['content'], messages[1]['content']
@@ -88,6 +90,7 @@ class Model:
                 '# D': 'durum'}[system[:3]]
         if system.startswith('# Blok Düzeltme'):
             kind = 'kontrol'
+        kind = {'# Blok Bulgu Kararı': 'karar', '# Son Kontrol Cevabı': 'cevap'}.get(system.split(' (', 1)[0], kind)
         kwargs = (kw.get('extra') or {}).get('chat_template_kwargs') or {}
         self.calls.append({'kind': kind, 'thinking': kwargs.get('thinking'), 'system': system,
                            'user': user, 'same_key': kwargs.get('enable_thinking'),
@@ -99,6 +102,18 @@ class Model:
             return reply({'steps': self.states(user)})
         if kind == 'son':
             return reply(self.final)
+        if kind in ('karar', 'cevap'):
+            read = json.JSONDecoder().raw_decode
+            found, tests = (read(user.split(x + ':\n', 1)[1])[0] for x in ('BULGULAR', 'TEST_KAYITLARI'))
+            text = {t['key']: t['q3'] for t in tests}
+            if kind == 'cevap':
+                got = [(x, self.reply(x)) for x in found]
+                return reply({'answers': [dict({'id': x['id'], 'reason': 'cevap', 'evidence': 'kanıt'}, **(
+                    a if isinstance(a, dict) else {'decision': a})) for x, a in got if a]})
+            got = [(x, k, self.judge(x, k)) for x in found for k in x['karar_verilecek']]
+            return reply({'decisions': [dict({'id': x['id'], 'occurrence': k, 'quote': text.get(k), 'reason': 'gerekçe',
+                                              'basis': 'metin', 'correction': ''}, **(v if isinstance(v, dict) else {'verdict': v}))
+                                        for x, k, v in got if v]})
         if kind == 'kontrol':
             return reply({'findings': self.after_fix.pop(0) if self.after_fix else []})
         if kind == 'blok':

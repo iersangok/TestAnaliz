@@ -2,8 +2,8 @@
 """Son Kontrol (Katman F): tum testler bittikten sonra raporun butununu denetler.
 
 1. Kural tabanli: eksik, guncel olmayan, denetimden gecmeyen testleri isaretler.
-2. AI: yurutme sirasindaki testleri birlikte okur. Icerik celiskisi olan testi analiste geri
-   gonderir (test basina en cok bir kez); dil hatasini duzeltir. Sayi, malzeme, ag veya
+2. AI: yurutme sirasindaki testleri birlikte okur, dil hatasini duzeltir. Icerik bulgusuna once testin blok
+   kontrolcusu bakar (verdicts.py); yalniz onayladigi bulgu analiste gider (test basina en cok bir kez). Sayi, malzeme, ag veya
    olumsuzluk degistiren duzeltme uygulanmaz.
 3. Cikti: agentic_<kart>.json ve .md. Test basina kayitlara dokunulmaz.
 ai=False: hicbir model calismaz, kayitli sonuclarin su anki hali yazilir. Yarida kalan kosunun raporu boyle
@@ -28,11 +28,15 @@ import limits
 import live
 import manual
 import runner
+import verdicts
 from lanes import Lanes
 
 CHUNK = 20
 FIELDS = ('q1', 'q2', 'q3', 'q5', 'q6_prev', 'q6_next')
 SOURCE = 'final_control'
+ROUNDS = 2              # bir bulgu blok kontrolcuye en cok kac kez sorulur
+OTHERS = 3              # bir bulguda karar istenecek baska test sayisi
+CLOSED = ('resolved', 'withdrawn', 'closed')    # kapanan bulgu; withdrawn: son kontrol vazgecti, closed: obur test duzeltildi
 _NEG = re.compile(r'\b(?:değil\w*|yok\w*|hiç\w*|asla|\w+m[ae]z(?:se|sa|lar|ler)?'
                   r'|\w+m[ae]m\w+|\w+m[ae]y\w+|\w+m[ae]d[ıi]\w*|\w+m[ae](?:sı|si)?)\b', re.I)
 
@@ -87,7 +91,8 @@ def _apply(analysis, e):
                             else v.replace(e['old'], e['new']))
 
 
-def _review_chunk(card, cfg, idx, results):
+def _review_chunk(card, cfg, idx, results, told=()):
+    """told: metni degismemis testlerde daha once karara baglanan bulgular."""
     rows = []
     for r in results:
         a, cc = r.get('analysis') or {}, r.get('condition_card') or {}
@@ -106,7 +111,8 @@ def _review_chunk(card, cfg, idx, results):
     with live.task('son', tests=[r['key'] for r in rows], thinking=True) as tk:
         content = runner.run_tool_loop(
             agent_decide.role_cfg(cfg, 'final'), agentic.system_prompt('final_control_system.md'),
-            card_info.prompt(card, [r['key'] for r in rows]) + 'TESTLER:\n' + json.dumps(rows, ensure_ascii=False), [], {}, max_rounds=1,
+            card_info.prompt(card, [r['key'] for r in rows]) + 'TESTLER:\n' + json.dumps(rows, ensure_ascii=False) + (
+                '\nKARARA_BAGLANANLAR:\n' + json.dumps(told, ensure_ascii=False) if told else ''), [], {}, max_rounds=1,
             log_path=os.path.join(agentic.WORK, str(card), '_final_control_%02d.jsonl' % idx),
             max_tokens=room, thinking=True)
         out = runner.extract_json(content)
@@ -152,7 +158,7 @@ def _last_reading(card):
                     tasks = {}
                 elif e['type'] == 'report':
                     tasks = {} if tasks is not None else None
-                elif tasks is not None and e['type'] == 'task' and e.get('kind') == 'son':
+                elif tasks is not None and e['type'] == 'task' and e.get('kind') == 'son' and not e.get('reply'):
                     tasks[e['id']] = {'t': e['t'], 'tests': [str(k) for k in e.get('tests') or []], 'end': None}
                 elif tasks and e['type'] == 'task_end' and e.get('id') in tasks:
                     tasks[e['id']]['end'] = e
@@ -213,12 +219,88 @@ def _record(card, results, save=True):
     return rec
 
 
+def _shown(x):
+    return dict({k: x.get(k) for k in ('key', 'issue', 'correction')}, **(
+        {'id': x['id'], 'tests': x['tests'], 'st': _stage(x)} if x.get('tests') else {}))
+
+
+def _text_sig(r):
+    return hashlib.sha256(json.dumps([r.get(k) for k in ('analysis', 'edited_at', 'restarted_at', 'forced_at')],
+                                     ensure_ascii=False, sort_keys=True).encode('utf-8')).hexdigest()[:16]
+
+
+def _involve(x, texts, by_no):
+    """Bulgunun ilgilendirdigi testler; ilki bulgunun yazildigi testtir. Model `other` yazmadiysa metindeki numaralar."""
+    key, given = str(x['key']), x.get('other')
+    given = [str(k) for k in (given if isinstance(given, list) else [given] if given else [])]
+    others = [k for k in (k if k in texts else by_no.get(k) for k in given) if k] or [
+        k for no, k in by_no.items() if k and re.search(r'(?<![\w.])%s(?!\w|\.\d)' % re.escape(no), str(x['issue']))]
+    x['tests'] = [key] + [k for k in dict.fromkeys(others) if k != key][:OTHERS]
+    x['id'] = hashlib.sha1(('%s|%s' % (key, x['issue'])).encode('utf-8')).hexdigest()[:10]
+
+
+def _asked(x):
+    return [t for t in x.get('talk') or [] if t['who'] == 'blok']
+
+
+def _verdict(x, key=None):
+    return ((_asked(x) or [{}])[-1].get('verdicts') or {}).get(key or str(x['key'])) or {}
+
+
+def _stage(x):
+    """Acik bulgunun sirasi: 'ask' blok karari, 'reply' son kontrolun cevabi, 'fix' analist."""
+    last = (x.get('talk') or [None])[-1]
+    if not last or last['who'] == 'son' or not last.get('done'):
+        return 'ask'
+    return 'fix' if _verdict(x).get('verdict') == verdicts.WRONG else 'reply'
+
+
+def source_of(x):
+    """Kapanmayan son kontrol bulgusunun oykusu, tek satir."""
+    start, talk = 'Son kontrol buldu, ', _asked(x)
+    if x.get('stuck') == 'blok':
+        return start + 'blok kontrolcü cevabı tamamlayamadı'
+    if x.get('stuck') == 'son':
+        return start + 'blok kontrolcü kabul etmedi, son kontrol cevabı tamamlayamadı'
+    v = _verdict(x).get('verdict')
+    if v == verdicts.WEAK:
+        return start + 'blok kontrolcü kanıtı yetersiz gördü'
+    if v == verdicts.RIGHT:
+        twice = len(talk) > 1 and all(t['verdicts'].get(str(x['key']), {}).get('verdict') == v for t in talk)
+        return start + ('blok kontrolcü iki kez reddetti' if twice else 'blok kontrolcü reddetti')
+    why = {'metin kullanicinin; degistirilmedi': 'metin sizin olduğu için değiştirilmedi',
+           'daha once geri gonderildi': 'düzeltme hakkı bitmişti',
+           'onarimdan sonra denetimden gecmedi': 'düzeltme verifier\'dan geçemedi'}.get(x.get('note'), 'düzeltme yapılamadı')
+    return start + ('blok kontrolcü onayladı, ' if v else '') + why
+
+
+COUNTS = ('asked', 'accepted', 'rejected', 'weak', 'unanswered', 'withdrawn', 'disputed')
+
+
+def _judged(issues):
+    """{bulgu: [sayilacak alanlar]}: blok kontrolcunun karari ve bulgunun sonu. Kart bilgisi icermez."""
+    out = {}
+    for x in issues or []:
+        if not _asked(x) or not x.get('status') or x.get('of'):     # of: ayni bulgunun obur teste yazilan kopyasi
+            continue
+        got = [v['verdict'] for v in _asked(x)[-1]['verdicts'].values()]
+        said = ('accepted' if verdicts.WRONG in got else 'unanswered' if x.get('stuck') == 'blok' else
+                'weak' if verdicts.WEAK in got else 'rejected')
+        end = {'withdrawn': 'withdrawn'}.get(x['status'], None if said in ('accepted', 'unanswered') or x.get('stuck') else 'disputed')
+        out[x['id']] = ['asked', said] + ([end] if end else [])
+    return out
+
+
+def verdict_counts(judged):
+    names = [n for row in (judged or {}).values() for n in row]
+    return {k: names.count(k) for k in COUNTS}
+
+
 def _found(issues, tests):
     """Ekrana: bu testlerdeki bulgu sayisi ve henuz analiste gonderilmemis bulgular."""
     keys = {str(k) for k in tests}
     xs = [x for x in issues or [] if isinstance(x, dict) and str(x.get('key')) in keys and x.get('issue')]
-    return {'found': len(xs), 'issues': [{k: x.get(k) for k in ('key', 'issue', 'correction')}
-                                         for x in xs if not x.get('status')]}
+    return {'found': len([x for x in xs if x.get('status') != 'closed']), 'issues': [_shown(x) for x in xs if not x.get('status')]}
 
 
 def plan(card, results, coming):
@@ -242,31 +324,64 @@ def plan(card, results, coming):
     return out
 
 
-def review(card, results, cfg, lanes=None, old=None, restarts=None):
+def _reopened(rec):
+    """Onceki kosuda cevapsiz kalan bulgular (blok kontrolcu veya son kontrol hata almis) yeniden sorulur."""
+    return dict(rec, issues=[_reopen(dict(x)) if x.get('stuck') else x for x in rec.get('issues') or []])
+
+
+def _reopen(x):
+    for k in ('stuck', 'status', 'note'):
+        x.pop(k, None)
+    return x
+
+
+def review(card, results, cfg, lanes=None, old=None, restarts=None, judge=False):
     """AI denetimi; geri gonderilen testleri ve onerilen dil duzeltmelerini dondurur. old: onceki kayit;
     icindeki hicbir test degismemis bolum yeniden okunmaz. restarts: son kontrol yeniden baslatilirsa suren
     ve hata almis bolumler bastan okunur, okunmus bolumler korunur.
 
-    Bulgu, butun bolumler beklenmeden analiste gider: testi okuyan bolum bitmis olmali ve bos kanal kalmali. Bos kanal
-    once okunmamis bolume verilir. Bolumler ortak test okumadigi icin erken duzelen metin baska bolumu etkilemez.
-    Her bolum ve her geri gonderme bitince kayit yazilir (sig yok): durdurulan kosu kaldigi yerden surer.
-    `status` alani olmayan bulgu henuz analiste gonderilmemistir."""
+    judge: bulguya once testin blok kontrolcusu bakar (plan.md 8.7). Kabul ettigi test analiste gider; etmedigi
+    gerekcesiyle son kontrole doner, o da vazgecer ya da bir kez daha sorar. Ikinci soruda da anlasilamazsa metin
+    degismez, test 'incele' olur. judge=False: bulgu dogrudan analiste gider.
+
+    Butun bolumler beklenmez: testi (judge ise blogunun testlerini) okuyan bolumler bitmis olmali ve bos kanal kalmali.
+    Bos kanal once okunmamis bolume verilir. Bolumler ortak test okumadigi icin erken duzelen metin baska bolumu
+    etkilemez. Her adim bitince kayit yazilir (sig yok): durdurulan kosu verilmis kararlarla kaldigi yerden surer.
+    `status` alani olmayan bulgu aciktir."""
     lanes = lanes or Lanes(4)
     good, chunks = _chunks(card, results)
     parts = [([str(r.get('occurrence_key')) for r in c], _sig(card, c)) for c in chunks]
     done = set((old or {}).get('chunk_sigs') or [])
+    judged = dict((old or {}).get('judged') or {}) if done & {sig for _k, sig in parts} or (old or {}).get('more') else {}
     same, chunks = [c for c in chunks if _sig(card, c) in done], [c for c in chunks if _sig(card, c) not in done]
     tests = [[str(r.get('occurrence_key')) for r in c] for c in chunks]
     keys = {str(r.get('occurrence_key')) for c in same for r in c}
-    kept = {k: [x for x in (old or {}).get(k) or [] if str(x.get('key')) in keys] for k in ('issues', 'edits')}
-    waiting = [x for x in kept['issues'] if not x.get('status')]        # okundu, kosu durdugu icin gonderilmedi
-    kept['issues'] = [x for x in kept['issues'] if x.get('status')]
-    live.emit('final_chunks', count=len(chunks), kept=len(same), chunks=[
-        {'tests': ks, 'state': 'kayitli' if sig in done else 'yenilenir',
-         **_found(old.get('issues') if sig in done else [], ks)} for ks, sig in parts])
     lock, texts = threading.Lock(), {str(r.get('occurrence_key')): r for r in good}
+    by_no = {}
+    for k in texts:             # numarasi birden cok kez gecen test numarayla bulunamaz
+        by_no[k.split('__')[0]] = None if k.split('__')[0] in by_no else k
+
+    def unchanged(x):
+        return all(k in texts and _text_sig(texts[k]) == sig for k, sig in (x.get('texts') or {}).items())
+
+    # bolumu yeniden okunsa da metni degismeyen testin karara baglanmis bulgusu gecerlidir
+    kept = {k: [x for x in (old or {}).get(k) or [] if str(x.get('key')) in keys or
+                k == 'issues' and x.get('talk') and x.get('status') and x.get('texts') and unchanged(x)] for k in ('issues', 'edits')}
+    waiting = [x for x in kept['issues'] if not x.get('status')]        # okundu, kosu durdugu icin bitmedi
+    kept['issues'] = [x for x in kept['issues'] if x.get('status')]
+    for x in waiting if judge else ():
+        if not unchanged(x):    # yazisma eski metne aitti
+            x.pop('talk', None)
+            x.pop('texts', None)
+        if not x.get('tests') or not set(x['tests']) <= set(texts):
+            _involve(x, texts, by_no)
+    live.emit('final_chunks', count=len(chunks), kept=len(same), judge=judge, chunks=[
+        {'tests': ks, 'state': 'kayitli' if sig in done else 'yenilenir',
+         **_found(waiting + kept['issues'] if sig in done else [], ks)} for ks, sig in parts])
     todo, reading, read, failed = list(range(len(chunks))), set(), {}, {}      # bolum numaralari
     begun, seen, sent = set(), set(), []       # islenen testler, islenen bulgular (id), analiste gidenler
+    blocks = verdicts.blocks(card) if judge else {}
+    asking, answering, fixing, silent = set(), set(), set(), {}     # suren isler: (id, test), id, test; cevap alinamayan (id, test)
     if restarts and not chunks and not restarts.final:
         restarts.hot_final = False
 
@@ -281,11 +396,16 @@ def review(card, results, cfg, lanes=None, old=None, restarts=None):
                 out.setdefault(str(x['key']), []).append(x)
         return out
 
+    def rewritten(x):
+        return not judge or bool(x.get('talk')) and _verdict(x).get('verdict') == verdicts.WRONG
+
     def record():
         """Kaydedilecek bulgular ve dil duzeltmeleri. Yeniden yazilan testin eski metnine ait duzeltme gecersizdir."""
         issues = found()
-        return {'issues': [x for xs in issues.values() for x in xs] + kept['issues'],
-                'edits': [e for e in rows('edits') + kept['edits'] if str(e.get('key')) not in issues]}
+        gone = {k for k, xs in issues.items() if any(rewritten(x) for x in xs)}
+        judged.update(_judged(x for xs in issues.values() for x in xs))
+        return {'issues': [x for xs in issues.values() for x in xs] + kept['issues'], 'judged': dict(judged),
+                'edits': [e for e in rows('edits') + kept['edits'] if str(e.get('key')) not in gone]}
 
     def store():
         body = dict(record(), errors=[], sig=None, chunk_sigs=[
@@ -297,12 +417,24 @@ def review(card, results, cfg, lanes=None, old=None, restarts=None):
             print('  son kontrol ara kaydi yazilamadi: %s' % str(e)[:200], flush=True)
 
     def one(i):
+        told = [x for x in kept['issues'] if x.get('talk') and set(x['tests']) & set(tests[i]) and unchanged(x)]
         while True:
             turn = restarts.finals if restarts else 0
             try:
                 with live.restarted(restarts and restarts.hot_final), live.abortable('son'):
-                    out = _review_chunk(card, cfg, i, chunks[i])
+                    out = _review_chunk(card, cfg, i, chunks[i], [
+                        {'key': x['key'], 'bulgu': x['issue'], 'sonuc': 'vazgeçildi' if x['status'] in CLOSED else 'kullanıcı inceleyecek'}
+                        for x in told])
                 with lock:
+                    if judge:
+                        old_ = {(str(x['key']), block_controller._norm_text(t)) for x in told
+                                for t in [x['issue']] + [a.get('issue') for a in _asked(x)]}
+                        out['issues'] = [x for x in out.get('issues') or [] if isinstance(x, dict) and str(x.get('key')) in texts and
+                                         x.get('issue') and (str(x['key']), block_controller._norm_text(x['issue'])) not in old_]
+                        for x in out['issues']:
+                            for k in ('status', 'talk', 'texts', 'stuck', 'note'):      # modelin yazdigi fazladan alan durum sayilmaz
+                                x.pop(k, None)
+                            _involve(x, texts, by_no)
                     read[i] = out
                     store()
                 live.emit('final_chunk', tests=tests[i], **_found(out.get('issues'), texts))
@@ -311,6 +443,105 @@ def review(card, results, cfg, lanes=None, old=None, restarts=None):
                 continue
             except Exception as e:
                 return i, str(e)[:200] or type(e).__name__, turn
+
+    def talked(fn, *args):
+        """Modele sorar: (cevap, hata). Son kontrol ekrandan yeniden baslatilirsa bastan sorulur."""
+        while True:
+            try:
+                with live.restarted(restarts and restarts.hot_final), live.abortable('son'):
+                    return fn(card, *args, cfg), ''
+            except live.Aborted:
+                continue
+            except Exception as e:
+                return {}, str(e)[:200] or type(e).__name__
+
+    def moved(x, new=False):
+        live.emit('final_step', closed=x.get('status'), new=new or None, note=x.get('note'), **_shown(x))
+
+    def close(x, status, note, stuck=None):
+        x.update(status=status, note=note, **({'stuck': stuck} if stuck else {}))
+
+    def twin(x, key, **more):
+        """Bulgunun obur teste yazilan kopyasi."""
+        y = dict(copy.deepcopy(x), key=key, of=x['id'], id=x['id'] + '-' + key, **more)
+        waiting.append(y)
+        return y
+
+    def settle(x):
+        """Sorulan testlerin hepsi cevaplandi (veya cevap alinamadi). Donen: ekrana bildirilecek (bulgu, yeni mi)."""
+        got, lost = _asked(x)[-1]['verdicts'], [k for k in x['tests'] if (id(x), k) in silent]
+        wrong = [k for k in x['tests'] if got.get(k, {}).get('verdict') == verdicts.WRONG]
+        if not wrong and lost:
+            close(x, 'needs_review', silent[id(x), lost[0]], 'blok')
+            return [(x, False)]
+        _asked(x)[-1]['done'] = True
+        key = str(x['key'])
+        if wrong:
+            out = [(twin(x, k), True) for k in wrong if k != key]
+            if key not in wrong:
+                close(x, 'closed', 'öbür test düzeltiliyor')
+            return [(x, False)] + out
+        if len(_asked(x)) < ROUNDS:
+            return [(x, False)]
+        hold = [k for k in x['tests'] if got[k]['verdict'] == verdicts.WEAK] or [key]
+        out = [(twin(x, k, status='needs_review', note='anlaşılamadı'), True) for k in hold if k != key]
+        close(x, 'needs_review' if key in hold else 'closed', 'anlaşılamadı')
+        return [(x, False)] + out
+
+    def ask(block, pairs):
+        """pairs: [(bulgu, karar verilecek testler)]; hepsi bu blokta."""
+        got, error = talked(verdicts.decide, block, [{'x': x, 'keys': ks} for x, ks in pairs])
+        news, said = [], []
+        with lock:
+            for i, (x, ks) in enumerate(pairs, 1):
+                x['texts'] = {k: _text_sig(texts[k]) for k in x['tests']}
+                talk = x.setdefault('talk', [])
+                if not talk or talk[-1]['who'] == 'son':
+                    talk.append({'who': 'blok', 'issue': x['issue'], 'verdicts': {}})
+                for k in ks:
+                    asking.discard((id(x), k))
+                    v = got.get((i, k))
+                    if v:
+                        talk[-1]['verdicts'][k] = v
+                        said.append(dict(key=k, of=x['key'], round=len(_asked(x)), verdict=v['verdict'], reason=v['reason']))
+                    else:
+                        silent[id(x), k] = error or 'blok kontrolcü geçerli karar yazmadı'
+                if not missing(x) and not any(a == id(x) for a, _k in asking):
+                    news += settle(x)
+            store()
+        for row in said:
+            live.emit('final_verdict', **row)
+        for x, new in news:
+            moved(x, new)
+
+    def reply(xs):
+        got, error = talked(verdicts.answer, xs)
+        with lock:
+            for i, x in enumerate(xs, 1):
+                answering.discard(id(x))
+                a = got.get(i)
+                if not a:
+                    close(x, 'needs_review', error or 'son kontrol geçerli cevap yazmadı', 'son')
+                    continue
+                x['talk'].append(dict(a, who='son'))
+                if a['again']:
+                    x.update({k: a[k] for k in ('issue', 'correction') if a[k]})
+                else:
+                    close(x, 'withdrawn', a['reason'])
+            store()
+        for x in xs:
+            moved(x)
+
+    def missing(x):
+        """Blok kontrolcunun bu turda henuz karar vermedigi testler."""
+        last = (x.get('talk') or [{}])[-1]
+        have = last.get('verdicts') or {} if last.get('who') == 'blok' else {}
+        return [k for k in x['tests'] if k not in have and (id(x), k) not in silent]
+
+    def feedback(x):
+        v = _verdict(x) if judge else {}
+        return '[son_kontrol] %s%s (duzeltme: %s)' % (
+            x['issue'], ' Blok kontrolcü: ' + v['reason'] if v else '', v.get('correction') or x.get('correction') or '')
 
     def send(key, xs, again):
         r = texts[key]
@@ -322,8 +553,7 @@ def review(card, results, cfg, lanes=None, old=None, restarts=None):
             try:
                 res = agentic.escalate_test(
                     card, str(r['test']), cfg, source=SOURCE, occurrence=key, key=key,
-                    feedback='\n'.join('[son_kontrol] %s (duzeltme: %s)' % (
-                        x['issue'], x.get('correction') or '') for x in xs))
+                    feedback='\n'.join(feedback(x) for x in xs), **({'confirmed': True} if judge else {}))
                 ok = bool(res) and not agentic.needs_repair(res.get('deterministic_issues'),
                                                             res.get('verifier'))
                 note = '' if ok else 'onarimdan sonra denetimden gecmedi'
@@ -334,6 +564,7 @@ def review(card, results, cfg, lanes=None, old=None, restarts=None):
                 x.update(status='resolved' if ok else 'needs_review', note=note)
             if not again:           # ikinci kez gelen bulguda ilk duzeltme suruyor olabilir
                 texts[key] = agentic._read_result(card, key) or r
+            fixing.discard(key)
             store()
         live.emit('final_done', key=key, ok=ok, note=note)      # gonderilmeyen testi de ekran bekletmesin
 
@@ -344,36 +575,76 @@ def review(card, results, cfg, lanes=None, old=None, restarts=None):
             return lambda: one(i)
         with lock:
             # kendi bolumu okunmamis testin baska bulgusu cikabilir: hepsi birlikte gitsin
-            unread = {k for i in [*reading, *failed] for k in tests[i]} if reading else ()
-            for key, xs in found().items():
-                xs = [x for x in xs if id(x) not in seen]
-                if xs and key not in unread:
+            unread = {k for i in [*reading, *failed] for k in tests[i]} if reading else set()
+            issues = found()
+            unsettled = set()           # hakkinda acik karar bulunan testler
+            if judge:
+                live_ = [x for xs in issues.values() for x in xs if not x.get('status') and _stage(x) != 'fix']
+                unsettled = {k for x in live_ for k in x['tests']}
+                back = [x for x in live_ if _stage(x) == 'reply' and id(x) not in answering]
+                if back:
+                    answering.update(map(id, back))
+                    return lambda: reply(back)
+                job = question([x for x in live_ if _stage(x) == 'ask'], unread)
+                if job:
+                    return job
+            for key, xs in issues.items():
+                xs = [x for x in xs if id(x) not in seen and not x.get('status')]
+                if xs and key not in unread and key not in unsettled:
                     again = key in begun
                     begun.add(key)
                     seen.update(map(id, xs))
+                    if not again:
+                        fixing.add(key)
                     return lambda: send(key, xs, again)
 
+    def question(xs, unread):
+        """Bir blogun hazir bulgulari tek istekte sorulur. Metni su an degisen test beklenir."""
+        ready, busy = {}, {k for _x, k in asking}
+        for x in xs:
+            if set(x['tests']) & fixing or str(x['key']) in unread:
+                continue
+            for k in missing(x):
+                if (id(x), k) not in asking:
+                    block = blocks.get(k) or verdicts.alone(card, k)
+                    ready.setdefault(tuple(block['tests']), (block, {}))[1].setdefault(id(x), (x, []))[1].append(k)
+        for keys_, (block, pairs) in ready.items():
+            if set(keys_) & (unread | busy):
+                continue
+            pairs = list(pairs.values())
+            asking.update((id(x), k) for x, ks in pairs for k in ks)
+            return lambda: ask(block, pairs)
+
     def finished(out):
-        if not out:                 # geri gonderme bitti
+        if out:                     # bolum okundu; geri kalan isler bir sey dondurmez
+            i, error, turn = out
+            reading.discard(i)
+            failed.pop(i, None)
+            if error:
+                failed[i] = (error, turn)
+        elif not judge:
             return
-        i, error, turn = out
-        reading.discard(i)
-        failed.pop(i, None)
-        if error:
-            failed[i] = (error, turn)
         if restarts and not todo and not reading:
+            if judge and restarts.final:
+                with lock:
+                    for x in [x for xs in found().values() for x in xs if x.get('stuck')]:
+                        for k in x['tests']:
+                            silent.pop((id(x), k), None)
+                        moved(_reopen(x))
             restarts.final = False
             todo.extend(i for i in sorted(failed) if failed[i][1] < restarts.finals)
-            if not todo and not restarts.final:
+            if not todo and not restarts.final and not asking and not answering:
                 restarts.hot_final = False
     lanes.drain(take, finished)
-    return dict(record(), errors=[failed[i][0] for i in sorted(failed)], sent=sorted(sent),
-                unread=sorted({k for i in failed for k in tests[i]}))
+    out = record()
+    stuck = [x for x in out['issues'] if x.get('stuck')]
+    return dict(out, errors=[failed[i][0] for i in sorted(failed)] + (
+        ['%d bulgu karara bağlanamadı: %s' % (len(stuck), stuck[0]['note'])] if stuck else []), sent=sorted(sent),
+        unread=sorted({k for i in failed for k in tests[i]}))
 
 
 def _summary(card):
-    return block_controller._load_json(os.path.join(
-        block_controller.OUT, 'block_controller_summary_%s.json' % card)) or {}
+    return block_controller._summary_of(card)
 
 
 def _unaudited(card, results):
@@ -387,7 +658,7 @@ def _block_reviews(card, skip=()):
     out = {}
     for fd in _summary(card).get('findings') or []:
         if str(fd.get('occurrence_key')) not in skip and fd.get('status') in ('deferred_max_rounds', 'user_text', 'failed', 'major_open'):
-            out.setdefault(str(fd.get('occurrence_key')), []).append(fd.get('issue'))
+            out.setdefault(str(fd.get('occurrence_key')), []).append(fd)
     return out
 
 
@@ -420,6 +691,36 @@ def handoff(card, program, doc, unaudited=()):
     return {'ready': not why, 'reasons': why}
 
 
+def _origin(r, block, final, stale):
+    """'incele' olan testte bulgunun kaynagi ve acik kalan son sorun: (kaynak, sorun). Metin su an denetimden
+    gecmiyorsa son sorun odur; degilse blok kontrolcunun, sonra son kontrolun acik bulgusu."""
+    det, ver = r.get('deterministic_issues'), r.get('verifier') or {}
+    if agentic.needs_repair(det, ver):
+        bad = [i.get('message') for i in (ver.get('issues') or []) + (det or [])
+               if isinstance(i, dict) and str(i.get('severity') or '').lower() in ('critical', 'major')]
+        last = (bad or ['Denetim bulguları giderilemedi.'])[0]
+        if r.get('edit'):
+            return 'Verifier, elle yazdığınız metne itiraz etti', last
+        t = ([t for t in r.get('triggers') or [] if isinstance(t, dict)] or [{}])[-1]
+        who = {'block_controller': 'Blok kontrolcü buldu, ', SOURCE: 'Son kontrol buldu, ' + (
+            'blok kontrolcü onayladı, ' if t.get('confirmed') else '')}.get(t.get('source'), 'Verifier buldu, ')
+        return who + 'düzeltme verifier\'dan geçemedi', last
+    if block:
+        return 'Blok kontrolcü buldu, ' + {'deferred_max_rounds': 'düzeltme hakkı bitti', 'user_text': 'metin sizin olduğu için değiştirilmedi'
+                                           }.get(block[-1].get('status'), 'düzeltilemedi'), block[-1].get('issue')
+    if final:
+        return source_of(final[-1]), final[-1]['issue']
+    return ('Testin girdisi analizden sonra değişti' if stale else 'Analiz yarım kaldı'), ''
+
+
+def _talk(x):
+    """Bulgunun yazismasi, ekran icin."""
+    return {'issue': _asked(x)[0]['issue'], 'status': x.get('status'), 'steps': [
+        {'who': 'blok', 'verdict': _v['verdict'], 'test': k, 'text': _v['reason']} if t['who'] == 'blok' else
+        {'who': 'son', 'text': ' '.join(y for y in (t.get('reason'), t.get('evidence')) if y), 'again': t.get('again')}
+        for t in x['talk'] for k, _v in (t['verdicts'].items() if t['who'] == 'blok' else [('', {})])]}
+
+
 def finalize(card, cfg, load, syn=None, validation=None, expected=None, lanes=None, ai=True, restarts=None,
              blocks=None):
     """load(): guncel sonuc listesi. Donen: agentic JSON nesnesi (dosyalar da yazilir).
@@ -433,9 +734,9 @@ def finalize(card, cfg, load, syn=None, validation=None, expected=None, lanes=No
     if restarts:
         restarts.final = False      # asagida zaten okunacak
     if rec.get('sig') != _sig(card, results):
-        old, rec = rec, {}
+        old, rec = _reopened(rec), {}
         while ai and results:
-            rec = review(card, results, cfg, lanes, old, restarts)
+            rec = review(card, results, cfg, lanes, old, restarts, bool(blocks) and evidence.OPTIONS['final_via_block'])
             results = current()
             unread, sent = set(rec.pop('unread')), rec.pop('sent')
             rec['sig'] = _sig(card, results)
@@ -449,12 +750,12 @@ def finalize(card, cfg, load, syn=None, validation=None, expected=None, lanes=No
             results = current()
             if rec['sig'] == _sig(card, results):
                 break
-            old = rec
+            old = dict(rec, more=True)      # sayilar bu kosunun butun okumalarini kapsar
         if not ai:          # okunmus bolumlerin bulgulari ve dil duzeltmeleri gecerlidir
             done = set(old.get('chunk_sigs') or [])
             keys = {str(r['occurrence_key']) for c in _chunks(card, results)[1] if _sig(card, c) in done for r in c}
             rec = {k: [x for x in old.get(k) or [] if str(x.get('key')) in keys] for k in ('issues', 'edits')}
-            rec['chunk_sigs'] = sorted(done)
+            rec['chunk_sigs'], rec['judged'] = sorted(done), old.get('judged')
     reviewed, done = bool(rec.get('sig')) and not rec.get('errors'), set(rec.get('chunk_sigs') or [])
     unread = [] if reviewed else [str(r['occurrence_key']) for c in _chunks(card, results)[1]
                                   if _sig(card, c) not in done for r in c]
@@ -484,10 +785,12 @@ def finalize(card, cfg, load, syn=None, validation=None, expected=None, lanes=No
             reasons.append('Analiz yarım kaldı; düzeltme turu bitmedi.')
         elif agentic.needs_repair(r.get('deterministic_issues'), r.get('verifier')):
             reasons.append('Denetim bulguları giderilemedi.')
-        reasons += ['Blok Denetleyici: %s' % x for x in blocks.get(key, [])]
-        reasons += ['Son kontrol: %s' % x['issue'] for x in rec.get('issues') or []
-                    if str(x.get('key')) == key and x.get('status') != 'resolved']
+        reasons += ['Blok Denetleyici: %s' % x.get('issue') for x in blocks.get(key, [])]
+        mine = [x for x in rec.get('issues') or [] if str(x.get('key')) == key]
+        left = [x for x in mine if x.get('status') not in CLOSED]
+        reasons += ['Son kontrol: %s' % x['issue'] for x in left]
         r['review_reasons'] = reasons
+        r['review_source'], last = _origin(r, blocks.get(key), left, stale) if reasons else ('', '')
         # onay kontrollerin itirazini kapatir; girdisi degisen sonucu gecerli kilmaz
         open_ = bool(reasons) and (stale or not r.get('approved'))
         f = cc.get('facts') or {}
@@ -497,6 +800,8 @@ def finalize(card, cfg, load, syn=None, validation=None, expected=None, lanes=No
             'sequence': (cc.get('occurrence') or {}).get('sequence'),
             'is_group': (cc.get('occurrence') or {}).get('is_container'),
             'status': 'incele' if open_ else 'onayli', 'review_reasons': reasons,
+            'review_source': r['review_source'], 'review_issue': last,
+            'final_talk': [_talk(x) for x in mine if x.get('talk')],
             'manual': manual.marks(r), 'input_changed': stale, 'text_version': r.get('edited_at'),
             'mode': cc.get('mode'), 'intent': cc.get('intent'), 'nets': cc.get('nets'),
             'instrument': (cc.get('instrument') or {}).get('device'),
@@ -516,6 +821,7 @@ def finalize(card, cfg, load, syn=None, validation=None, expected=None, lanes=No
         'tests': tests, 'missing_tests': missing,
         'final_control': {'reviewed': reviewed, 'unread_tests': unread, 'note': note,
                           'errors': rec.get('errors') or [], 'issues': rec.get('issues') or [],
+                          'verdicts': verdict_counts(rec.get('judged')),
                           'applied_edits': applied, 'rejected_edits': rejected}}
     doc['handoff'] = handoff(card, program, doc, unaudited)
     md = agentic.render(card, syn or {}, results, validation, note)

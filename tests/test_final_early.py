@@ -29,7 +29,7 @@ def early(go, model, monkeypatch):  # noqa: F811
             kind = {'# A': 'analist', '# V': 'verifier', '# B': 'blok', '# S': 'son'}.get(messages[0]['content'][:3])
             user = messages[1]['content']
             step(kind, user)
-            if kind != 'son':
+            if kind != 'son' or 'BULGULAR:' in user:
                 return model(cfg, messages, **kw)
             keys = chunk_of(user)
             with lock:

@@ -25,7 +25,7 @@ ENV_KEYS = {p + k for p in ("WORKER_", "BLOCK_", "FINAL_") for k in (
     "BASE_URL", "API_KEY", "MODEL", "TIMEOUT", "THINKING_STYLE", "SSL_VERIFY")} | {
     "TIMEOUT_GROWTH", "WORKER_MAX_TOKENS", "WORKER_MAX_RETRIES", "WORKER_STREAM", "TEST_WORKERS",
     "ANALYST_CARD_CONTEXT_TOKENS", "AGENT_INPUT_TOKENS", "AGENT_OUTPUT_TOKENS",
-    "SYNTHESIS_OUTPUT_TOKENS", "DEVICE_STATE", "NEIGHBOR_TESTS", "BLOCK_FULL_TEXT",
+    "SYNTHESIS_OUTPUT_TOKENS", "DEVICE_STATE", "NEIGHBOR_TESTS", "BLOCK_FULL_TEXT", "FINAL_VIA_BLOCK",
     "THINKING_TEMPERATURE", "THINKING_TEMPERATURE_LATE"}
 
 
@@ -79,6 +79,8 @@ def load_env(path=None):
         "neighbors": cfg.get("NEIGHBOR_TESTS", "1") != "0",
         # 1 = blok kontrolcu tam denetimde ozet yerine tam metin ve limit gorur (deneme, plan.md 8.8)
         "block_full_text": cfg.get("BLOCK_FULL_TEXT") == "1",
+        # 0 = son kontrol bulgusu blok kontrolcuye sorulmadan analiste gider (eski akis, plan.md 8.7)
+        "final_via_block": cfg.get("FINAL_VIA_BLOCK", "1") != "0",
         # zaman asiminda bir sonraki deneme bu kat uzun bekler: 15, 30, 60, 120 dk
         "timeout_growth": float(cfg.get("TIMEOUT_GROWTH") or 2),
         "thinking_temperature": _decimal(cfg.get("THINKING_TEMPERATURE"), THINKING_TEMPERATURE),

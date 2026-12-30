@@ -191,7 +191,7 @@ def heat_of(rows, start, end):
 
 def audit_kind(e):
     """Blok isinin turu: butun blok bastan mi okundu, yalniz degisen testler mi, duzeltme mi kontrol edildi?"""
-    return 'düzeltme' if e.get('recheck') else 'değişen' if e.get('changed') else 'tam'
+    return 'karar' if e.get('decide') else 'düzeltme' if e.get('recheck') else 'değişen' if e.get('changed') else 'tam'
 
 
 def from_events(path, new_from, heats=()):
@@ -308,7 +308,7 @@ def top_topics(cs, n=5):
 def audits(calls, say):
     """Denetimler ture ve sicakliga gore. Sinirda biten: son cevabi da kesik kaldi, sonuc cikmadi."""
     say('tür       sıcaklık denetim | sınıra çarpan sınırda biten döngü elle/yarım | ort.token en uzun')
-    groups, order = {}, ('tam', 'değişen', 'düzeltme')
+    groups, order = {}, ('tam', 'değişen', 'düzeltme', 'karar')
     for c in calls:
         groups.setdefault((c['audit'], c['heat']), {}).setdefault(c['task'], []).append(c)
     for (kind, heat), tasks in sorted(groups.items(), key=lambda g: (order.index(g[0][0]), g[0][1] is None, g[0][1] or 0)):
@@ -326,7 +326,7 @@ def report(name, calls, say, tell):
     groups = {}
     for c in calls:
         if c['kind'] in ('analist', 'verifier', 'blok', 'son'):
-            groups.setdefault(({'değişen': 'blok kısa', 'düzeltme': 'blok düz.'}.get(c['audit'], c['kind']), c['version'], 'açık' if c['thinking'] else 'kapalı',
+            groups.setdefault(({'değişen': 'blok kısa', 'düzeltme': 'blok düz.', 'karar': 'blok kar.'}.get(c['audit'], c['kind']), c['version'], 'açık' if c['thinking'] else 'kapalı',
                                'araç sonrası' if c['tools'] else 'ilk'), []).append(c)
     for g, cs in sorted(groups.items()):
         say('%-10s %-5s %-7s %-12s %5d %9s %7s | %5d %5d %5d' % (g + (
@@ -370,7 +370,7 @@ def report(name, calls, say, tell):
     blk = [c for c in every if c['audit'] == 'tam']
     big = [c for c in blk if c['end'] != 'bitti' or c['tok'] > LONG]
     small = [c for c in blk if c not in big]
-    say('\n--- B. BLOK KONTROLCÜ: tam denetimde %d uzun/kesilen, %d kısa biten cevap ---' % (len(big), len(small)))
+    say('\n--- B. BLOK KONTROL: tam denetimde %d uzun/kesilen, %d kısa biten cevap ---' % (len(big), len(small)))
     if every:
         audits(every, say)
     if blk:

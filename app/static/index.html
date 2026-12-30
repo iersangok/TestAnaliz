@@ -47,7 +47,7 @@
   <section class="panel">
     <h2>Çalıştırma</h2>
     <dl id="rolesum" class="rolesum"></dl>
-    <label class="row" title="Analist, verifier, blok kontrolcü ve son kontrolün toplamı.">Aynı anda çalışan ajan<input id="s-workers" type="number" min="1" max="10"></label>
+    <label class="row" title="Analist, verifier, blok kontrol ve son kontrolün toplamı.">Aynı anda çalışan ajan<input id="s-workers" type="number" min="1" max="10"></label>
     <label class="check"><input id="s-ctx" type="checkbox"> Ön analizin kart özetini analiste ver</label>
     <label class="check"><input id="s-force" type="checkbox"> Kayıtlı sonuçları yok say, baştan analiz et</label>
     <button id="start" class="primary">Analizi başlat</button>
@@ -65,7 +65,7 @@
   <section class="scope">
     <div class="scopehead">
       <h2>Paralel kanallar</h2>
-      <div id="lanesel" class="lanesel" role="group" aria-label="Aynı anda çalışan ajan" hidden title="Aynı anda çalışan analist, verifier ve blok kontrolcülerin toplamı. Analiz sürerken hemen geçerli olur. Azaltırsanız çalışan işler kesilmez; bitenlerin yerine yenisi başlamaz.">
+      <div id="lanesel" class="lanesel" role="group" aria-label="Aynı anda çalışan ajan" hidden title="Aynı anda çalışan analist, verifier ve blok kontrollerin toplamı. Analiz sürerken hemen geçerli olur. Azaltırsanız çalışan işler kesilmez; bitenlerin yerine yenisi başlamaz.">
         <button data-d="-1" aria-label="Azalt">−</button><b id="ln-workers" class="num" role="status"></b><button data-d="1" aria-label="Artır">+</button><small id="ln-note"></small>
       </div>
       <div id="legend" class="legend"></div>

@@ -54,6 +54,7 @@ bu testler için `yeni` alanındaki tam metni **baştan sona** oku, `eski` varsa
 
 - Metindeki sayı, bant ve birimler kaydın `limit` alanıyla uyuşuyor mu? Uyuşmuyorsa major bulgu yaz.
 - Metindeki ağ, malzeme ve cihaz durumu aynı kaydın kontrol listesiyle ve ailedeki öbür testlerle uyuşuyor mu?
+- `son_kontrol_bulgusu` varsa bu değişikliği son kontrol istedi, sen onayladın. Yeni metin bunu gidermemişse bulgu yaz.
 - `yazan` alanı `kullanici` ise metni kartı tanıyan mühendis yazdı. Yine de çelişkiyi yaz; metin değiştirilmez,
   mühendise uyarı olarak gösterilir.
 

@@ -52,7 +52,7 @@ def read(root, name):
 def test_findings_are_counted_once_without_card_words(root):
     teshis.run(str(root))
     text = read(root, teshis.NAMES[0])
-    assert 'son kontrol           2     2' in text and 'blok kontrolcü        0     0' in text
+    assert 'son kontrol           2     2' in text and 'blok kontrol          0     0' in text
     assert 'başka bir testin numarasını anan: 1, anmayan: 1' in text and '2  denetimden geçti' in text
     assert not [w for w in (DEMO, '2003', '2001', '3001', 'U77', 'GIZLI', '/V', 'tutmuyor') if w in text]
 

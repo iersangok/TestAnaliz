@@ -11,6 +11,8 @@ analizi değişti. Tek bir soruya cevap ver: **bu değişiklik bir çelişki yar
   arıza kontrol sırası için birbirini tutmayan iddia oluştu mu?
 - `limit` testin kesin sınırıdır. Yeni metindeki sayı, bant veya birim bununla uyuşmuyorsa major bulgu yaz.
 - `acik_bulgular` varsa, yeni metnin bu bulguyu giderip gidermediğine de bak. Giderilmeyen bulguyu yeniden yaz.
+- `son_kontrol_bulgusu` varsa bu değişikliği son kontrol istedi, sen onayladın. Yeni metin bunu gerçekten gidermiş mi
+  diye bak. Gidermemişse neyin hâlâ yanlış olduğunu bulgu olarak yaz. İstenen sözlerle yazılmış olması gerekmez.
 - Değişmeyen testleri yeniden denetleme; onlar için bulgu yazma. Üslup farkı bulgu değildir.
 - `yazan` alanı `kullanici` ise yeni metni kartı tanıyan mühendis yazdı. Yine de çelişkiyi yaz; metin
   değiştirilmez, mühendise uyarı olarak gösterilir.

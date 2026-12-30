@@ -436,7 +436,7 @@ def _main():
                 fc = doc['final_control']
                 live.emit('report', status=doc['status'], counts=doc['counts'],
                           edits=len(fc['applied_edits']), rejected=len(fc['rejected_edits']),
-                          issues=len(fc['issues']), errors=fc['errors'], reviewed=fc['reviewed'], handoff=doc['handoff'], paths=doc['paths'],
+                          issues=sum(x.get('status') != 'closed' for x in fc['issues']), verdicts=fc['verdicts'], errors=fc['errors'], reviewed=fc['reviewed'], handoff=doc['handoff'], paths=doc['paths'],
                           review={t['key']: t['review_reasons'] for t in doc['tests']
                                   if t['status'] == 'incele'},
                           accuracy=round(val['accuracy'] * 100, 1) if val else None)
@@ -444,6 +444,11 @@ def _main():
                     doc['status'], doc['counts']['tests'], doc['counts']['needs_review'],
                     doc['counts']['missing'], len(fc['applied_edits']), len(fc['rejected_edits']),
                     '' if fc['reviewed'] else ' (AI son kontrolu yapilmadi)'))
+                v = fc['verdicts']
+                if v['asked']:
+                    print('  SON KONTROL BULGULARI: blok kontrolcuye sorulan %d; kabul %d, ret %d, kanit yetersiz %d, '
+                          'cevapsiz %d; son kontrol %d bulgudan vazgecti, %d bulguda anlasilamadi' % tuple(v[k] for k in (
+                              'asked', 'accepted', 'rejected', 'weak', 'unanswered', 'withdrawn', 'disputed')))
                 for e in fc['errors']:
                     print('    HATA %s' % e)
                 print('  yazildi:', ', '.join(doc['paths']))

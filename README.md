@@ -183,7 +183,7 @@ yönlendirmedir.
    `skipped_aggregate` yalnız bu kuraldan önceki kayıtlarda bulunur.
    Bulgu verifier'a da bilgi olarak gider: kanıtla çelişmeyen düzeltmeyi geri aldırmaz, testler arası çelişkiye karar
    vermez. Verifier itiraz ederse analist sonraki turda bulguyu yine görür.
-   **Kısa kontrol:** bloğun düzeltmeleri bitince blok kontrolcü eski ve yeni metni kendi bulgusuyla karşılaştırır
+   **Kısa kontrol:** bloğun düzeltmeleri bitince blok kontrol eski ve yeni metni kendi bulgusuyla karşılaştırır
    (`prompts/block_fix_system.md`, araçsız tek çağrı). Bulgu sürüyorsa veya yeni çelişki varsa test aynı yoldan yeniden
    döner; test başına 2 geri gönderme hakkı bitince "incele" olur. Kontrol hata alırsa blok satırında yazar ve
    "Yeniden başlat" yalnız bu kontrolü yineler.
@@ -209,13 +209,21 @@ yönlendirmedir.
 Tüm testler ve Blok Denetleyici bittikten sonra çalışır:
 
 - Eksik, girdisi değişmiş veya denetimden geçmemiş testleri `incele` olarak işaretler.
-- AI, testleri yürütme sırasıyla 20'lik parçalarda birlikte okur. Çelişki bulduğu testi analiste
-  bir kez geri gönderir, dil hatalarını düzeltir. Sayı, birim, malzeme, ağ veya olumsuzluk
-  değiştiren düzeltme uygulanmaz, `rejected_edits` altında raporlanır.
+- AI, testleri yürütme sırasıyla 20'lik parçalarda birlikte okur, dil hatalarını düzeltir. Bulgusu önce testin blok
+  kontrolüne gider (`agent/verdicts.py`): o tam metne, limite, cihaz durumuna ve şemaya bakıp "yanlış", "doğru" veya "kanıt
+  yetersiz" der. Yalnız "yanlış" dediği test analiste gider; analist ve verifier gerekçeyi de görür. Öbür kararlarda son kontrol
+  vazgeçer ya da yeni kanıtla bir kez daha sorar; ikinci soruda da anlaşılamazsa metin değişmez, test `incele` olur. Bulgu iki testi
+  ilgilendiriyorsa her test kendi bloğuna sorulur, hangisi yanlışsa o düzeltilir. Blok kontrol cevap veremezse koşu durmaz,
+  test `incele` olur; "Son kontrol" satırındaki Yeniden başlat yalnız cevapsız soruları yineler.
+- "Yanlış" kararını kod da denetler: gösterilen cümle metinde yoksa veya testin limitiyse karar geçersizdir ve bir kez daha
+  sorulur; belirsiz cihaz durumuna dayanan "yanlış", kanıt yetersiz sayılır.
+- Kararların sayısı `final_control.verdicts` alanında, koşu çıktısında ve `son_kontrol_ozeti.txt` dosyasındadır; kart bilgisi içermez.
+- `.env` içinde `FINAL_VIA_BLOCK=0` (veya blok kontrolün kapalı olması) eski akıştır: bulgu doğrudan analiste gider. Sayı, birim, malzeme, ağ veya olumsuzluk
+  değiştiren dil düzeltmesi uygulanmaz, `rejected_edits` altında raporlanır.
 - `docs/analysis/<kart>/agentic_<kart>.json` (arayüzün okuyacağı tek dosya) ve `.md` yazar.
-- Analiste düzelttirdiği testlerin bloğu rapordan önce yeniden denetlenir; blok kontrolcü eski ve yeni metni karşılaştırır.
-  Blok kontrolcü de metni değiştirtirse son kontrol o bölümü bir daha okur. Son kontrol bir testi en çok bir kez geri gönderir.
-- Bulgular bütün bölümlerin okunmasını beklemez: testi okuyan bölüm bitince, boş kanal varsa test hemen analiste gider. Boş
+- Analiste düzelttirdiği testlerin bloğu rapordan önce yeniden denetlenir; blok kontrol eski ve yeni metni karşılaştırır.
+  Blok kontrol de metni değiştirtirse son kontrol o bölümü bir daha okur. Son kontrol bir testi en çok bir kez geri gönderir.
+- Bulgular bütün bölümlerin okunmasını beklemez: testin bloğunu okuyan bölümler bitince, boş kanal varsa blok kontrole hemen sorulur, onaylanan test hemen analiste gider. Boş
   kanal önce okunmamış bölüme verilir. Bölümler ortak test okumadığı için erken düzelen test başka bölümü yeniden okutmaz;
   düzeltilen testlerin blokları, hepsi bitince tek seferde denetlenir.
 - Bir test değişince yalnız onun bulunduğu 20'lik bölüm yeniden okunur.
@@ -269,7 +277,7 @@ docs/analysis/<kart>/agentic_<kart>.json + .md  +  docs/reviews/agentic_validati
 ### Turlar ve onarım mantığı
 
 - **Paralellik (`agent/lanes.py`):** tek sayı, `TEST_WORKERS` (varsayılan 6), aynı anda çalışan bütün ajanları sınırlar: analist,
-  verifier, blok kontrolcü ve son kontrol. Her testi kendi analist ve verifier ajanı işler; aynı testte verifier analisti bekler.
+  verifier, blok kontrol ve son kontrol. Her testi kendi analist ve verifier ajanı işler; aynı testte verifier analisti bekler.
 - **Bloklar bütün testleri beklemez:** blok, kendi testlerinin hepsi bitince ilk boşalan kanala, sırada bekleyen öbür testlerden önce
   girer. Son kontrol bütün blokları bekler. Sonucu çıkmayan test bloğundan çıkarılır, kalanlar yine denetlenir.
 - **Thinking ayarı** her çağrıda açıkça gönderilir (`thinking` ve `enable_thinking`);
@@ -299,7 +307,7 @@ docs/analysis/<kart>/agentic_<kart>.json + .md  +  docs/reviews/agentic_validati
   verifier tekrar denetler. Varsayılan `max_repairs=2` (toplam 3 tur).
 - **Yarıda kesilme:** `incomplete` kayıtlardan kaldığı tur/round devam eder; tur 1
   tekrar edilmez. `--force` (ekranda "Kayıtlı sonuçları yok say, baştan analiz et") cache'i yoksayar; yazılan her
-  kayda `forced_at` konur, blok kontrolcü ve son kontrol bu testleri baştan okur. Yarıda kalırsa kutu işaretlenmeden
+  kayda `forced_at` konur, blok kontrol ve son kontrol bu testleri baştan okur. Yarıda kalırsa kutu işaretlenmeden
   sürdürülür: biten testler, bloklar ve bölümler yinelenmez.
 - **Eskalasyon:** Blok Denetleyici veya dış tetikleyici, sonucu `escalate_test` ile
   mevcut round'dan devam ettirir. Onarım turları harcanmış olsa bile Blok Denetleyici için bir
@@ -437,7 +445,7 @@ Windows'ta `baslat.bat` dosyasına çift tıklayın (veya `python -X utf8 app/se
 internet gerekmez; uygulama yalnız bu bilgisayardan açılır.
 
 - **Modeller:** sunucu adresini ve anahtarı bir kez girin, model listesi sunucudan gelir. Ana model,
-  blok kontrolcü ve son kontrolcü ayrı seçilebilir. "Dene" araç çağrısını ve düşünme ayarını sınar.
+  blok kontrol ve son kontrol ayrı seçilebilir. "Dene" araç çağrısını ve düşünme ayarını sınar.
 - **Yeni analiz:** kartı listeden seçin veya "Yeni kart ekle" ile şematik analiz ve test akışı (`full.json`) dosyalarını
   tek tek seçin; analiz yalnız bu ikisini okur. Dosya adı önemli değildir: içerik denetlenir, kart numarası içerikten
   okunur ve dosyalar `data/` altına uygulamanın beklediği adla kopyalanır. Sonra varsa Karta Özel Bilgiler'i yazın, testleri seçin, başlatın. "Demoyu izle" sahte modelle çalışır,
@@ -449,7 +457,7 @@ internet gerekmez; uygulama yalnız bu bilgisayardan açılır.
   yakın olanlar sayısıyla birleşir, üzerine gelince nedeni yazar. Grafik sola sağa sürüklenerek
   (veya ◀ ▶ ile) geçmişe kaydırılır, "Şimdiye dön" canlı izlemeye döner. Pencere kapansa da analiz sürer.
   `baslat.bat` penceresi kapanırsa ekran bağlantının koptuğunu yazar; yeniden açılınca kaldığı yerden sürer.
-- **Önceki denetim:** blok kontrolcü ve son kontrol başlamadan, üstteki kutularında önceki koşudan kalan denetimin durumu yazar:
+- **Önceki denetim:** blok kontrol ve son kontrol başlamadan, üstteki kutularında önceki koşudan kalan denetimin durumu yazar:
   "9 kayıtlı, 6 yenilenecek" (üzerine gelince açıklaması çıkar). Kayıtlı bloklar için model çalışmaz. Sayılar o ana kadar bilinenlere göredir;
   düzeltilen veya yeniden başlatılan test, bulunduğu bloğu ya da bölümü yenileneceklere geçirir. İlk koşuda yazı yoktur.
 - **Test penceresi:** Testler sekmesinde bir teste basınca açılır. Düğmeler testin durumuna göre değişir:
@@ -460,7 +468,7 @@ internet gerekmez; uygulama yalnız bu bilgisayardan açılır.
   | İncele | Yeniden başlat, Bilgi ekle; rapor yazılınca Düzenle ve Onayla |
   | Onaylı | Bilgi ekle; rapor yazılınca Düzenle. Ana model veya özel bilgi değiştiyse yeni modelle / yeni bilgiyle yeniden başlat |
 
-- **Düzenle:** bölümlerin metni değiştirilir, yapı (`q1`-`q6`) aynı kalır. Kaydedince verifier, blok kontrolcü ve son
+- **Düzenle:** bölümlerin metni değiştirilir, yapı (`q1`-`q6`) aynı kalır. Kaydedince verifier, blok kontrol ve son
   kontrol yeni metni okur; değiştirmez, itirazı varsa test "incele" olur. Modelin özgün metni saklanır ve geri
   alınabilir. Girdi değişse de düzenleme sorulmadan silinmez.
 - **Onayla:** kontrollerin itirazına rağmen testi onaylı sayar; hiçbir model çalışmaz. İtiraz ekranda ve JSON'da durur.
@@ -478,16 +486,22 @@ internet gerekmez; uygulama yalnız bu bilgisayardan açılır.
   değiştirir. Bir iki saniyede geçerli olur ve sonraki analiz için de saklanır. Azaltınca çalışan işler kesilmez; bitenlerin yerine yenisi başlamaz.
   Analiz bitmiş veya durmuşsa sayı saklanır, sürdürünce ya da yeni analizde geçerli olur. Eski sürümle başlamış analizde değiştirilemez.
 - **Blok satırları:** Testler sekmesindeki satırlar koşunun başından itibaren birlikte denetlenen bloklardır (kalabalık
-  grubun parçaları grup adının yanında Blok 1, Blok 2 diye alt alta durur), en altta "Son kontrolcü" satırı durur. Önceki koşuda denetlenen
+  grubun parçaları grup adının yanında Blok 1, Blok 2 diye alt alta durur), en altta "Son kontrol" satırı durur. Önceki koşuda denetlenen
   blok "denetlendi", yarım kalan "denetlenmedi" yazar; test analizi sürerken başlatılan blok, kendi testleri bitmişse ilk boş kanalda denetlenir. Durumlar: sırada, denetleniyor, duraksadı
   (10 dakika sessizlik), hata aldı, denetlendi. Denetimi biten blok, geri gönderilen testi düzeltilirken ve düzeltme kontrolü beklenirken sarı
   "3 bulgu, 1 test düzeltiliyor" yazar; hepsi kapanınca yeşile döner, düzelmeyen test kalırsa kırmızı "1 test düzelmedi" olur. Blokta "incele" yoktur; bulgu teste yazılır. Sonucu olmayan test bloğa girmez; kendi grubunda
   ayrı bir satırda "sonucu yok, yeniden başlatın" diye durur.
-- **Son kontrol satırları:** "Son kontrolcü"nün altında 20'şer testlik Son Kontrol Blok 1, 2, 3... durur. Bulgu çıkan testler, analiste gidene
-  kadar kendi satırında sarı görünür; aynı test yukarıda yeşil kalır, çünkü blok kontrolcüden geçmiştir. Analiste gidince aşağıdan silinir,
-  yukarıda "analiste döndü" olur. Bekleyen veya düzeltilen test varken "denetleniyor, 4 dk" yazısı da sarıdır. Koşu durdurulup sürdürülünce
-  kayıtlı blokların gönderilmemiş bulguları baştan görünür. Olaylar: `final_chunks.chunks`, `final_chunk`, `sent_back`, `final_done`.
-- **Blokta ve son kontrolcüde Yeniden başlat:** yalnız o denetim yapılır, testler yeniden analiz edilmez. Süren denetim
+- **Son kontrol satırları:** "Son kontrol"ün altında 20'şer testlik Son Kontrol Blok 1, 2, 3... durur. Bulgu çıkan testler kendi
+  satırında kalır: blok kararını veya analist sırasını bekleyen parlak sarı; aynı test yukarıda yeşil kalır, çünkü blok kontrolden geçmiştir. İşi satırdan çıkan soluklaşır:
+  "←" analistte, yeşil "✓" düzeldi, gri "–" vazgeçildi veya sorun öbür testteydi (üstüne gelince nedeni yazar). Düzelmeyen veya
+  anlaşılamayan kırmızı "!" olur. Bölüm yeniden okunsa da kalır, test baştan analiz edilince silinir. Bekleyen veya düzeltilen test varken "denetleniyor, 4 dk" yazısı da sarıdır. Koşu durdurulup sürdürülünce
+  bu durumlar ve gönderilmemiş bulgular baştan görünür. Olaylar: `final_chunks.chunks` (`issues`, `past`), `final_chunk`, `sent_back`, `final_done`.
+- **Son kontrol bulgusunun iki oku:** sarı ok (son kontrolden bloğa) blok kararını ve son kontrolün cevabını bekleyen testleri,
+  kırmızı ok (bloktan analiste) onaylanıp düzeltilenleri sayar. İkisi yan yana olduğu için yalnız sayı yazar. Test numaraları blok
+  satırlarındadır: sarı kesik çerçeve ve "?" blok kararını bekler, "←" analisttedir. Olaylar: `task.decide`, `task.reply`,
+  `final_verdict`, `final_step`. "İncele" olan testin penceresinde tek satır bulgunun kaynağını söyler, altında açık kalan son sorun
+  yazar; yazışma "Ayrıntı"dadır (`review_source`, `review_issue`, `final_talk`).
+- **Blokta ve son kontrolde Yeniden başlat:** yalnız o denetim yapılır, testler yeniden analiz edilmez. Süren denetim
   kesilir; model hâlâ yazıyorsa önce sorulur. Son kontrolün okuduğu bölümler korunur, yalnız süren ve hata alan bölümler
   okunur. Son kontrol yarıda durduysa satır "6 / 7 blok bitti, yarım kaldı" yazar ve düğmenin adı "Sürdür" olur. Analiz bittikten sonra da çalışır: blok denetlenir, ardından son kontrol ve rapor yenilenir.
 - **"N bloğu yeniden başlat":** Canlı > Testler'de "N testi yeniden başlat"ın yanındadır. Hata alan, duraksayan ve denetlenmemiş
@@ -498,7 +512,7 @@ internet gerekmez; uygulama yalnız bu bilgisayardan açılır.
   diğerleri) burada da aynı kurallarla çıkar; son çalıştırılan kart olmasa da kullanılır. Başlatılan denetim bitince rapor
   yerinde yenilenir. Testler gruplu listelenir: grup adına her basış grubu açar veya kapatır ve grup başlığının kendi
   sayfasını gösterir; düğmeleri diğer testlerle aynıdır. Başka bir kartın analizi sürerken düğmeler kapalıdır. "Kart Hata Bulma Asistanına aktar" yalnız bütün testler onaylı,
-  blok kontrolcü ve son kontrol tamamlanmışsa açılır (`handoff` alanı). O uygulama henüz bağlı değildir.
+  blok kontrol ve son kontrol tamamlanmışsa açılır (`handoff` alanı). O uygulama henüz bağlı değildir.
 - **Yarıda kalan koşuda Sonuçlar:** motor raporu koşunun sonunda yazar. Koşu sürerken veya durdurulduysa ekran ve indirilen JSON / Markdown,
   hiçbir model çalıştırılmadan kayıtlı sonuçların o anki hâlinden üretilir (`--preview`, `output/agent/guncel/`). Son kontrol
   tamamlanmamışsa ekranda sarı yazar, dosya adı `_son_kontrol_eksik` ile biter; JSON'da `final_control.reviewed` `false` olur,
@@ -530,7 +544,7 @@ durursa analist aynı metni yeniden yazmaz. Her çağrının süresi
 
 ### Takılma teşhisi
 
-Verifier aynı metni yineleyip takılıyor veya blok kontrolcü token sınırına çarpıyorsa `app/takilma_teshis.py` dosyasına
+Verifier aynı metni yineleyip takılıyor veya blok kontrol token sınırına çarpıyorsa `app/takilma_teshis.py` dosyasına
 çift tıklayın (veya `python -X utf8 app/takilma_teshis.py`). Kayıtları yalnız okur, analiz sürerken de çalışır; döngünün nerede
 başladığını, ne yinelendiğini ve blokların token'ı neye harcadığını `output/agent/takilma_teshis.txt` dosyasına yazar.
 Tam blok denetimleri, kısa kontrollerden ayrı ve sıcaklığa göre sayılır. Bu özette tanınmayan kelimeler ve sayılar gizlenir. Aynı klasördeki `takilma_ornekleri.txt` kart bilgisi içerir, paylaşmayın.
@@ -540,7 +554,7 @@ yalnız sayı ve sabit sözler içerir: bulgu başka bir testi anıyor mu, o tes
 durumu ne. `son_kontrol_bulgulari.txt` listeye eşit aralıkla yayılan en çok 10 bulguyu, testlerin limiti ve cihaz durumuyla yazar;
 doğru mu yanlış mı olduğuna mühendis karar verir. Bu dosya kart bilgisi içerir, paylaşmayın.
 
-### Blok kontrolcü denemesi
+### Blok kontrol denemesi
 
 `blok_denemesi.bat` dosyasına çift tıklayın. En son denetlenen kartın 3 bloğunu, uygulamada seçili modelle, bir bugünkü özetle bir de
 tam metinle denetletir. Kayıtlı sonuçlar değişmez, bulgular analiste gitmez. Analiz sürerken başlamaz. Pencere kapanırsa yeniden çift
@@ -596,9 +610,9 @@ Metin kalitesi için `agent/golden/90000001.json` gerçek modelle koşuda otomat
 - `numbered.json` kullanılmaz; yalnız `*_full.json` kullanılır.
 - **Karta Özel Bilgiler** (Yeni analiz ekranı, isteğe bağlı): şematikte görünmeyen gerçekler serbest metinle
   yazılır (dizilmeyen malzeme, dışarıdan verilen sinyal, yerine lehim, FPGA test kodunun işlevi). Metin ön analiz
-  (kart özeti), analist, verifier, blok kontrolcü ve son kontrolcüye verilir; şematikle çelişirse metin geçerlidir.
+  (kart özeti), analist, verifier, blok kontrol ve son kontrole verilir; şematikle çelişirse metin geçerlidir.
   Limit ve birim yine test programından okunur. Test satırındaki not simgesiyle **teste özel bilgi** de yazılır; o
-  testi değerlendiren analist, verifier, blok kontrolcü ve son kontrolcüye gider, değişince yalnız o test yeniden
+  testi değerlendiren analist, verifier, blok kontrol ve son kontrole gider, değişince yalnız o test yeniden
   analiz edilir. Kart metni değişince kartın kayıtlı analizleri yeniden yapılır; süren
   koşu başladığı metinle biter. `data/card_info/<kart>.json` içinde tutulur ve git'e eklenmez. Eski
   `agent/card_notes.json` varsa, kart için yeni kayıt yapılana kadar okunur.

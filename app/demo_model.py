@@ -3,7 +3,8 @@
 
 Metinler kanit paketinden uretilen kalip cumlelerdir, analiz sayilmaz. OpenAI uyumlu akisli cevap
 verir ki motorun ve arayuzun gercek yolu calissin. Hikaye: 2003'un ilk analizi denetimden doner,
-blok kontrolcu 2002'yi analiste geri gonderir.
+blok kontrolcu 2002'yi analiste geri gonderir. Son kontrol 2001 ve 3001 icin bulgu yazar; blok kontrolcu 2001'i onaylar,
+3001'i kabul etmez ve son kontrol vazgecer.
 """
 import json
 import os
@@ -90,6 +91,18 @@ def answer(body):
                    'entegresinin girişi atlanmış.', 'correction': 'Önce /VREF_IN kontrol edilmeli.'}]
         return kind, 6, think, json.dumps({'pass': not bad, 'issues': issues if bad else [],
                                            'corrections': [], 'det_reviews': []}, ensure_ascii=False), None
+    if system.startswith('# Blok Bulgu'):
+        read = lambda name: json.JSONDecoder().raw_decode(user.split(name + ':\n', 1)[1])[0]  # noqa: E731
+        text = {t['key']: (t.get('q5') or [''])[0] for t in read('TEST_KAYITLARI')}
+        return kind, 12, think, json.dumps({'decisions': [{
+            'id': x['id'], 'occurrence': k, 'verdict': 'yanlis' if k == '2001' else 'dogru', 'basis': 'metin',
+            'quote': text.get(k) if k == '2001' else '', 'correction': 'Önce giriş hattı ölçülmeli.' if k == '2001' else '',
+            'reason': '(Demo metni) Giriş hattı ilk adımda yok.' if k == '2001' else '(Demo metni) İki testin beslemesi farklı, metin doğru.'}
+            for x in read('BULGULAR') for k in x['karar_verilecek']]}, ensure_ascii=False), None
+    if system.startswith('# Son Kontrol Cevabı'):
+        rows = json.JSONDecoder().raw_decode(user.split('BULGULAR:\n', 1)[1])[0]
+        return kind, 6, think, json.dumps({'answers': [{'id': x['id'], 'decision': 'vazgec', 'reason': '(Demo metni) Koşullar farklıymış.'}
+                                                       for x in rows]}, ensure_ascii=False), None
     if system.startswith('# Blok Düzeltme'):
         return kind, 6, think, json.dumps({'findings': []}), None
     if system.startswith('# Blok Değişiklik'):
@@ -101,7 +114,10 @@ def answer(body):
             'issue': 'Akım testi ile aynı ailedeki gerilim testinin kontrol sırası uyuşmuyor.',
             'correction': 'Giriş hattı önce kontrol edilmeli.'}] if hit else [],
             'family_notes': []}, ensure_ascii=False), None
-    return kind, 12, think, json.dumps({'issues': [], 'edits': []}), None
+    issues = [{'key': k, 'issue': '(Demo metni) ' + t, 'correction': c} for k, t, c in (
+        ('2001', 'Arıza kontrol sırası giriş hattından başlamıyor.', 'Sıra girişten başlasın.'),
+        ('3001', 'Besleme değeri önceki testlerle uyuşmuyor.', 'Değer düzeltilsin.')) if '"key": "%s"' % k in user and _times('son' + k) == 1]
+    return kind, 12, think, json.dumps({'issues': issues, 'edits': []}, ensure_ascii=False), None
 
 
 def chunks(body):

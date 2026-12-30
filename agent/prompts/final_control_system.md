@@ -25,13 +25,17 @@ analizleri verilir. Tekil denetim ve aile denetimi yapılmıştır. Görevin rap
   çağrı adlarını "kanıtta yok" diye çıkarttırma. Analistin gördüğü kanıtın tamamı burada
   yoktur; bir bilgi yalnız burada görünmüyor diye bulgu yazma.
 - Yalnız yüksek güvenli bulgu yaz. Sorun yoksa boş liste döndür; üslup tercihi için düzeltme yapma.
+- Çelişki başka bir testle ise o testin `key` değerini `other` alanına yaz, bulguda test numarasını an. Tek testi
+  ilgilendiren bulguda `other` boş kalır.
+- `KARARA_BAGLANANLAR` verildiyse bu bulgular daha önce yazıldı, blok kontrolcü baktı ve metin o günden beri
+  değişmedi. Aynı bulguyu yeniden yazma.
 - `key` alanını verilen kayıttan kopyala; bulgu metninde kullanma.
 
 ## Çıktı (yalnız JSON)
 
 ```json
 {
-  "issues": [{"key": "...", "issue": "...", "correction": "..."}],
+  "issues": [{"key": "...", "issue": "...", "correction": "...", "other": ""}],
   "edits": [{"key": "...", "field": "q1", "old": "...", "new": "...", "reason": "..."}]
 }
 ```

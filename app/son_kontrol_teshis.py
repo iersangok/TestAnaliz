@@ -142,10 +142,12 @@ def study(out):
             f['net'] = any(condition(r)[3] & condition(o)[3] for _, o in others)
         finds.append(f)
     finds.sort(key=lambda f: (f['card'], f['key'], f['issue']))
-    left = []
+    left, judged = [], Counter()
     for path in glob.glob(os.path.join(out, 'cache', '*', '_final_control.json')):
-        left += [x for x in load(path).get('issues') or [] if isinstance(x, dict) and x.get('status') != 'resolved']
-    return {'results': results, 'rows': rows, 'chunks': chunks, 'finds': finds, 'left': left}
+        rec = load(path)
+        left += [x for x in rec.get('issues') or [] if isinstance(x, dict) and x.get('status') not in ('resolved', 'withdrawn', 'closed')]
+        judged.update(n for row in (rec.get('judged') or {}).values() for n in row)
+    return {'results': results, 'rows': rows, 'chunks': chunks, 'finds': finds, 'left': left, 'judged': judged}
 
 
 def pick(finds):
@@ -167,7 +169,7 @@ def summary(d, say):
     say('sonucu olan test: %d, kart: %d' % (len(d['results']), len({c for c, _ in d['results']})))
     say('\nanaliste dönen    bulgu  test')
     say('son kontrol      %6d %5d' % (len(finds), tests(FINAL)))
-    say('blok kontrolcü   %6d %5d' % (len(rows[BLOCK]), tests(BLOCK)))
+    say('blok kontrol     %6d %5d' % (len(rows[BLOCK]), tests(BLOCK)))
     both = {k[:2] for k in rows[FINAL]} & {k[:2] for k in rows[BLOCK]}
     say('ikisinin de döndürdüğü test: %d' % len(both))
     major = [sum(str(x.get('severity') or '').lower() in MAJOR for x in c.get('findings') or [] if isinstance(x, dict))
@@ -177,6 +179,11 @@ def summary(d, say):
         sum(not n and not c.get('error') for n, c in zip(major, chunks))))
     if d['left']:
         say('son denetimde kapanmayan son kontrol bulgusu: %d' % len(d['left']))
+    if d['judged']:
+        say('\nblok kontrolün son kontrol bulgularına kararı (her bulgu bir kez, son kararıyla)')
+        for k, name in (('asked', 'sorulan'), ('accepted', 'kabul'), ('rejected', 'ret'), ('weak', 'kanıt yetersiz'), ('unanswered', 'cevapsız'),
+                        ('withdrawn', 'son kontrolün vazgeçtiği'), ('disputed', 'anlaşılamayıp incele olan')):
+            say('  %4d  %s' % (d['judged'][k], name))
     if not finds:
         say('\nSon kontrolün analiste döndürdüğü bulgu yok.')
         return

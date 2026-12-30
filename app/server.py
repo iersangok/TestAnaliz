@@ -354,7 +354,7 @@ def _run_env(s, demo, port):
         c = conns.get(r['conn'])
         if not c or not r['model']:
             raise Bad('%s için bağlantı ve model seçin.' % {
-                'main': 'Ana model', 'block': 'Blok kontrolcü', 'final': 'Son kontrolcü'}[role],
+                'main': 'Ana model', 'block': 'Blok kontrol', 'final': 'Son kontrol'}[role],
                 need='models')
         env.update({prefix + 'BASE_URL': c['url'], prefix + 'API_KEY': key_of(c['id'])[0],
                     prefix + 'MODEL': r['model'], prefix + 'THINKING_STYLE': c['thinking_style'],
@@ -527,7 +527,7 @@ def _why_locked(r, rep):
     if r.get('incomplete') or (r.get('analysis') or {}).get('error'):
         return 'Bu testin tamamlanmış bir sonucu yok.'
     if not rep or (rep.get('analyzed_at'), rep.get('text_version')) != (r.get('at'), r.get('edited_at')):
-        return 'Blok kontrolcü ve son kontrol bu sonucu henüz okumadı; analiz tamamlanınca açılır.'
+        return 'Blok kontrol ve son kontrol bu sonucu henüz okumadı; analiz tamamlanınca açılır.'
     if rep.get('input_changed'):
         return 'Testin girdisi değişmiş; önce yeniden analiz edin.'
     return ''
@@ -764,6 +764,7 @@ def test_result(card, key, demo):
     first = (r.get('edit') or {}).get('original') or {}
     return {
             'manual': manual.marks(r), 'locked': _why_locked(r, final), 'reasons': (rep or {}).get('review_reasons') or [],
+            **{k: (rep or {}).get(k) for k in ('review_source', 'review_issue', 'final_talk')},
             'recheck': bool(r.get('edit')) and (bool(v.get('pending')) or not read),
             'original': {k: x for k, x in (first.get('analysis') or {}).items() if k != '_meta'} or None,
             # sonuc hangi modelle ve hangi teste ozel bilgiyle yazildi? Eski kayitta yoksa bilinmez.

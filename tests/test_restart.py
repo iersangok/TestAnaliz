@@ -307,7 +307,7 @@ TESTS = ('--tests', '2001,2002,3001')          # iki blok
 
 
 def audits(rows):
-    return [e['tests'][0] for e in rows if e['type'] == 'task' and e['kind'] == 'blok']
+    return [e['tests'][0] for e in rows if e['type'] == 'task' and e['kind'] == 'blok' and not e.get('decide')]
 
 
 def summary():

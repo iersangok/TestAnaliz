@@ -1288,13 +1288,14 @@ FEEDBACK_CHARS = 4000       # ekranda gosterilen geri gonderme nedeni
 
 def escalate_test(card, test, cfg, feedback='', source='block_controller',
                   max_repairs=2, occurrence=None, key=None, eid=None,
-                  finding_ids=None):
+                  finding_ids=None, confirmed=False):
     """Blok Denetleyici veya dis tetikleyici: var olan sonucu thinking ACIK turla ilerlet.
 
     Tur 1 sonrasi cagrilirsa: tur 2 (thinking acik) -> verifier hata bulursa
     tur 3 (thinking acik) -> sonra mevcut davranisla durur (max 2 onarim).
     Blok Denetleyici'nin kendi hakki vardir: onarim turlari harcanmis olsa bile bir tur
     acilir. Ayni test en cok MAX_ESCALATIONS kez geri gonderilir; sonrasi ertelenir.
+    confirmed: son kontrolun bulgusunu blok kontrolcu onayladi; verifier da gorur.
     """
     rk = str(key or test)
     rp = os.path.join(RESULTS, str(card), '%s.json' % rk)
@@ -1334,6 +1335,8 @@ def escalate_test(card, test, cfg, feedback='', source='block_controller',
                 'feedback': (feedback or '')[:FEEDBACK_CHARS]}
         if eid:
             trec['eid'] = str(eid)
+        if confirmed:
+            trec['confirmed'] = True
         if finding_ids:
             trec['finding_ids'] = [str(x) for x in finding_ids]
         trig.append(trec)
@@ -1349,7 +1352,7 @@ def escalate_test(card, test, cfg, feedback='', source='block_controller',
         analysis, cc, ledger, det, ver, rounds, det_fp = _repair_loop(
             card, test, occurrence, cfg, analysis, cc, ledger, det, ver,
             rounds, max_repairs, first_feedback=fb, on_round=_on_round,
-            det_fp=det_fp, asked=feedback if source == 'block_controller' else '')
+            det_fp=det_fp, asked=feedback if source == 'block_controller' or confirmed else '')
     final_incomplete = needs_repair(det, ver) and rounds < max_repairs
     out = _result_obj(card, test, cc, analysis, det, ver, rounds, ledger,
                       incomplete=final_incomplete, triggers=trig, det_fp=det_fp,
@@ -1697,6 +1700,8 @@ def render(card, syn, results, validation=None, note=''):
         for k, name in (('edit', 'düzenlendi'), ('approved', 'onaylandı')):
             if res.get(k):
                 lines.append('**Elle %s:** %s' % (name, res[k].get('at')))
+        if res.get('review_source'):
+            lines.append('**Bulgunun kaynağı:** %s.' % res['review_source'])
         for why in res.get('review_reasons') or []:
             lines.append('**%s:** %s' % ('Onaya rağmen duran itiraz' if res.get('approved') else 'İnceleme gerekli', op(why)))
         lines.append('')

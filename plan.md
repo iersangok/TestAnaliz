@@ -333,7 +333,10 @@ aktarım istenmesi; aynı raporun iki kez aktarılması; yarıda kalan aktarım.
 
 ### 8.7 Son kontrol bulgusu önce blok kontrolcüye gider
 
-**Durum:** Akış kararlaştırıldı (30 Aralık 2026), kodlanmadı; kodlama için ayrıca onay alınacak.
+**Durum:** Kodlandı (`agent/verdicts.py`, `final_control.review`), gerçek modelle denenmedi. `main`'e alınıp alınmayacağına
+Ersan karar verecek. `.env` içinde `FINAL_VIA_BLOCK=0` eski akışa (bulgu doğrudan analiste) döndürür. Blok kontrolcünün kabul,
+ret ve kanıt yetersiz sayıları raporda (`final_control.verdicts`) ve `son_kontrol_ozeti.txt` dosyasında durur; hiç reddetmiyorsa
+adım kaldırılabilir.
 
 **Neden:** Son kontrol metnin tamamını okur ama şemaya bakamaz ve cihaz durumunu ayrı bilgi olarak
 almaz. Bulgusu bugün doğrudan analiste "zorunlu düzeltme" olarak gider. Dummy kartın bir koşusunda aynı

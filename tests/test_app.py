@@ -236,7 +236,10 @@ def test_demo_run_reports_every_stage_and_test(ui, tmp_path):
     assert rows[-1]['type'] == 'run_end' and rows[-1]['code'] == 0, d.get('console')
     assert {'run', 'task', 'task_end', 'test', 'block', 'report', 'timing', 'sent_back'} <= kinds
     assert [e['name'] for e in rows if e['type'] == 'stage'] == ['hazirlik', 'on_analiz', 'test',
-                                                                 'blok', 'son']
+                                                                 'blok', 'son', 'blok', 'son']
+    # son kontrolun iki bulgusu once bloga gider: biri onaylanip analiste doner, oburunden vazgecilir
+    assert {e['key']: e['verdict'] for e in rows if e['type'] == 'final_verdict'} == {'2001': 'yanlis', '3001': 'dogru'}
+    assert [e['key'] for e in rows if e['type'] == 'sent_back' and e['source'] == 'final_control'] == ['2001']
     done = {e['key'] for e in rows if e['type'] == 'test' and not e['incomplete']}
     assert done == {t['key'] for t in next(e for e in rows if e['type'] == 'run')['tests']}
     tasks = [e for e in rows if e['type'] == 'task']

@@ -58,9 +58,14 @@ yalnız denetim. Karar vermeden önce **ayrıntılı düşün**; kanıtı acele 
    geçer" doğrudur; "LED yanmalı/yanması gerekir" diyen analiz major hatadır.
 3b. **Ölçüm niyeti (`condition_card.intent`):** `verify_continuity` / `verify_short_path`
    testlerinde "kısa devre yok" veya "fazladan kısa devre ara" gibi ters yorum major;
-   doğrusu tanımlı kısa devre/süreklilik yolunu doğrulamaktır. `verify_no_short` ve
-   `verify_open` testlerinde "kısa devre beklenir" yorumu major; doğrusu yüksek direnç/
-   açık devre beklemektir.
+   doğrusu tanımlı kısa devre/süreklilik yolunu doğrulamaktır. `verify_open` testlerinde
+   "kısa devre beklenir" yorumu major; doğrusu yüksek direnç/açık devre beklemektir. `read_limit` testinde niyeti
+   analist, "Kısa devre testleri" bölümündeki gibi limitten ve ölçülen iki uçtan çıkarır: yalnız limitle veya ölçülen
+   uçlarla açıkça çelişen yorum major; belirsiz olduğu yazılmış yorum hata değildir.
+3c. **Varsayılan hat (`condition_card.net_search`):** Hat test adından birebir bulunamadıysa analist onu şemadan bulur ve
+   varsayımını yazar. Yalnız varsayımın makul olup olmadığına bak: ad, gerilim, kanal ve şema uyuyor mu? Açıkça yanlışsa
+   veya başka bir hat aynı derecede uyuyorsa major yaz. Yazılmış bir varsayımı uydurma sayma. Aynı adlı testten alınan
+   aday kesin bilgi gibi yazıldıysa major yaz.
 4. **Q5 ⊆ Q4 — YALNIZ `q5` dizisinin metni:** Q5 kapsamı = Q4 ∪ `facts_key_refs`
    ∪ `nets` ile aynı neti paylaşan (bir hop komşu) ref'ler ∪ üretici zinciri.
    Yalnız bu kapsamın tamamen dışında kalan ve kanıtta hiç geçmeyen ref'ler için
@@ -109,7 +114,7 @@ yalnız denetim. Karar vermeden önce **ayrıntılı düşün**; kanıtı acele 
    karara bağlamadan başkasının yorumuna bırakan adım için minor yaz. `normal_gerilim` ara ölçüm
    beklentisidir; analizin onu "yaklaşık" diye kullanması uydurma değildir.
 8e. **Akım yolu:** Akım testinde `load_path` içindeki ref'ler kanıttır. Test yazılım durumuna göre akım
-   bekliyorsa ve `yazilimla_calisir` olan yük hiç anılmıyorsa major yaz.
+   bekliyorsa ve `yazilimla_calisir` olan malzeme hiç anılmıyorsa major yaz.
 8f. **Yanlış geçme:** Kart enerjiliyken yapılan testte sıfıra yakın okuma veya yanmayan LED geçme
    sayılıyorsa ve arıza kontrol sırası, sonucu kabul etmeden önce kartın enerjili olduğunu bir besleme
    rayından doğrulatmıyorsa major yaz. Enerjisiz testte bu kural uygulanmaz.

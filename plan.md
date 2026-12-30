@@ -121,8 +121,8 @@ model susunca orada da istek baştan gönderilir.
 
 ### 8.2 Kalabalık grupları eşit bloklara bölme
 
-**Durum:** Kararlaştırıldı, kodlanmadı. **Zamanı:** 29 Aralık 2026, iç hatta süren koşu
-bitince ve yeni karta geçmeden önce.
+**Durum:** Kodlandı (30 Aralık 2026, `block_controller.split`), 8.11 ile aynı PR'da. `main`'e alma zamanına Ersan
+karar verir.
 
 **Bugün:** Blok denetleyici bir grubu sırayla 15'erli böler, artan testler küçük bir son
 blokta kalır.
@@ -485,8 +485,11 @@ testler arasındaki çelişkiyi kaçırabilir. Açık mı kapalı mı kalacağı
 
 ### 8.11 Ölçülen hat, kısa devre niyeti ve hattan beslenen malzemeler
 
-**Durum:** Kararlaştırıldı (30 Aralık 2026), kodlanmadı. **Zamanı:** Süren kart koşusu bitince, 8.2 ile birlikte ve
-tek grup olarak.
+**Durum:** Kodlandı (30 Aralık 2026), 8.2 ile aynı PR'da. `main`'e alma zamanına Ersan karar verir. Gerçek modelle
+henüz denenmedi (aşağıda 4. adım). Aşağıdaki "Bugün" bölümleri değişiklikten önceki hâli anlatır.
+
+**Ölçülen yenileme:** Eski sürümle biten bir kart yeni sürümle açılınca dummy 90000002'de 47 testin 30'u, 90000001'de
+10 testin 6'sı yeniden analiz edilir (grup başlıkları dahil).
 
 **Neden birlikte ve koşu arasında:** Dördü de ajana giden kanıtı değiştirir. Kanıtı değişen testin kayıtlı analizi
 eskir ve yeniden yapılır. Yalnız D'deki malzeme listesinin dolması bile dummy 90000002'de 38 testin 22'sini,

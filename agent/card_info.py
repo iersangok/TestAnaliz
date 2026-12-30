@@ -129,6 +129,37 @@ def facts(card, key='', body=None):
     return out
 
 
+_BETWEEN = re.compile(r'(?<!\w)([A-Za-z]{1,4}\d{1,5}[A-Za-z]?)(?!\w)')
+_MEASURED = re.compile(r'(?<!\w)[oö]l[cç](?:[uü]len|[uü]m)\s+(?:hat|a[gğ]|net|nokta|sinyal)', re.I)
+
+
+def shared_nets(card, refs):
+    """Malzemelerin ortak hatlari; toprak yalniz baska ortak hat yoksa."""
+    comp = evidence.card_obj(card).comp
+    sets = [{n for n in ((comp.get(r) or {}).get('pins') or {}).values() if n} for r in refs]
+    both = sorted(set.intersection(*sets)) if len(sets) > 1 else []
+    return [n for n in both if not evidence._is_ground_net(n)] or both
+
+
+def told_nets(card, key):
+    """Muhendisin bu test icin yazdigi olculen hat: (hatlar, kesin mi). "Olculen hat U5 ile R108 arasindaki hattir"
+    cumlesinde iki malzemenin ortak hatti alinir; boylece adsiz hattin ($N65...) adini bilmek gerekmez."""
+    body = text(card, key) if key else ''
+    known = {str(r).upper(): r for r in evidence.card_obj(card).comp} if body else {}
+    best, sure = [], False
+    for part in re.split(r'(?<=[.;!?])\s+|\n+', body):
+        if re.search(r'(?<!\w)(?:de[gğ]il|yanl[iı][sş])', part, re.I):
+            continue
+        refs = list(dict.fromkeys(known[m.upper()] for m in _BETWEEN.findall(part) if m.upper() in known))
+        named = [n for n in facts(card, body=part)['nets'] if re.search(r'(?<![\w+\-])%s(?!\w)' % re.escape(str(n).strip('/')), part)]
+        nets = named or shared_nets(card, refs) or (
+            sorted(facts(card, body=part)['nets']) if re.search(r'(?<!\w)[A-Za-z]{1,4}\d{1,5}[.:]\w', part) else [])
+        if nets and _MEASURED.search(part):
+            return nets, True
+        best = best or nets
+    return best, sure
+
+
 HEAD = '''KARTA OZEL BILGILER (kart test tasarim muhendisi yazdi; bu kartin gercek durumudur):
 %s
 '''
@@ -161,6 +192,10 @@ def prompt(card, keys=()):
     # tek testte anahtar yazilmaz: ajan ic anahtari yorum metnine tasimasin
     notes = list(tests.values()) if len(keys) == 1 else [
         json.dumps({'key': k, 'bilgi': v}, ensure_ascii=False) for k, v in tests.items()]
+    for k in tests:
+        nets = told_nets(card, k)[0]
+        if nets:
+            rows.append(json.dumps({**({'key': k} if len(keys) > 1 else {}), 'teste ozel bilgide anlatilan hat': nets}, ensure_ascii=False))
     return ((HEAD % body if body else '') + (TEST_HEAD % '\n'.join(notes) if notes else '') + RULES
             + ('Bilgide gecen malzemelerin sematikteki baglantilari:\n%s\n' % '\n'.join(rows) if rows else '')
             + '\n')

@@ -644,6 +644,56 @@ def component_context(card, ref):
     }
 
 
+_VOLT_RE = re.compile(r'(\d+)(?:[.,](\d+)V?|V(\d*))')
+_RAIL_PREFIX = re.compile(r'^(?:PWR_|VCC_?|VDD_?|V_|P(?=\d))?\+?')
+
+
+def _volts(text):
+    """Yazi yalniz bir gerilim adiysa (3V3, +3.3V, PWR_5V) '3.3' gibi degeri, degilse ''."""
+    m = _VOLT_RE.fullmatch(_RAIL_PREFIX.sub('', str(text or '').strip('/').upper(), count=1))
+    return ('%s.%s' % (m.group(1), m.group(2) or m.group(3) or '0')).rstrip('0').rstrip('.') if m else ''
+
+
+def rails_by_voltage(card, text):
+    """Metinde gecen gerilim adina uyan hatlar: '3V3 Güç Testi' -> /PWR_3V3."""
+    named = {_volts(t) for t in re.findall(r'(?<![\w.,+\-])\+?\d+(?:[.,]\d+V|V\d*)(?!\w)', str(text or '').upper())} - {''}
+    return [n for n in card_obj(card).nets if _volts(n) in named] if named else []
+
+
+_SIGNAL_RE = re.compile(r'(?<![A-Z0-9_])[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+(?![A-Z0-9_])')
+
+
+def parts_by_role(card, text):
+    """Test adindaki sinyal adi gorev aciklamasinda aynen gecen malzemeler: PWR_LED -> D3."""
+    names = _SIGNAL_RE.findall(str(text or '').upper())
+    return [r for r, comp in card_obj(card).comp.items()
+            if any(_net_re(n).search(str(comp.get('role') or '').upper()) for n in names)]
+
+
+def find_net(card, text, limit=25):
+    """Analistin hat aramasi: hat adi, malzeme adi, degeri ve gorevi icinde arar, butun adaylari doner."""
+    c, raw = card_obj(card), str(text or '').strip()
+    words = [_ascii_up(t) for t in re.split(r'[^\w.+]+|_', raw) if len(t) >= 2]
+    volts = set(rails_by_voltage(card, raw))
+
+    def score(body):
+        return sum(w in _ascii_up(body) for w in words)
+    nets = sorted(((score(n) + 2 * (n in volts), n) for n in c.nets), key=lambda x: (-x[0], len(x[1]), x[1]))
+    parts = sorted(((score('%s %s %s' % (r, p.get('role') or '', p.get('value') or '')), r) for r, p in c.comp.items()),
+                   key=lambda x: (-x[0], x[1]))
+    nets, parts = [n for s, n in nets if s], [r for s, r in parts if s]
+    out = {'input': raw, 'hatlar': [{'net': n, 'uyeler': ['%s.%s' % tuple(m[:2]) for m in (c.nets[n] or [])[:6]],
+                                     'uye_sayisi': len(c.nets[n] or [])} for n in nets[:limit]],
+           'malzemeler': [{'ref': r, 'tip': c.comp[r].get('type'), 'gorev': (c.comp[r].get('role') or '')[:160],
+                           'bacaklar': dict(list((c.comp[r].get('pins') or {}).items())[:12])} for r in parts[:limit]]}
+    more = {k: len(v) - limit for k, v in (('hat', nets), ('malzeme', parts)) if len(v) > limit}
+    if more:
+        out['gosterilmeyen'] = more
+    if not nets:
+        out['butun_hatlar'] = sorted(c.nets)[:200]
+    return out
+
+
 def resolve_net_name(card, label):
     """Etiket -> gercek net adi (tam/bassiz/harf-duyarsiz + kart alias)."""
     c = card_obj(card)
@@ -666,7 +716,12 @@ def resolve_net_name(card, label):
     target = amap.get(raw.upper()) or amap.get(bare)
     if target and target in c.nets:
         return target, [target]
-    toks = [t for t in re.split(r'[^A-Za-z0-9]+', bare) if len(t) >= 3]
+    volts = _volts(bare)
+    if volts:       # 5V, 3.3V: kisa ad da aranir, PWR_5V ile /5V ayni sayilir
+        same = [n for n in c.nets if _volts(n) == volts]
+        if len(same) == 1:
+            return same[0], same
+    toks = [t for t in re.split(r'[^A-Za-z0-9.]+', bare) if len(t) >= 3 or _VOLT_RE.fullmatch(t)]
     scored = []
     if toks:
         for n in c.nets:
@@ -676,29 +731,30 @@ def resolve_net_name(card, label):
                 scored.append((score, n))
         scored.sort(key=lambda x: (-x[0], len(x[1])))
     out = [n for _s, n in scored[:10]]
-    if scored and scored[0][0] >= max(1, len(toks)):
+    # esit uyan baska hat varsa secim yapilmaz, adaylar doner
+    if scored and scored[0][0] >= max(1, len(toks)) and (len(scored) == 1 or scored[1][0] < scored[0][0]):
         return scored[0][1], out
     return None, out
 
 
 def intent_of(step, facts, seq):
-    """Testin olcum niyeti; direnc limiti her zaman ohm'a cevrilerek yorumlanir."""
+    """Testin olcum niyeti. Alt siniri 0'dan buyuk kisa devre testinde, ya da adi limitle celisen testte niyet
+    addan ve sabit bir ohm sinirindan secilmez: 'read_limit' ajana limiti ve olculen iki ucu okutur (_ortak.md)."""
     d = _ascii_up(_desc(step))
     s = _ascii_up(seq or '')
+    unit = facts.get('unit')
+    ohm = not unit or (limits.unit_info(unit) or {}).get('base') == 'ohm'
+    lo, hi = (limits.to_base(facts.get(k), unit) if ohm else None for k in ('lo', 'hi'))
     if 'ACIK DEVRE' in d:
-        return 'verify_open'
+        return 'read_limit' if hi is not None and not lo else 'verify_open'
     if 'SUREKLILIK' in d or 'SUREKLILIK' in s:
-        return 'verify_continuity'
+        return 'verify_continuity' if ohm else 'measure'
     if 'KISA DEVRE' in d or ('KISA DEVRE' in s and ('HAT' in d or ' -- ' in d)):
-        info = limits.unit_info(facts.get('unit'))
-        if (info and info['base'] == 'ohm') or not facts.get('unit'):
-            lo = limits.to_base(facts.get('lo'), facts.get('unit'))
-            hi = limits.to_base(facts.get('hi'), facts.get('unit'))
-            if lo is not None and (lo >= 100 or (lo > 0 and (hi is None or hi >= 1000))):
-                return 'verify_no_short'
+        if lo:
+            return 'read_limit'
         if 'ROLE' in d or 'RELE' in d or 'RELAY' in d:
             return 'verify_short_path'
-        return 'verify_continuity'
+        return 'verify_continuity' if ohm else 'measure'
     return 'measure'
 
 
@@ -872,6 +928,22 @@ def neighbor_nets(card, step, nets):
     return extra
 
 
+FED_MAX = 40
+_REF_RE = re.compile(r'(?<![A-Za-z0-9_.])([A-Z]{1,4}\d{1,5})(?![A-Za-z0-9])')
+
+
+def fed_parts(c, net):
+    """Hattan beslenen malzemeler. Ferrit gibi bir elemanla bagli hattan beslenen, o hattin adiyla yazilir; hatti
+    ureten malzeme listeye girmez."""
+    out = []
+    for n in [net] + sorted(c.kople.get(net, ())):
+        makers = set(_REF_RE.findall(str((c.ptree.get(n) or {}).get('source') or '')))
+        for ref, pins in sorted((c.railpins.get(n) or {}).items()):
+            if (c.comp.get(ref) or {}).get('pop') and not c.is_tp(ref) and ref not in makers:
+                out.append({'ref': ref, 'pinler': sorted(pins), 'hat': n})
+    return out
+
+
 def power_context(card, nets):
     c = card_obj(card)
     out = []
@@ -882,18 +954,16 @@ def power_context(card, nets):
     for net in targets:
         pt = c.ptree.get(net)
         rail = c.rails.get(net)
-        loads = []
-        try:
-            loads = c.rail_loads(net)[:20]
-        except Exception:
-            loads = []
+        fed = fed_parts(c, net)
         out.append({
             'rail': net,
             'primary': net in nets,
             'power_tree': pt,
             'verified_rail': ({k: rail.get(k) for k in ('type', 'nominal_voltage', 'ic_count', 'warning')}
                               if rail else None),
-            'loads': loads,
+            # beslenen yoksa kanit eskisiyle ayni kalir; o testlerin kayitli analizi bosuna yenilenmez
+            **({'beslenenler': fed[:FED_MAX]} if fed else {'loads': []}),
+            **({'beslenen_gosterilmeyen': len(fed) - FED_MAX} if len(fed) > FED_MAX else {}),
             'related': related_context(card, net),
             'context': net_context(card, net, limit=(70 if net in nets else 40)),
         })
@@ -1593,6 +1663,68 @@ def input_fingerprint(cc):
                                      default=str).encode('utf-8')).hexdigest()[:16]
 
 
+def measured_nets(card, step, seq, tps, measures):
+    """Olculen hatlar ve, hat addan bulunamadiysa, aramanin sonucu: (nets, search).
+
+    search.durum: 'kullanici' ve 'benzer_ad' bulunan hattin kaynagidir; 'malzeme' hat yerine malzemesi bilinen
+    testtir (LED); 'bulunamadi' hatti analistin arayacagini soyler. Kopyalanan veya kesinlesmeyen hat nets'e girmez,
+    aday olarak yazilir. Hat addan bulunduysa search bostur ve kanit degismez."""
+    import card_info         # evidence'i kullanir; dongusel import olmasin
+    nets, text = infer_nets(card, step, seq), '%s %s' % (_desc(step), seq)
+    own = [n for n in nets if not _is_ground_net(n)]
+    told, sure = card_info.told_nets(card, occurrence_key(card, step))
+    if told and (sure or not own and len(told) == 1):
+        return told + [n for n in nets if _is_ground_net(n)], {'durum': 'kullanici'}
+    if own or not measures:
+        return nets, {}
+    rows = [{'net': n, 'kaynak': 'kullanicinin yazdigi bilgide geciyor'} for n in told]
+    volts = rails_by_voltage(card, text)
+    if len(volts) == 1 and not told:
+        return volts + nets, {'durum': 'benzer_ad', 'not': 'Test adindaki gerilime uyan tek hat %s; ad birebir ayni degil, '
+                              'varsayimi analizde yaz.' % volts[0]}
+    rows += [{'net': n, 'kaynak': 'test adindaki gerilime uyuyor'} for n in volts if n not in told]
+    if any(t.get('net') for t in tps):
+        return nets, {}
+    refs = [r for r in _REF_RE.findall(_desc(step)) if r in card_obj(card).comp]
+    parts = [] if refs else parts_by_role(card, _desc(step))
+    if (refs or parts) and not rows:
+        return nets, {'durum': 'malzeme', 'malzemeler': refs or parts}
+    rows += same_name_nets(card, step)
+    return nets, {'durum': 'bulunamadi', **({'adaylar': rows} if rows else {}), **({'malzemeler': refs or parts} if refs or parts else {})}
+
+
+def same_name_nets(card, step):
+    """Ayni adli testlerin hatlari, yalniz aday olarak: kanal ve limit farki da yazilir."""
+    name, out, chan = _ascii_up(_desc(step)).strip(), [], _seq(step)
+    limit = limit_text(parse_limit(step, numeric_sibling(card, step)))
+    for s in full_steps(card) if name else []:
+        if s is step or not (s.get('is_numbered') and s.get('step_id')) or _ascii_up(_desc(s)).strip() != name:
+            continue
+        lim = limit_text(parse_limit(s, numeric_sibling(card, s)))
+        for n in infer_nets(card, s, _seq(s)):
+            if _is_ground_net(n) or any(x['net'] == n for x in out):
+                continue
+            diff = [w for w, a, b in (('sekansi', chan, _seq(s)), ('limiti', limit, lim)) if a != b]
+            out.append({'net': n, 'kaynak': 'ayni adli %s numarali testten alindi, dogrulanmadi%s' % (
+                s.get('step_id'), '; o testin %s farkli' % ' ve '.join(diff) if diff else '')})
+    return out[:6]
+
+
+def adopt_net(cc, net):
+    """Kural kontrolleri ve verifier icin: analistin buldugu hat olculen hat sayilir. Kayittaki kanit degismez."""
+    card, out = cc['card'], dict(cc)
+    nets = [net] + [n for n in cc.get('nets') or [] if n != net]
+    out.update(nets=nets, namesake_refs=sorted(rail_namesake_refs(card, nets)), power=power_context(card, nets),
+               schematic_hints=schematic_hints(card, nets))
+    out['facts_key_refs'] = list(dict.fromkeys((cc.get('facts_key_refs') or []) + [
+        r['ref'] for r in net_context(card, net, limit=60)['members']]))[:60]
+    if cc.get('mode') == 'unpowered_resistance':
+        out['short_nodes'] = short_nodes(card, nets)
+    if cc.get('mode') == 'current':
+        out['load_path'] = load_path(card, nets)
+    return out
+
+
 def condition_card(card, test, occurrence=None):
     import device_state      # evidence'i kullanir; dongusel import olmasin
     step, occ = pick_occurrence(card, test, occurrence)
@@ -1604,25 +1736,10 @@ def condition_card(card, test, occurrence=None):
     mode = mode_of(test, step, seq)
     ds = str(((step.get('ayarlar') or {}).get('veri_kaynagi')) or '').upper()
     led_off = ('BUTTONSTATUS == 2' in ds) and ('LED' in _desc(step).upper())
-    nets = infer_nets(card, step, seq)
-    if not nets:
-        # Ayni kartta ayni aciklamali kardes test varsa onun netlerini devral
-        # (or. 'PS1 Gerilim Testi': 00300100 -> /PWR_IN,/PWR_RTN; 00830100 bos kalmasin).
-        d0 = _ascii_up(_desc(step)).strip()
-        if d0:
-            for s2 in full_steps(card):
-                if not (s2.get('is_numbered') and s2.get('step_id')):
-                    continue
-                if str(s2.get('step_id')) == str(test) and s2 is step:
-                    continue
-                if _ascii_up(_desc(s2)).strip() != d0:
-                    continue
-                n2 = infer_nets(card, s2, _seq(s2))
-                if n2:
-                    nets = list(n2)
-                    break
-    measured_extra = []
     tps = test_point_context(card, step)
+    container = bool(is_container_step(card, step))
+    nets, search = measured_nets(card, step, seq, tps, not container and (mode != 'other' or bool(limit_text(facts))))
+    measured_extra = []
     for t in tps:
         n = t.get('net')
         if n and n not in nets:
@@ -1638,6 +1755,9 @@ def condition_card(card, test, occurrence=None):
     # ray adini tasiyan aktif entegreler
     namesake = sorted(rail_namesake_refs(card, nets))
     for ref in namesake:
+        if ref not in key_refs:
+            key_refs.append(ref)
+    for ref in search.get('malzemeler') or []:
         if ref not in key_refs:
             key_refs.append(ref)
     # test adinda gecen ref'ler (or. 'U1 VREF_2V5 Cikis Testi') + bir hop komsulari
@@ -1723,7 +1843,7 @@ def condition_card(card, test, occurrence=None):
     occ_block = {
         'sequence': seq, 'order': step.get('order'), 'description': _desc(step),
         'aciklama': step.get('aciklama_metni'),
-        'is_container': bool(is_container_step(card, step)),
+        'is_container': container,
         'distinct_occurrences': len(occurrence_keys_by_step(card, test)),
         'all': [{'sequence': _seq(s), 'order': s.get('order'), 'description': _desc(s),
                  'is_container': bool(is_container_step(card, s)),
@@ -1781,6 +1901,7 @@ def condition_card(card, test, occurrence=None):
                           'limit': numeric.get('limit')} if numeric else None),
         'instrument': instrument_of(card, step, numeric),
         'nets': nets,
+        **({'net_search': search} if search else {}),
         'measured_nets': measured_extra,
         'measured_node': (tps[0].get('net') if tps else None),
         'test_points': tps,

@@ -68,8 +68,14 @@ Girdi dosyalarını okur ve her test için `condition_card` üretir:
   limit, birim, mod (`voltage`, `current`, `unpowered_resistance`, `monitor`,
   `threshold_sweep`, `led`, `temp`, `hv`...) belirlenir; çelişki ve sembolik limit
   işaretlenir.
-- **Ölçüm niyeti:** `verify_open`, `verify_no_short`, `verify_continuity`,
-  `verify_short_path`, `measure`.
+- **Ölçüm niyeti:** `verify_open`, `read_limit`, `verify_continuity`,
+  `verify_short_path`, `measure`. `read_limit`, niyeti ajanın limitten ve ölçülen iki uçtan çıkaracağını
+  söyler; kural bütün ajanlara `_ortak.md` ile gider.
+- **Ölçülen hat (`net_search`):** hat test adında aynen yoksa gerilim adı da aranır ("3V3 Güç Testi" ->
+  `/PWR_3V3`). O da olmazsa analist `find_net` ile arar ve varsayımını yazar (`measured_net`); aynı adlı testin hattı
+  yalnız doğrulanmamış adaydır. Analist de bulamazsa `net_missing` yazar: verifier çağrılmaz, tur açılmaz, test
+  raporda `analiz_edilemedi` olur ve kullanıcıdan bilgi bekler. Blok ve son kontrol bu testi okumaz.
+- **Hattan beslenenler (`power[].beslenenler`):** her malzeme gerçekte beslendiği hatla yazılır; hattı üreten girmez.
 - **Bağlam paketi (`context_pack`):** `sequence_prior`, `setup_cleanup`,
   `preconditions`, `state_actions` (firmware/configure/LED/güç-role, relation=before/after),
   `prior_tests` (aynı net > ilişkili net > aynı sekans > aynı üst grup).
@@ -156,7 +162,7 @@ yönlendirmedir.
 
 1. **Aile çıkarımı:** `occurrence_specs` üzerinden `sekans_adi` → occurrence anahtarları
    gruplanır; yalnız sonucu olan testler işlenir.
-2. **Parçalama:** aileler `CHUNK=15`'lik parçalara bölünür; `TEST_WORKERS` kanalında paralel
+2. **Parçalama:** aileler en çok `CHUNK=15` testlik eşit parçalara bölünür (34 test: 12, 11, 11); `TEST_WORKERS` kanalında paralel
    denetlenir. Sonuçlar `output/agent/block_controller/` altında
    `block_controller_<kart>_<aile>_<nn>.json` olarak tutulur.
    Eski `output/agent/layer_e/layer_e_*.json` dosyaları okunup yeni bulgu modeline
@@ -466,6 +472,7 @@ internet gerekmez; uygulama yalnız bu bilgisayardan açılır.
   |---|---|
   | Hatalı, duraksayan | Yeniden başlat, Bilgi ekle |
   | İncele | Yeniden başlat, Bilgi ekle; rapor yazılınca Düzenle ve Onayla |
+  | Hat yok (mor ünlem) | Bilgi ekle (mavi), Yeniden başlat. Pencerede neyin eksik olduğu yazar; ör. "Ölçülen hat U5 ile R108 arasındaki hattır" yazılıp yeniden başlatılır. Rapor aktarılamaz, JSON ve Markdown indirilebilir |
   | Onaylı | Bilgi ekle; rapor yazılınca Düzenle. Ana model veya özel bilgi değiştiyse yeni modelle / yeni bilgiyle yeniden başlat |
 
 - **Düzenle:** bölümlerin metni değiştirilir, yapı (`q1`-`q6`) aynı kalır. Kaydedince verifier, blok kontrol ve son

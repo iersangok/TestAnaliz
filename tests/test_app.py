@@ -640,4 +640,4 @@ def test_results_open_before_the_first_report(ui):
     assert ui('/api/report?card=90000001&demo=1')[0] == 404
     _follow(ui, rid)
     os.remove(server._report('90000001', True))
-    assert ui('/api/report?card=90000001&demo=1')[1]['counts'] == {'tests': 10, 'needs_review': 0, 'missing': 0}
+    assert ui('/api/report?card=90000001&demo=1')[1]['counts'] == {'tests': 10, 'needs_review': 0, 'no_net': 0, 'missing': 0}

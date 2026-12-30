@@ -96,7 +96,7 @@ def test_block_finding_based_on_neighbor_is_dropped(model, data):
     for i in range(20):
         agentic.run_test(CARD, str(100 + i), str(100 + i), {})
     n = model.count('analist')
-    model.findings = [{'test': '103', 'severity': 'major', 'issue': '116 testindeki malzeme eksik', 'correction': 'ekle'}]
+    model.findings = [{'test': '103', 'severity': 'major', 'issue': '111 testindeki malzeme eksik', 'correction': 'ekle'}]
     s = block_controller.audit_card(CARD, {}, workers=1)
     assert model.count('analist') == n and s['counts']['findings'] == 0
     model.findings = [{'test': '103', 'severity': 'major', 'issue': '102 testiyle çelişiyor', 'correction': 'düzelt'}]

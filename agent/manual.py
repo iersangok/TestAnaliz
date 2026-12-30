@@ -69,6 +69,8 @@ def apply(card, key, action, fields=None):
     res, now = agentic._read_result(card, key), time.strftime('%Y-%m-%d %H:%M:%S')
     if not res or (res.get('analysis') or {}).get('error'):
         raise ValueError('Bu testin sonucu yok.')
+    if (res.get('verifier') or {}).get('net_missing') and action in ('edit', 'approve'):
+        raise ValueError('Bu testin ölçülen hattı bulunamadı; önce “Bilgi ekle” ile yazıp yeniden başlatın.')
     if action == 'edit':
         new = merge(res['analysis'], fields)
         first = (res.get('edit') or {}).get('original') or {k: res.get(k) for k in KEPT}

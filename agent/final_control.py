@@ -32,6 +32,7 @@ import verdicts
 from lanes import Lanes
 
 CHUNK = 20
+NO_NET = 'analiz_edilemedi'     # raporda, olculen hatti bulunamayan testin durumu
 FIELDS = ('q1', 'q2', 'q3', 'q5', 'q6_prev', 'q6_next')
 SOURCE = 'final_control'
 ROUNDS = 2              # bir bulgu blok kontrolcuye en cok kac kez sorulur
@@ -95,6 +96,8 @@ def _review_chunk(card, cfg, idx, results, told=()):
     """told: metni degismemis testlerde daha once karara baglanan bulgular."""
     rows = []
     for r in results:
+        if (r.get('verifier') or {}).get('net_missing'):       # okunacak analiz yok; yeri bolumde kalir ki obur bolumler kaymasin
+            continue
         a, cc = r.get('analysis') or {}, r.get('condition_card') or {}
         rows.append({'key': r.get('occurrence_key'), 'test': r.get('test'),
                      'aciklama': (cc.get('execution_step') or {}).get('description'),
@@ -104,9 +107,11 @@ def _review_chunk(card, cfg, idx, results, told=()):
                      # metin ile sayisal alan celisiyorsa analizdeki ikinci sinir uydurma degildir
                      **({'limit_celiskisi': cc['facts'].get('limit_field')}
                         if (cc.get('facts') or {}).get('conflict') else {}),
-                     'intent': cc.get('intent'), 'nets': cc.get('nets'),
+                     'intent': cc.get('intent'), 'nets': agentic.nets_of(r),
                      'q4': [x.get('ref') for x in a.get('q4') or [] if isinstance(x, dict)],
                      **{k: a.get(k) for k in FIELDS}})
+    if not rows:
+        return {'issues': [], 'edits': []}
     room = runner.Room(agentic._out(cfg))       # obur ajanlarla ayni sinir; kesilirse artar
     with live.task('son', tests=[r['key'] for r in rows], thinking=True) as tk:
         user = card_info.prompt(card, [r['key'] for r in rows]) + 'TESTLER:\n' + json.dumps(rows, ensure_ascii=False) + (
@@ -722,6 +727,8 @@ def handoff(card, program, doc, unaudited=()):
     n, fc, why = doc['counts'], doc['final_control'], []
     if n['missing']:
         why.append('%d test analiz edilmedi.' % n['missing'])
+    if n.get('no_net'):
+        why.append('%d testin ölçülen hattı bulunamadı; teste özel bilgi girin.' % n['no_net'])
     if n['needs_review']:
         why.append('%d test incelenmeli.' % n['needs_review'])
     s = _summary(card)
@@ -741,6 +748,8 @@ def _origin(r, block, final, stale):
     """'incele' olan testte bulgunun kaynagi ve acik kalan son sorun: (kaynak, sorun). Metin su an denetimden
     gecmiyorsa son sorun odur; degilse blok kontrolcunun, sonra son kontrolun acik bulgusu."""
     det, ver = r.get('deterministic_issues'), r.get('verifier') or {}
+    if ver.get('net_missing'):
+        return 'Analist ölçülen hattı bulamadı', ver['issues'][0]['message']
     if agentic.needs_repair(det, ver):
         bad = [i.get('message') for i in (ver.get('issues') or []) + (det or [])
                if isinstance(i, dict) and str(i.get('severity') or '').lower() in ('critical', 'major')]
@@ -825,10 +834,13 @@ def finalize(card, cfg, load, syn=None, validation=None, expected=None, lanes=No
         key, reasons = str(r['occurrence_key']), []
         cc = evidence.condition_card(card, str(r['test']), key)
         stale = agentic.load_cached(card, key, cc) is None
+        gone = (r.get('verifier') or {}).get('net_missing')
         if stale:
             reasons.append('Girdi değişmiş; analiz güncel değil.')
         if r.get('incomplete') and not ai:
             reasons.append('Analiz yarım kaldı; düzeltme turu bitmedi.')
+        elif gone:
+            reasons.append(r['verifier']['issues'][0]['message'])
         elif agentic.needs_repair(r.get('deterministic_issues'), r.get('verifier')):
             reasons.append('Denetim bulguları giderilemedi.')
         reasons += ['Blok kontrol: %s' % x.get('issue') for x in blocks.get(key, [])]
@@ -845,11 +857,12 @@ def finalize(card, cfg, load, syn=None, validation=None, expected=None, lanes=No
             'description': (cc.get('execution_step') or {}).get('description'),
             'sequence': (cc.get('occurrence') or {}).get('sequence'),
             'is_group': (cc.get('occurrence') or {}).get('is_container'),
-            'status': 'incele' if open_ else 'onayli', 'review_reasons': reasons,
+            'status': NO_NET if gone else 'incele' if open_ else 'onayli', 'review_reasons': reasons,
+            **({'net_missing': dict(gone, candidates=(cc.get('net_search') or {}).get('adaylar') or [])} if gone else {}),
             'review_source': r['review_source'], 'review_issue': last,
             'final_talk': [_talk(x) for x in mine if x.get('talk')],
             'manual': manual.marks(r), 'input_changed': stale, 'text_version': r.get('edited_at'),
-            'mode': cc.get('mode'), 'intent': cc.get('intent'), 'nets': cc.get('nets'),
+            'mode': cc.get('mode'), 'intent': cc.get('intent'), 'nets': agentic.nets_of(r),
             'instrument': (cc.get('instrument') or {}).get('device'),
             'limit': {k: f.get(k) for k in ('limit_text', 'lo', 'hi', 'unit', 'unit_note',
                                             'conflict', 'symbolic')},
@@ -862,7 +875,7 @@ def finalize(card, cfg, load, syn=None, validation=None, expected=None, lanes=No
         'status': 'tamam' if not missing and all(t['status'] == 'onayli' for t in tests)
                   and rec.get('sig') else 'incele',
         'counts': {'tests': len(tests), 'needs_review': sum(t['status'] == 'incele' for t in tests),
-                   'missing': len(missing)},
+                   'no_net': sum(t['status'] == NO_NET for t in tests), 'missing': len(missing)},
         'card_overview': {k: v for k, v in (syn or {}).items() if k != '_meta'},
         'tests': tests, 'missing_tests': missing,
         'final_control': {'reviewed': reviewed, 'unread_tests': unread, 'note': note,

@@ -8,7 +8,7 @@ from conftest import DEMO
 
 EXPECTED = [  # kart, test, mod, niyet, limit, olculen netler, cihaz
     (DEMO, '1001', 'unpowered_resistance', 'verify_open', '100000 - 1000000 ohm', {'/VREF_IN'}, 'DMM_MUX1'),
-    (DEMO, '1002', 'unpowered_resistance', 'verify_no_short', '1000 - 100000 ohm', {'/VREF_2V5', 'GROUND'}, 'DMM_MUX1'),
+    (DEMO, '1002', 'unpowered_resistance', 'read_limit', '1000 - 100000 ohm', {'/VREF_2V5', 'GROUND'}, 'DMM_MUX1'),
     (DEMO, '2001', 'voltage', 'measure', '4.75 - 5.25 V', {'/VREF_IN'}, 'DMM_MUX1'),
     (DEMO, '2002', 'current', 'measure', '0 - 30 mA', {'/VIN'}, 'PS1'),
     (DEMO, '2003', 'voltage', 'measure', '2.49 - 2.51 V', {'/VREF_2V5'}, 'DMM_MUX1'),
@@ -17,7 +17,7 @@ EXPECTED = [  # kart, test, mod, niyet, limit, olculen netler, cihaz
     ('PWR-A', '0100200', 'voltage', 'measure', '-5.1 - -4.9 V', {'-5V'}, 'DMM1'),
     ('PWR-A', '0100300', 'current', 'measure', '< 0.25 A', {'+12V'}, 'PS3'),
     ('PWR-A', '0100400', 'voltage', 'measure', '4.9 - 5.1 V', {'N$7'}, 'DMM1'),
-    ('PWR-A', '0200100', 'unpowered_resistance', 'verify_no_short', '1 - 100 kohm', {'+5V', 'GND'}, 'DMM1'),
+    ('PWR-A', '0200100', 'unpowered_resistance', 'read_limit', '1 - 100 kohm', {'+5V', 'GND'}, 'DMM1'),
     ('PWR-A', '0200200', 'unpowered_resistance', 'verify_continuity', '0 - 50 mohm', set(), 'DMM1'),
     ('DIG-B', '71', 'freq', 'measure', '24.95 - 25.05 MHz', {'CLK_25M'}, 'OSC1'),
     ('DIG-B', '72', 'current', 'measure', '0 - 0.00001 A', {'VCCINT'}, 'DMM1'),

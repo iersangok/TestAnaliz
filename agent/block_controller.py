@@ -246,7 +246,7 @@ def _dossier(card, keys, full=False):
     items = []
     for key in keys:
         d = _read_result(card, key)
-        if d is None:
+        if d is None or (d.get('verifier') or {}).get('net_missing'):      # denetlenecek analiz yok
             continue
         cc = d.get('condition_card') or {}
         a = d.get('analysis') or {}
@@ -298,6 +298,7 @@ def _dossier(card, keys, full=False):
             'mode': cc.get('mode'),
             'intent': cc.get('intent'),
             'measured_nets': cc.get('measured_nets'),
+            **({'nets': agentic.nets_of(d)} if agentic.no_net(cc) else {}),
             'test_points': [(tp.get('ref'), tp.get('net'))
                             for tp in (cc.get('test_points') or [])],
             'q4': q4,
@@ -391,8 +392,9 @@ def audit_chunk(card, fam, keys, cfg, logp=None, changed=(), full=None):
     full: tam metinle mi denetlensin; verilmezse ayardan (BLOCK_FULL_TEXT)."""
     full = evidence.OPTIONS['block_full_text'] if full is None else full
     dossier = _dossier(card, keys, full)
-    if not dossier:
-        return None
+    if not dossier:         # blogun butun testleri hatti bulunamadigi icin analiz edilemediyse okunacak bir sey yoktur
+        return {'family': fam, 'tests': list(keys), 'state_version': STATE_VERSION, 'findings': [], 'family_notes': [],
+                'escalated': [], 'aggregate_skipped': [], 'esc_done': False} if any(_read_result(card, k) for k in keys) else None
     context = _context_text(card, keys, dossier)
     defs, impls, _led = agentic._tools(card)
     defs = [d for d in defs
@@ -755,6 +757,14 @@ def _reusable(card, desc, res, coming=None):
     return not any((_read_result(card, k) or {}).get('input_fingerprint') for k in desc['sub'])
 
 
+def split(keys, size):
+    """En cok size testlik, en az sayida ve esit bloklar: 34 test 12, 11, 11 olur (15, 15, 4 degil)."""
+    n = -(-len(keys) // size)
+    small, more = divmod(len(keys), n) if n else (0, 0)
+    ends = [i * small + min(i, more) for i in range(n + 1)]
+    return [keys[a:b] for a, b in zip(ends, ends[1:])]
+
+
 def _chunk_descs(card, chunk_size, family_filter, only_keys=None, coming=()):
     descs = []
     for fam, keys in families(card).items():
@@ -765,12 +775,12 @@ def _chunk_descs(card, chunk_size, family_filter, only_keys=None, coming=()):
         has = {k for k in keys if k in coming or os.path.exists(_result_path(card, k))}
         # kosudaki bir testin sonucu olmasa da yeri ayrilir: sonucu gelince veya gelmeyince obur bloklar kaymaz
         slots = [k for k in keys if k in has or only_keys is not None and k in only_keys]
-        for i in range(0, len(slots), chunk_size):
-            sub = [k for k in slots[i:i + chunk_size] if k in has]
+        for i, part in enumerate(split(slots, chunk_size)):
+            sub = [k for k in part if k in has]
             if not sub:
                 continue
-            fname = 'block_controller_%s_%s_%02d.json' % (card, _slug(fam), i // chunk_size)
-            lname = 'layer_e_%s_%s_%02d.json' % (card, _slug(fam), i // chunk_size)
+            fname = 'block_controller_%s_%s_%02d.json' % (card, _slug(fam), i)
+            lname = 'layer_e_%s_%s_%02d.json' % (card, _slug(fam), i)
             descs.append({
                 'idx': len(descs), 'fam': fam, 'sub': sub, 'fname': fname,
                 'fpath': os.path.join(OUT, fname),

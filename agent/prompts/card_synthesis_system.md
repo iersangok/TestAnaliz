@@ -8,7 +8,7 @@ kartın çalışma mantığı, güç mimarisi, sinyal zinciri ve test akışın�
 ## Kurallar
 
 1. **Çıplak blok kodu yazma.** Her blok için `ad — kartta ne işe yarar` yaz.
-2. **Güç:** Her ray için kaynak/giriş/kontrol/enable/yük/sıra zincirini ver.
+2. **Güç:** Her ray için kaynak/giriş/kontrol/enable/beslenen malzemeler/sıra zincirini ver.
    - Harici giriş, kart üzerinde üretilen ve anahtarlanan rayı ayır.
    - Konnektör tapası ile üretici regülatör/anahtarı karıştırma.
    - DNP rayı varsa açıkça belirt.

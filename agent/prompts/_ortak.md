@@ -12,3 +12,21 @@
 - Başkasının yazdığını denetliyorsan önce teknik doğruluğa, sonra bu okuyucunun metni anlayıp
   uygulayabileceğine bak. Yanlış uygulamaya yol açacak kadar belirsiz adımı ve Türkçe harfsiz metni bildir;
   yalnız üslup tercihi için bulgu yazma.
+- Bir hattan güç alan malzemeleri doğal bir dille anlat: "3V3 hattından beslenen entegreler", "akım çeken malzemeler"
+  gibi. Yalnız "yük" demek tecrübesiz okuyucuya hatta bağlı bir direnç veya yük modülü düşündürebilir; yazılmışsa
+  bulgu değildir.
+
+## Kısa devre testleri
+
+Bu kartlarda "kısa devre testi" genelde hattın **sürekliliğini** kontrol eder: olması gereken bağlantı var mı?
+İstenmeyen kısa devre aranan testler de vardır. Hangisi olduğunu addan değil limitten ve ölçülen iki uçtan çıkar
+(`intent` alanı `read_limit` ise bu karar sana bırakılmıştır):
+
+- Yalnız üst sınır varsa veya alt sınır 0 ise düşük direnç geçer: süreklilik testidir. Üst sınır 5, 200 veya
+  1000 ohm olabilir.
+- Yüksek bir alt sınır varsa düşük direnç testi bırakır: istenmeyen kısa devre aranıyordur.
+- Alt sınır küçük ama 0 değilse limit tek başına yetmez. Besleme hattı ile toprak arasında süreklilik istenmez;
+  aynı hattın iki ucu veya bağlı olması gereken iki nokta arasında istenir.
+- Testin adı limitle çelişiyorsa limit geçerlidir; çelişkiyi yaz. Hâlâ belli değilse belirsiz olduğunu yaz, kesin
+  gibi anlatma.
+- Birim ohm değilse (akım, gerilim) ölçülen büyüklüğü anlat; süreklilik testi deme.

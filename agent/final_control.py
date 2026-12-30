@@ -6,6 +6,8 @@
    gonderir (test basina en cok bir kez); dil hatasini duzeltir. Sayi, malzeme, ag veya
    olumsuzluk degistiren duzeltme uygulanmaz.
 3. Cikti: agentic_<kart>.json ve .md. Test basina kayitlara dokunulmaz.
+ai=False: hicbir model calismaz, kayitli sonuclarin su anki hali yazilir. Yarida kalan kosunun raporu boyle
+uretilir; son kontrolun okumadigi testler `final_control.unread_tests` ve `note` alanlarinda durur.
 """
 import copy
 import hashlib
@@ -214,12 +216,22 @@ def review(card, results, cfg, lanes=None, old=None, restarts=None):
     return rec
 
 
-def _block_reviews(card):
-    s = block_controller._load_json(os.path.join(
+def _summary(card):
+    return block_controller._load_json(os.path.join(
         block_controller.OUT, 'block_controller_summary_%s.json' % card)) or {}
+
+
+def _unaudited(card, results):
+    """Metni son blok denetiminden sonra yazilan testler: ozetteki bulgular eski metinlerine aittir."""
+    at = _summary(card).get('at') or ''
+    edited = lambda r: time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(r['edited_at'])) if r.get('edited_at') else ''  # noqa: E731
+    return {str(r['occurrence_key']) for r in results if at and max(str(r.get('at') or ''), edited(r)) > at}
+
+
+def _block_reviews(card, skip=()):
     out = {}
-    for fd in s.get('findings') or []:
-        if fd.get('status') in ('deferred_max_rounds', 'user_text', 'failed', 'major_open'):
+    for fd in _summary(card).get('findings') or []:
+        if str(fd.get('occurrence_key')) not in skip and fd.get('status') in ('deferred_max_rounds', 'user_text', 'failed', 'major_open'):
             out.setdefault(str(fd.get('occurrence_key')), []).append(fd.get('issue'))
     return out
 
@@ -233,19 +245,18 @@ def _only_approved(s, doc):
         (s.get('trigger_reconciliation') or {}).get('match'))
 
 
-def handoff(card, program, doc):
+def handoff(card, program, doc, unaudited=()):
     """Rapor Kart Hata Bulma Asistanina aktarilabilir mi? Engeller kullaniciya gosterilir."""
     n, fc, why = doc['counts'], doc['final_control'], []
     if n['missing']:
         why.append('%d test analiz edilmedi.' % n['missing'])
     if n['needs_review']:
         why.append('%d test incelenmeli.' % n['needs_review'])
-    s = block_controller._load_json(os.path.join(
-        block_controller.OUT, 'block_controller_summary_%s.json' % card)) or {}
+    s = _summary(card)
     seen = {k for c in s.get('chunks') or [] for k in c.get('occurrence_keys') or []}
     if s.get('chunk_errors'):
         why.append('Blok kontrolcü %d bloğu denetleyemedi.' % s['chunk_errors'])
-    elif not set(program) - set(doc['missing_tests']) <= seen:
+    elif unaudited or not set(program) - set(doc['missing_tests']) <= seen:
         why.append('Blok kontrolcü bütün testleri denetlemedi.')
     elif s.get('status') != 'complete' and not _only_approved(s, doc):
         why.append('Blok kontrolcünün açık bulgusu var.')
@@ -284,6 +295,17 @@ def finalize(card, cfg, load, syn=None, validation=None, expected=None, lanes=No
             if rec['sig'] == _sig(card, results):
                 break
             old = rec
+        if not ai:          # okunmus bolumlerin bulgulari ve dil duzeltmeleri gecerlidir
+            done = set(old.get('chunk_sigs') or [])
+            keys = {str(r['occurrence_key']) for c in _chunks(card, results)[1] if _sig(card, c) in done for r in c}
+            rec = {k: [x for x in old.get(k) or [] if str(x.get('key')) in keys] for k in ('issues', 'edits')}
+            rec['chunk_sigs'] = sorted(done)
+    reviewed, done = bool(rec.get('sig')) and not rec.get('errors'), set(rec.get('chunk_sigs') or [])
+    unread = [] if reviewed else [str(r['occurrence_key']) for c in _chunks(card, results)[1]
+                                  if _sig(card, c) not in done for r in c]
+    note = '' if reviewed else 'Son kontrol tamamlanmadı%s' % (
+        ': %d testi henüz okumadı.' % len(unread) if unread else '.')
+    unaudited = set() if ai else _unaudited(card, results)
     results = copy.deepcopy(results)
     by_key = {str(r['occurrence_key']): r for r in results}
     applied, rejected = [], []
@@ -296,14 +318,16 @@ def finalize(card, cfg, load, syn=None, validation=None, expected=None, lanes=No
         else:
             _apply(r['analysis'], e)
             applied.append(e)
-    blocks, tests = _block_reviews(card), []
+    blocks, tests = _block_reviews(card, unaudited), []
     for r in results:
         key, reasons = str(r['occurrence_key']), []
         cc = evidence.condition_card(card, str(r['test']), key)
         stale = agentic.load_cached(card, key, cc) is None
         if stale:
             reasons.append('Girdi değişmiş; analiz güncel değil.')
-        if agentic.needs_repair(r.get('deterministic_issues'), r.get('verifier')):
+        if r.get('incomplete') and not ai:
+            reasons.append('Analiz yarım kaldı; düzeltme turu bitmedi.')
+        elif agentic.needs_repair(r.get('deterministic_issues'), r.get('verifier')):
             reasons.append('Denetim bulguları giderilemedi.')
         reasons += ['Blok Denetleyici: %s' % x for x in blocks.get(key, [])]
         reasons += ['Son kontrol: %s' % x['issue'] for x in rec.get('issues') or []
@@ -335,11 +359,11 @@ def finalize(card, cfg, load, syn=None, validation=None, expected=None, lanes=No
                    'missing': len(missing)},
         'card_overview': {k: v for k, v in (syn or {}).items() if k != '_meta'},
         'tests': tests, 'missing_tests': missing,
-        'final_control': {'reviewed': bool(rec.get('sig')) and not rec.get('errors'),
+        'final_control': {'reviewed': reviewed, 'unread_tests': unread, 'note': note,
                           'errors': rec.get('errors') or [], 'issues': rec.get('issues') or [],
                           'applied_edits': applied, 'rejected_edits': rejected}}
-    doc['handoff'] = handoff(card, program, doc)
-    md = agentic.render(card, syn or {}, results, validation)
+    doc['handoff'] = handoff(card, program, doc, unaudited)
+    md = agentic.render(card, syn or {}, results, validation, note)
     path = os.path.join(os.path.dirname(md), 'agentic_%s.json' % card)
     block_controller._save_json(path, doc)
     doc['paths'] = [path, md]

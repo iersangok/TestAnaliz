@@ -87,3 +87,34 @@ def test_handoff_only_when_everything_is_clean(data, counts, summary, reviewed, 
            'final_control': {'reviewed': reviewed}}
     h = fc.handoff('X', ['1', '2'], doc)
     assert h['ready'] is (reason is None) and all(reason in r for r in h['reasons'])
+
+
+def test_unfinished_run_report_keeps_read_sections_and_names_the_unread(model, monkeypatch):
+    monkeypatch.setattr(fc, 'CHUNK', 5)
+    model.final = {'issues': [{'key': '1001', 'issue': 'çelişki'}]}
+    all_tests()
+    res = agentic._read_result(DEMO, '1001')
+    agentic._save_result(DEMO, '1001', dict(res, triggers=[{'source': fc.SOURCE}]), key='1001')    # geri gonderme hakki bitti
+    finish()
+    r = agentic._read_result(DEMO, '3001')
+    agentic._save_result(DEMO, '3001', dict(r, analysis=dict(r['analysis'], q3='Yeni amaç.')), key='3001')
+    n = len(model.calls)
+    d = finish(ai=False)
+    f, t = d['final_control'], {x['test']: x for x in d['tests']}
+    assert len(model.calls) == n and not f['reviewed'] and not d['handoff']['ready']
+    assert '3001' in f['unread_tests'] and '1001' not in f['unread_tests'] and str(len(f['unread_tests'])) in f['note']
+    assert set(t['1001']['review_reasons']) == {'Son kontrol: çelişki'} and t['3001']['analysis']['q3'] == 'Yeni amaç.'
+    assert f['note'] in open(d['paths'][1], encoding='utf-8').read()
+
+
+def test_old_block_finding_does_not_mark_a_rewritten_test(model):
+    all_tests()
+    s = {'at': '2020-01-01 00:00:00', 'status': 'needs_review',
+         'findings': [{'occurrence_key': '2003', 'status': 'deferred_max_rounds', 'issue': 'eski'}],
+         'chunks': [{'occurrence_keys': evidence.execution_order_keys(DEMO)}]}
+    path = block_controller.OUT + '/block_controller_summary_%s.json' % DEMO
+    block_controller._save_json(path, s)
+    d = finish(ai=False)
+    assert d['counts']['needs_review'] == 0 and any('bütün testleri' in x for x in d['handoff']['reasons'])
+    block_controller._save_json(path, dict(s, at='2099-01-01 00:00:00'))
+    assert finish(ai=False)['counts']['needs_review'] == 1

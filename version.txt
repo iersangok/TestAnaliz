@@ -1,4 +1,4 @@
-﻿Son PR: #54
-Main'e alınma: 31.12.2026 00:54 (Türkiye saati)
-Konu: Biçimi bozuk ajan cevabı "sorun yok" sayılmasın
-Commit: acda80b
+﻿Son PR: #55
+Main'e alınma: 31.12.2026 01:16 (Türkiye saati)
+Konu: Plan 8.11: hattı önce analist arar, bulamazsa teste özel bilgi istenir
+Commit: eb7e3e4

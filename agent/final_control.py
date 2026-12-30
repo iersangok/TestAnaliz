@@ -213,6 +213,14 @@ def _record(card, results, save=True):
     return rec
 
 
+def _found(issues, tests):
+    """Ekrana: bu testlerdeki bulgu sayisi ve henuz analiste gonderilmemis bulgular."""
+    keys = {str(k) for k in tests}
+    xs = [x for x in issues or [] if isinstance(x, dict) and str(x.get('key')) in keys and x.get('issue')]
+    return {'found': len(xs), 'issues': [{k: x.get(k) for k in ('key', 'issue', 'correction')}
+                                         for x in xs if not x.get('status')]}
+
+
 def plan(card, results, coming):
     """Son kontrol baslamadan: onceki okumadan hangi bolumler gecerli? coming: metni bu kosuda yazilacak testler.
     Onceki okuma yoksa bos liste."""
@@ -229,7 +237,8 @@ def plan(card, results, coming):
     for c in chunks:
         keys = [str(r['occurrence_key']) for r in c]
         kept = whole or not set(keys) & set(coming) and _sig(card, c) in done
-        out.append({'tests': keys, 'state': 'kayitli' if kept else 'yenilenir'})
+        out.append({'tests': keys, 'state': 'kayitli' if kept else 'yenilenir',
+                    **_found(old.get('issues') if kept else [], keys)})
     return out
 
 
@@ -241,13 +250,16 @@ def review(card, results, cfg, lanes=None, old=None, restarts=None):
     `status` alani olmayan bulgu henuz analiste gonderilmemistir."""
     lanes = lanes or Lanes(4)
     good, chunks = _chunks(card, results)
+    parts = [([str(r.get('occurrence_key')) for r in c], _sig(card, c)) for c in chunks]
     rec, done = {'issues': [], 'edits': [], 'errors': []}, set((old or {}).get('chunk_sigs') or [])
     same, chunks = [c for c in chunks if _sig(card, c) in done], [c for c in chunks if _sig(card, c) not in done]
     keys = {str(r.get('occurrence_key')) for c in same for r in c}
     kept = {k: [x for x in (old or {}).get(k) or [] if str(x.get('key')) in keys] for k in ('issues', 'edits')}
     rec['issues'] = [x for x in kept['issues'] if not x.get('status')]      # okundu, kosu durdugu icin gonderilmedi
     kept['issues'] = [x for x in kept['issues'] if x.get('status')]
-    live.emit('final_chunks', count=len(chunks), kept=len(same))
+    live.emit('final_chunks', count=len(chunks), kept=len(same), chunks=[
+        {'tests': ks, 'state': 'kayitli' if sig in done else 'yenilenir',
+         **_found(old.get('issues') if sig in done else [], ks)} for ks, sig in parts])
     lock, read, texts = threading.Lock(), {}, {str(r.get('occurrence_key')): r for r in good}
 
     def store(issues, edits, unread):
@@ -271,6 +283,8 @@ def review(card, results, cfg, lanes=None, old=None, restarts=None):
                 with lock:
                     read[i] = out
                     store(rec['issues'] + rows(read, 'issues'), rows(read, 'edits'), set(range(len(chunks))) - set(read))
+                live.emit('final_chunk', tests=[str(r.get('occurrence_key')) for r in chunks[i]],
+                          **_found(rows({i: out}, 'issues'), texts))
                 return out
             except live.Aborted:
                 continue
@@ -329,6 +343,7 @@ def review(card, results, cfg, lanes=None, old=None, restarts=None):
                 x.update(status='resolved' if ok else 'needs_review', note=note)
             texts[key] = agentic._read_result(card, key) or r
             store(rec['issues'], rec['edits'], {i for i, out in outs.items() if out.get('error')})
+        live.emit('final_done', key=key, ok=ok, note=note)      # gonderilmeyen testi de ekran bekletmesin
     lanes.map(send, grouped.items())
     for k, xs in kept.items():
         rec[k] += xs

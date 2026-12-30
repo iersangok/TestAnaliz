@@ -72,8 +72,25 @@ def test_only_the_unread_chunk_is_read_and_the_waiting_finding_is_sent(go, model
     first = next(e for e in rows if e['type'] == 'final_chunks')
     assert (first['count'], first['kept']) == (1, 2) and cut['read'][0] == ['3001']
     assert [e['key'] for e in rows if e['type'] == 'sent_back' and e['source'] == 'final_control'] == ['2001']
+    # ekran: geri alinan bolumun bulgusu bastan gorunur, test analiste gidince kapanir
+    waiting = [[x['key'] for x in c['issues']] for c in first['chunks']]
+    assert waiting == [[x['key'] for x in c['issues']] for c in plan['finals']] and sum(waiting, []) == ['2001']
+    assert [(c['state'], c['found']) for c in first['chunks']] == [(c['state'], c['found']) for c in plan['finals']]
+    assert [(e['key'], e['ok']) for e in rows if e['type'] == 'final_done'] == [('2001', True)]
     rep = [e for e in rows if e['type'] == 'report'][-1]
     assert rep['reviewed'] and not rep['errors'] and record()['issues'][0]['status'] == 'resolved'
+
+
+def test_findings_reach_the_screen_before_the_test_is_sent(go, model, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(final_control, 'CHUNK', 2)
+    hook(model, monkeypatch, lambda kind, user: kind != 'son' or setattr(
+        model, 'final', FOUND if '2001' in chunk_of(user) else {'issues': [], 'edits': []}))
+    monkeypatch.setattr(run_agentic.runner, 'load_cfg', lambda: {'test_workers': 1})
+    rows = go(*TESTS, '--no-block-controller')[1]
+    at = lambda type_, **kw: next(i for i, e in enumerate(rows) if e['type'] == type_ and all(e.get(k) == v for k, v in kw.items()))  # noqa: E731
+    got = [e for e in rows if e['type'] == 'final_chunk']
+    assert len(got) == 3 and [(e['found'], [x['key'] for x in e['issues']]) for e in got if e['found']] == [(1, ['2001'])]
+    assert at('final_chunk', found=1) < at('sent_back', key='2001') < at('final_done', key='2001')
 
 
 def test_a_chunk_with_a_changed_test_is_read_again(go, model, cut, tmp_path):  # noqa: F811

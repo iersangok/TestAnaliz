@@ -164,7 +164,36 @@ def lines(path):
                 yield r
 
 
-def from_events(path, new_from):
+def call_heat(out):
+    """Blok cagrilarinin kaydi: [(baslangic, bitis, sicaklik)]. Alani yazmayan surum hep 0 ile soruyordu."""
+    rows = []
+    try:
+        for r in lines(os.path.join(out, 'call_times.jsonl')):
+            if r.get('kind') == 'blok':
+                try:
+                    end = time.mktime(time.strptime(r['at'], '%Y-%m-%d %H:%M:%S'))
+                    rows.append((end - float(r.get('seconds') or 0), end, float(r.get('temperature') or 0)))
+                except (KeyError, TypeError, ValueError):
+                    continue
+    except OSError:
+        pass
+    return rows
+
+
+def heat_of(rows, start, end):
+    """Bu aralikta suren cagrinin sicakligi; ayni anda biten cagrilar farkli sicakliktaysa ve ayirt edilemiyorsa None."""
+    near = sorted((abs(a - start), heat) for a, b, heat in rows if abs(b - end) <= 3)
+    if not near or len({h for d, h in near if d <= near[0][0] + 2}) > 1:
+        return None
+    return near[0][1]
+
+
+def audit_kind(e):
+    """Blok isinin turu: butun blok bastan mi okundu, yalniz degisen testler mi, duzeltme mi kontrol edildi?"""
+    return 'düzeltme' if e.get('recheck') else 'değişen' if e.get('changed') else 'tam'
+
+
+def from_events(path, new_from, heats=()):
     """Kosunun canli olay dosyasi: elle kesilen cevaplarin metni de buradadir."""
     tasks = {}
 
@@ -177,6 +206,7 @@ def from_events(path, new_from):
             return None
         c.pop('seen')
         c.update(end=end, **{k: tk.get(k) for k in ('kind', 'key', 'round', 'source', 'tests', 'thinking', 'tools')})
+        c.update(audit=tk['audit'], task=(path, tk['id']), heat=heat_of(heats, c['t'], tk['t']) if tk['kind'] == 'blok' else None)
         c['version'] = 'yeni' if new_from and c['t'] >= new_from else 'eski'
         return study(c)
     for e in lines(path):
@@ -184,7 +214,7 @@ def from_events(path, new_from):
         done = None
         if kind == 'task':
             tasks[e['id']] = dict({k: e.get(k) for k in ('kind', 'key', 'round', 'source', 'tests', 'thinking')},
-                                  tools=0, t=e.get('t') or 0)
+                                  tools=0, t=e.get('t') or 0, id=e['id'], audit=audit_kind(e))
             continue
         if not tk:
             continue
@@ -237,6 +267,7 @@ def from_work(out):
             think = str(m.get('reasoning') or m.get('reasoning_content') or '')
             args = ''.join(str((c.get('function') or {}).get('arguments') or '') for c in m.get('tool_calls') or [])
             yield study({'think': think, 'answer': str(m.get('content') or '') + args, 'kind': kind, 'tests': tests,
+                         'audit': 'tam', 'heat': None, 'task': (path, r.get('at')),
                          'key': name, 'round': None, 'source': None, 'tools': r.get('round') or 0, 'version': 'v2',
                          'n': (r.get('round') or 0) + 1, 'end': 'sınır' if r.get('finish') == 'length' else 'bitti'})
 
@@ -273,16 +304,31 @@ def top_topics(cs, n=5):
     return ', '.join('%s %%%d' % (name, v) for name, v in tot.most_common(n)) or '-'
 
 
+def audits(calls, say):
+    """Denetimler ture ve sicakliga gore. Sinirda biten: son cevabi da kesik kaldi, sonuc cikmadi."""
+    say('tür       sıcaklık denetim | sınıra çarpan sınırda biten döngü elle/yarım | ort.token en uzun')
+    groups, order = {}, ('tam', 'değişen', 'düzeltme')
+    for c in calls:
+        groups.setdefault((c['audit'], c['heat']), {}).setdefault(c['task'], []).append(c)
+    for (kind, heat), tasks in sorted(groups.items(), key=lambda g: (order.index(g[0][0]), g[0][1] is None, g[0][1] or 0)):
+        ts = list(tasks.values())
+        say('%-9s %-8s %7d | %13d %13d %5d %10d | %9s %7s' % (
+            kind, '?' if heat is None else '%.1f' % heat, len(ts), sum(any(c['end'] == 'sınır' for c in t) for t in ts),
+            sum(t[-1]['end'] == 'sınır' for t in ts), sum(any(c['loop'] for c in t) for t in ts),
+            sum(t[-1]['end'] in ('elle kesildi', 'yarım kaldı') for t in ts),
+            k(med([sum(c['tok'] for c in t) for t in ts])), k(max(c['tok'] for t in ts for c in t))))
+
+
 def report(name, calls, say, tell):
     say('\n######## %s: %d cevap okundu ########' % (name, len(calls)))
-    say('\niş       sürüm düşünme istek        cevap ort.token en uzun | döngü sınır elle/yarım')
+    say('\niş         sürüm düşünme istek        cevap ort.token en uzun | döngü sınır elle/yarım')
     groups = {}
     for c in calls:
         if c['kind'] in ('analist', 'verifier', 'blok', 'son'):
-            groups.setdefault((c['kind'], c['version'], 'açık' if c['thinking'] else 'kapalı',
+            groups.setdefault(({'değişen': 'blok kısa', 'düzeltme': 'blok düz.'}.get(c['audit'], c['kind']), c['version'], 'açık' if c['thinking'] else 'kapalı',
                                'araç sonrası' if c['tools'] else 'ilk'), []).append(c)
     for g, cs in sorted(groups.items()):
-        say('%-8s %-5s %-7s %-12s %5d %9s %7s | %5d %5d %5d' % (g + (
+        say('%-10s %-5s %-7s %-12s %5d %9s %7s | %5d %5d %5d' % (g + (
             len(cs), k(med([c['tok'] for c in cs])), k(max(c['tok'] for c in cs)), sum(bool(c['loop']) for c in cs),
             sum(c['end'] == 'sınır' for c in cs), sum(c['end'] in ('elle kesildi', 'yarım kaldı') for c in cs))))
 
@@ -319,12 +365,15 @@ def report(name, calls, say, tell):
             tell('\n===== %s | verifier | %s | tur %s =====\n[döngüden hemen önce]\n%s\n[tekrarlanan]\n%s' % (
                 name, c['key'], c['round'], lp['before'], lp['unit'][:1500]))
 
-    blk = [c for c in calls if c['kind'] == 'blok' and c['thinking']]
+    every = [c for c in calls if c['kind'] == 'blok' and c['thinking']]
+    blk = [c for c in every if c['audit'] == 'tam']
     big = [c for c in blk if c['end'] != 'bitti' or c['tok'] > LONG]
     small = [c for c in blk if c not in big]
-    say('\n--- B. BLOK KONTROLCÜ: %d uzun/kesilen, %d kısa biten ---' % (len(big), len(small)))
+    say('\n--- B. BLOK KONTROLCÜ: tam denetimde %d uzun/kesilen, %d kısa biten cevap ---' % (len(big), len(small)))
+    if every:
+        audits(every, say)
     if blk:
-        say('test  token  sonuç         araç döngü taslak ziyaret kararsız  yeni bilgi %% (baştan sona 5 parça)'.replace('%%', '%'))
+        say('yalnız tam denetimler:\ntest  token  sonuç         araç döngü taslak ziyaret kararsız  yeni bilgi %% (baştan sona 5 parça)'.replace('%%', '%'))
         for c in sorted(big, key=lambda c: -c['tok'])[:14]:
             say('%4s %6s  %-12s %5d %5s %6d %7s %8.0f  %s' % (
                 len(c.get('tests') or []) or '-', k(c['tok']), c['end'], c['tools'], 'var' if c['loop'] else '-',
@@ -362,10 +411,10 @@ def main():
     for n, folder in enumerate(folders):
         out = os.path.join(folder, 'output', 'agent')
         runs = sorted(glob.glob(os.path.join(out, 'runs', '*', 'events.jsonl')))
-        calls, new = [], first_new(out)
+        calls, new, heats = [], first_new(out), call_heat(out)
         for path in runs:
             print('okunuyor: %s' % os.path.basename(os.path.dirname(path)), flush=True)
-            calls += list(from_events(path, new))
+            calls += list(from_events(path, new, heats))
         if not runs and os.path.isdir(os.path.join(out, 'work')):
             calls = list(from_work(out))
         if calls:

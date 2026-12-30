@@ -27,6 +27,8 @@ def root(tmp_path, monkeypatch):
     run.mkdir(parents=True)
     f = open(run / 'events.jsonl', 'w', encoding='utf-8')
     monkeypatch.setattr(live, '_file', f)
+    monkeypatch.setattr(live, '_calls', [])
+    monkeypatch.setenv('TESTANALIZ_OUTPUT', str(tmp_path / 'TestAnaliz_v3' / 'output' / 'agent'))
 
     def stream(think, answer='', step=900):
         full = think + answer
@@ -50,7 +52,12 @@ def root(tmp_path, monkeypatch):
     with live.task('blok', family='GIZLI', tests=TESTS, thinking=True):
         live.step('call', n=1, max=4, thinking=True)
         stream(''.join('%s: %s' % (t, prose(700, i * 10 + n)) for i in range(5) for n, t in enumerate(TESTS)), step=5000)
+        live.record_call(status='tamam', seconds=0, temperature=0.6)
         live.step('cut', limit=100000, next=None, why='x')
+    for extra in ({'changed': TESTS[:1]}, {'recheck': TESTS[:1]}):
+        with live.task('blok', family='GIZLI', tests=TESTS, thinking=True, **extra):
+            live.step('call', n=1, max=1, thinking=True)
+            stream(prose(60), '{"findings": []}')
     f.close()
     return tmp_path / 'TestAnaliz_v3'
 
@@ -66,6 +73,22 @@ def test_loop_is_found_and_card_words_are_hidden(root, monkeypatch):
     assert 'sınır' in row and ' 5.0 ' in row and row.split()[-5:] == ['100'] * 5
     assert not [w for w in ['VREF', 'U77', 'GIZLI', '3001'] + TESTS if w in text]
     assert 'VREF_X' in (out / 'takilma_ornekleri.txt').read_text(encoding='utf-8-sig')
+
+
+def test_short_block_checks_are_counted_apart(root, monkeypatch):
+    monkeypatch.setattr('sys.argv', ['x', str(root)])
+    teshis.main()
+    text = (root / 'output' / 'agent' / 'takilma_teshis.txt').read_text(encoding='utf-8-sig')
+    assert 'tam denetimde 1 uzun/kesilen, 0 kısa biten' in text
+    table = {x.split()[0]: x.split()[1:6] for x in text.splitlines() if x.startswith(('tam ', 'değişen ', 'düzeltme '))}
+    assert table['tam'] == ['0.6', '1', '|', '1', '1']      # sicaklik, denetim, sinira carpan, sinirda biten
+    assert table['değişen'][1:] == table['düzeltme'][1:] == ['1', '|', '0', '0']
+
+
+def test_heat_is_unknown_when_two_calls_cannot_be_told_apart():
+    rows = [(0, 100, 0.6), (50, 101, 1.0)]
+    assert teshis.heat_of(rows, 0, 100) == 0.6 and teshis.heat_of(rows, 50, 100) == 1.0
+    assert teshis.heat_of(rows + [(1, 100, 1.0)], 0, 100) is None and teshis.heat_of(rows, 0, 500) is None
 
 
 def test_without_records_it_says_so(tmp_path, monkeypatch, capsys):

@@ -465,8 +465,9 @@ internet gerekmez; uygulama yalnız bu bilgisayardan açılır.
 - **"N testi yeniden başlat":** "incele" veya "hata" durumundaki testlerin hepsini önce sorarak baştan başlatır. Canlı > Testler'de sayımın
   sağında, Sonuçlar'da "Yalnız incelenecekler" kutusunun altındadır. Elle düzenlenen veya onaylanan testler atlanır; sırada olan veya
   o anda işlenen test ikinci kez eklenmez. Böyle test yoksa düğme görünmez, başka bir kartın analizi sürerken kapalıdır.
-- **Blok satırları:** blok kontrolcü başlayınca Testler sekmesindeki satırlar birlikte denetlenen bloklara dönüşür (kalabalık
-  grubun parçaları grup adının yanında Blok 1, Blok 2 diye alt alta durur), en altta "Son kontrolcü" satırı durur. Durumlar: sırada, denetleniyor, duraksadı
+- **Blok satırları:** Testler sekmesindeki satırlar koşunun başından itibaren birlikte denetlenen bloklardır (kalabalık
+  grubun parçaları grup adının yanında Blok 1, Blok 2 diye alt alta durur), en altta "Son kontrolcü" satırı durur. Önceki koşuda denetlenen
+  blok "denetlendi", yarım kalan "denetlenmedi" yazar; test analizi sürerken başlatılan blok, o aşama bitince denetlenir. Durumlar: sırada, denetleniyor, duraksadı
   (10 dakika sessizlik), hata aldı, denetlendi. Blokta "incele" yoktur; bulgu teste yazılır. Sonucu olmayan test bloğa girmez; kendi grubunda
   ayrı bir satırda "sonucu yok, yeniden başlatın" diye durur.
 - **Blokta ve son kontrolcüde Yeniden başlat:** yalnız o denetim yapılır, testler yeniden analiz edilmez. Süren denetim

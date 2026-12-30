@@ -964,8 +964,9 @@ def ai_verify(card, test, cc, analysis, cfg, ledger=None, thinking=False, det=No
 def _verify_task(card, test, cc, analysis, cfg, ledger, thinking, det, asked, again):
     with live.task('verifier', thinking=thinking, **({'again': True} if again else {})) as tk:
         ver = _ai_verify(card, test, cc, analysis, cfg, ledger, thinking, det, asked,
-                         # sicaklik 0 ayni uzun cevaba goturebilir: 1. turda da dusunen cagrininki kullanilir
-                         agent_decide.temperature(cfg, True) if again else 0.0)
+                         # ayni sicaklik ayni donguye goturebilir: bir ust basamak kullanilir (0 -> 0,6 -> 1,0)
+                         agent_decide.temperature(cfg, True, agent_decide.LATE_ROUND if thinking else None)
+                         if again else 0.0)
         bad = [i for i in ver.get('issues') or [] if isinstance(i, dict)
                and str(i.get('severity') or '').lower() in ('critical', 'major')]
         tk.result = {'ok': bool(ver.get('pass')), 'issues': len(bad),

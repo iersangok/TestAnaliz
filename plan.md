@@ -192,7 +192,8 @@ tekrar tekrar yazar ve test orada takılı kalır. 29 Aralık 2026'da iki kez g�
 olarak sıcaklık artırıldı. Bu madde, önlemin işe yarayıp yaramadığına bakmaktır.
 
 **Bugün:** Düşünen çağrılar 29 Aralık 2026'dan beri 0 yerine 0,6, testin üçüncü ve sonraki
-turları 1,0 sıcaklıkla gider (`THINKING_TEMPERATURE`, `THINKING_TEMPERATURE_LATE`). Bunun
+turları 1,0 sıcaklıkla gider (`THINKING_TEMPERATURE`, `THINKING_TEMPERATURE_LATE`). "Verifier'ı
+yeniden başlat" düğmesi ilk turda 0,6, sonraki turlarda 1,0 kullanır. Bunun
 döngüyü azaltması beklenir, bitireceği kesin değildir; gerçek modelle henüz ölçülmedi.
 
 **Bakılacak:**

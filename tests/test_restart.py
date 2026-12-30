@@ -592,7 +592,7 @@ def test_verifier_of_a_repair_round_keeps_the_round_and_its_text(go, model, cut_
     model.verifier_fails = 1
     temps = cut_verifier(2, 'verifier@2003')
     code, rows = go('--tests', '2003')
-    assert code == 0 and model.count('analist') == 2 and temps == [0.0, 0.6, 0.6]
+    assert code == 0 and model.count('analist') == 2 and temps == [0.0, 0.6, 1.0]
     assert [e['round'] for e in rows if e['type'] == 'task' and e['kind'] == 'verifier'] == [1, 2, 2]
     assert [c['thinking'] for c in model.calls if c['kind'] == 'verifier'] == [False, True]
     assert saved('2003')['repair_rounds'] == 1 and not saved('2003')['incomplete']

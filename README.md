@@ -459,8 +459,9 @@ internet gerekmez; uygulama yalnız bu bilgisayardan açılır.
   başlar. Biten testin eski sonucu yenisi tamamlanana kadar durur. Bloğu yeni sonuçla yeniden denetlenir; son kontrol
   sırasında istenirse rapor da yenilenir. Analiz bittikten sonra yalnız o test işlenir.
 - **Verifier'ı yeniden başlat:** testin verifier'ı çalışırken test penceresinde çıkar. Süren denetim kesilir; analistin metni, tur
-  sayısı ve önceki bulgular korunur, aynı denetim aynı kanalda hemen baştan yapılır. Aynı soru sıcaklık 0 ile aynı uzun cevaba
-  götürebildiği için yeniden sorulan denetim, düşünmesi kapalı ilk turda da en az `THINKING_TEMPERATURE` (0,6) ile sorulur; üçüncü turda 1,0'da kalır.
+  sayısı ve önceki bulgular korunur, aynı denetim aynı kanalda hemen baştan yapılır. Aynı soru aynı sıcaklıkta yine
+  takılabileceği için yeniden sorulan denetim, düşünmesi kapalı ilk turda `THINKING_TEMPERATURE` (0,6), düşünmesi açık bütün denetimlerde
+  `THINKING_TEMPERATURE_LATE` (1,0) ile sorulur. Düğme düşünmeyi açıp kapatmaz.
 - **"N testi yeniden başlat":** "incele" veya "hata" durumundaki testlerin hepsini önce sorarak baştan başlatır. Canlı > Testler'de sayımın
   sağında, Sonuçlar'da "Yalnız incelenecekler" kutusunun altındadır. Elle düzenlenen veya onaylanan testler atlanır; sırada olan veya
   o anda işlenen test ikinci kez eklenmez. Böyle test yoksa düğme görünmez, başka bir kartın analizi sürerken kapalıdır.

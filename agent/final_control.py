@@ -246,33 +246,55 @@ def review(card, results, cfg, lanes=None, old=None, restarts=None):
     """AI denetimi; geri gonderilen testleri ve onerilen dil duzeltmelerini dondurur. old: onceki kayit;
     icindeki hicbir test degismemis bolum yeniden okunmaz. restarts: son kontrol yeniden baslatilirsa suren
     ve hata almis bolumler bastan okunur, okunmus bolumler korunur.
+
+    Bulgu, butun bolumler beklenmeden analiste gider: testi okuyan bolum bitmis olmali ve bos kanal kalmali. Bos kanal
+    once okunmamis bolume verilir. Bolumler ortak test okumadigi icin erken duzelen metin baska bolumu etkilemez.
     Her bolum ve her geri gonderme bitince kayit yazilir (sig yok): durdurulan kosu kaldigi yerden surer.
     `status` alani olmayan bulgu henuz analiste gonderilmemistir."""
     lanes = lanes or Lanes(4)
     good, chunks = _chunks(card, results)
     parts = [([str(r.get('occurrence_key')) for r in c], _sig(card, c)) for c in chunks]
-    rec, done = {'issues': [], 'edits': [], 'errors': []}, set((old or {}).get('chunk_sigs') or [])
+    done = set((old or {}).get('chunk_sigs') or [])
     same, chunks = [c for c in chunks if _sig(card, c) in done], [c for c in chunks if _sig(card, c) not in done]
+    tests = [[str(r.get('occurrence_key')) for r in c] for c in chunks]
     keys = {str(r.get('occurrence_key')) for c in same for r in c}
     kept = {k: [x for x in (old or {}).get(k) or [] if str(x.get('key')) in keys] for k in ('issues', 'edits')}
-    rec['issues'] = [x for x in kept['issues'] if not x.get('status')]      # okundu, kosu durdugu icin gonderilmedi
+    waiting = [x for x in kept['issues'] if not x.get('status')]        # okundu, kosu durdugu icin gonderilmedi
     kept['issues'] = [x for x in kept['issues'] if x.get('status')]
     live.emit('final_chunks', count=len(chunks), kept=len(same), chunks=[
         {'tests': ks, 'state': 'kayitli' if sig in done else 'yenilenir',
          **_found(old.get('issues') if sig in done else [], ks)} for ks, sig in parts])
-    lock, read, texts = threading.Lock(), {}, {str(r.get('occurrence_key')): r for r in good}
+    lock, texts = threading.Lock(), {str(r.get('occurrence_key')): r for r in good}
+    todo, reading, read, failed = list(range(len(chunks))), set(), {}, {}      # bolum numaralari
+    begun, seen, sent = set(), set(), []       # islenen testler, islenen bulgular (id), analiste gidenler
+    if restarts and not chunks and not restarts.final:
+        restarts.hot_final = False
 
-    def store(issues, edits, unread):
-        body = {'issues': issues + kept['issues'], 'edits': edits + kept['edits'], 'errors': [], 'sig': None,
-                'chunk_sigs': [_sig(card, [texts[str(r.get('occurrence_key'))] for r in c])
-                               for c in same + [c for i, c in enumerate(chunks) if i not in unread]]}
+    def rows(k):
+        return [x for i in sorted(read) for x in read[i].get(k) or [] if isinstance(x, dict)]
+
+    def found():
+        """Bu okumanin bulgulari, test basina: {anahtar: [bulgu]}."""
+        out = {}
+        for x in waiting + rows('issues'):
+            if str(x.get('key')) in texts and x.get('issue'):
+                out.setdefault(str(x['key']), []).append(x)
+        return out
+
+    def record():
+        """Kaydedilecek bulgular ve dil duzeltmeleri. Yeniden yazilan testin eski metnine ait duzeltme gecersizdir."""
+        issues = found()
+        return {'issues': [x for xs in issues.values() for x in xs] + kept['issues'],
+                'edits': [e for e in rows('edits') + kept['edits'] if str(e.get('key')) not in issues]}
+
+    def store():
+        body = dict(record(), errors=[], sig=None, chunk_sigs=[
+            _sig(card, [texts[str(r.get('occurrence_key'))] for r in c])
+            for c in same + [c for i, c in enumerate(chunks) if i in read]])
         try:
             block_controller._save_json(_path(card), body)
         except OSError as e:        # ara kayit yazilamasa da son kontrol surer
             print('  son kontrol ara kaydi yazilamadi: %s' % str(e)[:200], flush=True)
-
-    def rows(outs, k):
-        return [x for i in sorted(outs) for x in outs[i].get(k) or [] if isinstance(x, dict)]
 
     def one(i):
         while True:
@@ -282,51 +304,20 @@ def review(card, results, cfg, lanes=None, old=None, restarts=None):
                     out = _review_chunk(card, cfg, i, chunks[i])
                 with lock:
                     read[i] = out
-                    store(rec['issues'] + rows(read, 'issues'), rows(read, 'edits'), set(range(len(chunks))) - set(read))
-                live.emit('final_chunk', tests=[str(r.get('occurrence_key')) for r in chunks[i]],
-                          **_found(rows({i: out}, 'issues'), texts))
-                return out
+                    store()
+                live.emit('final_chunk', tests=tests[i], **_found(out.get('issues'), texts))
+                return i, None, turn
             except live.Aborted:
                 continue
             except Exception as e:
-                return {'error': str(e)[:200] or type(e).__name__, 'turn': turn}
-    outs, todo = {}, list(range(len(chunks)))
-    while todo:
-        outs.update(zip(todo, lanes.map(one, todo)))
-        todo = []
-        if restarts:
-            restarts.final = False
-            todo = [i for i, out in outs.items() if out.get('error') and out['turn'] < restarts.finals]
-    if restarts and not restarts.final:
-        restarts.hot_final = False
-    failed = set()
-    for i, out in outs.items():
-        if out.get('error'):
-            rec['errors'].append(out['error'])
-            failed |= {str(r.get('occurrence_key')) for r in chunks[i]}
-    for k in ('issues', 'edits'):
-        rec[k] += rows(outs, k)
-    rec['unread'] = sorted(failed)
-    by_key = {str(r.get('occurrence_key')): r for r in good}
-    grouped = {}
-    for x in rec['issues']:
-        if str(x.get('key')) in by_key and x.get('issue'):
-            grouped.setdefault(str(x['key']), []).append(x)
-    rec['issues'] = [x for xs in grouped.values() for x in xs]
-    # yeniden yazilan testin eski metnine ait duzeltmeler gecersizdir
-    rec['edits'], kept['edits'] = ([e for e in es if str(e.get('key')) not in grouped]
-                                   for es in (rec['edits'], kept['edits']))
+                return i, str(e)[:200] or type(e).__name__, turn
 
-    sent = []
-
-    def send(item):
-        key, xs = item
-        r = by_key[key]
-        used = any(t.get('source') == SOURCE for t in r.get('triggers') or [])
+    def send(key, xs, again):
+        r = texts[key]
         ok, note = False, 'daha once geri gonderildi'
         if agentic.user_text(r):
             note = 'metin kullanicinin; degistirilmedi'
-        elif not used:
+        elif not again and not any(t.get('source') == SOURCE for t in r.get('triggers') or []):
             sent.append(key)
             try:
                 res = agentic.escalate_test(
@@ -337,18 +328,47 @@ def review(card, results, cfg, lanes=None, old=None, restarts=None):
                                                             res.get('verifier'))
                 note = '' if ok else 'onarimdan sonra denetimden gecmedi'
             except Exception as e:
-                note = str(e)[:200]
+                note = str(e)[:200] or type(e).__name__
         with lock:
             for x in xs:
                 x.update(status='resolved' if ok else 'needs_review', note=note)
-            texts[key] = agentic._read_result(card, key) or r
-            store(rec['issues'], rec['edits'], {i for i, out in outs.items() if out.get('error')})
+            if not again:           # ikinci kez gelen bulguda ilk duzeltme suruyor olabilir
+                texts[key] = agentic._read_result(card, key) or r
+            store()
         live.emit('final_done', key=key, ok=ok, note=note)      # gonderilmeyen testi de ekran bekletmesin
-    lanes.map(send, grouped.items())
-    for k, xs in kept.items():
-        rec[k] += xs
-    rec['sent'] = sorted(sent)
-    return rec
+
+    def take():
+        if todo:
+            i = todo.pop(0)
+            reading.add(i)
+            return lambda: one(i)
+        with lock:
+            # kendi bolumu okunmamis testin baska bulgusu cikabilir: hepsi birlikte gitsin
+            unread = {k for i in [*reading, *failed] for k in tests[i]} if reading else ()
+            for key, xs in found().items():
+                xs = [x for x in xs if id(x) not in seen]
+                if xs and key not in unread:
+                    again = key in begun
+                    begun.add(key)
+                    seen.update(map(id, xs))
+                    return lambda: send(key, xs, again)
+
+    def finished(out):
+        if not out:                 # geri gonderme bitti
+            return
+        i, error, turn = out
+        reading.discard(i)
+        failed.pop(i, None)
+        if error:
+            failed[i] = (error, turn)
+        if restarts and not todo and not reading:
+            restarts.final = False
+            todo.extend(i for i in sorted(failed) if failed[i][1] < restarts.finals)
+            if not todo and not restarts.final:
+                restarts.hot_final = False
+    lanes.drain(take, finished)
+    return dict(record(), errors=[failed[i][0] for i in sorted(failed)], sent=sorted(sent),
+                unread=sorted({k for i in failed for k in tests[i]}))
 
 
 def _summary(card):

@@ -56,18 +56,23 @@ class Lanes:
             with self.lock:
                 self.used.discard(n)
 
-    def map(self, fn, items):
-        """fn(oge) sonuclari, ogelerin sirasiyla; ayni anda en cok `size` tanesi calisir."""
-        items, out, running = list(items), {}, {}
+    def drain(self, take, done):
+        """take() siradaki isi (parametresiz fonksiyon) verir, su an is yoksa None; bos kanal oldukca sorulur. Biten isin
+        sonucu done(sonuc) ile bildirilir ve yeni isler acabilir. Suren is de siradaki is de kalmayinca biter."""
+        running = set()
         with self.pool() as ex:
-            while len(out) < len(items):
+            while True:
                 self.refresh()
-                while len(out) + len(running) < len(items) and len(running) < self.size:
-                    i = len(out) + len(running)
-                    running[ex.submit(self.on, fn, items[i])] = i
+                while len(running) < self.size:
+                    job = take()
+                    if not job:
+                        break
+                    running.add(ex.submit(self.on, job))
+                if not running:
+                    return
                 for fut in wait(running, timeout=POLL_S if self.path else None, return_when=FIRST_COMPLETED).done:
-                    out[running.pop(fut)] = fut.result()
-        return [out[i] for i in range(len(items))]
+                    running.discard(fut)
+                    done(fut.result())
 
 
 class TestQueue:

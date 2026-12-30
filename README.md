@@ -215,6 +215,9 @@ Tüm testler ve Blok Denetleyici bittikten sonra çalışır:
 - `docs/analysis/<kart>/agentic_<kart>.json` (arayüzün okuyacağı tek dosya) ve `.md` yazar.
 - Analiste düzelttirdiği testlerin bloğu rapordan önce yeniden denetlenir; blok kontrolcü eski ve yeni metni karşılaştırır.
   Blok kontrolcü de metni değiştirtirse son kontrol o bölümü bir daha okur. Son kontrol bir testi en çok bir kez geri gönderir.
+- Bulgular bütün bölümlerin okunmasını beklemez: testi okuyan bölüm bitince, boş kanal varsa test hemen analiste gider. Boş
+  kanal önce okunmamış bölüme verilir. Bölümler ortak test okumadığı için erken düzelen test başka bölümü yeniden okutmaz;
+  düzeltilen testlerin blokları, hepsi bitince tek seferde denetlenir.
 - Bir test değişince yalnız onun bulunduğu 20'lik bölüm yeniden okunur.
 - Her bölüm okununca ve geri gönderilen her test bitince `_final_control.json` yazılır (`sig` boş, `chunk_sigs` okunan
   bölümler). Koşu durdurulursa sonraki koşu yalnız eksik ve testi değişmiş bölümleri okur, gönderilmemiş bulguları gönderir.

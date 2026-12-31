@@ -1,4 +1,4 @@
-﻿Son PR: #55
-Main'e alınma: 31.12.2026 01:16 (Türkiye saati)
-Konu: Plan 8.11: hattı önce analist arar, bulamazsa teste özel bilgi istenir
-Commit: eb7e3e4
+﻿Son PR: #56
+Main'e alınma: 31.12.2026 20:12 (Türkiye saati)
+Konu: Ölçülen hat, kısa devre niyeti, hattan beslenenler ve eşit bloklar
+Commit: 8039afc

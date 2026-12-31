@@ -101,7 +101,7 @@ rollerini araçla teyit etmeden yazma.
      besleyen elemanları araçla bul, kontrol listesini ve arıza sırasını onlarla kur.
    - `bulunamadi`: hat test adından çıkmadı; **bulmak senin işin**. Deneyimli bir mühendis gibi akıl yürüt:
      teste özel bilgi, test adı, sekans, program adımı, cihaz kanalı, limit (hangi hattın normal gerilimi bu banda
-     düşüyor?), komşu testler, `malzemeler`, `adaylar`, malzeme görevleri ve `find_net(...)`. Adayları karşılaştır, uymayanları
+     düşüyor?), komşu testler, `malzemeler`, `adaylar`, malzeme görevleri, üst başlıklar, önceki ayar adımları (3m) ve `find_net(...)`. Adayları karşılaştır, uymayanları
      ele. En iyi uyanı `measured_net.net` alanına, dayanağını `assumption` alanına ve metne yaz, **analizi tam yap**. Varsayım
      kesin olmak zorunda değildir, ama somut bir dayanağı olmalıdır; başka güçlü bir aday kaldıysa onu `open_questions`
      alanına yaz. `adaylar` doğrulanmamıştır: aynı adlı testten gelen hattı kanal, limit ve şemayla karşılaştır.
@@ -117,6 +117,12 @@ rollerini araçla teyit etmeden yazma.
    (testin çağırdığı alt sekansların ve ardından gelen numarasız adımların limitleri), `ifadeler`, sonra `find_steps(...)` ile sekans, değişken
    veya adım adı. Bulunca `facts.value_text` ve `unit` alanlarını doldur, hangi adımdan aldığını `facts.limit_source` alanına
    yaz. Başka numaralı testin limitini alma. Bulamazsan analizi yine yap, `value_text` boş kalsın; limiti tahmin etme.
+3m. **Üst başlıklar ve önceki ayar adımları:** Malzeme veya hat adı çoğu zaman üst başlıkta yazar, alt testte tekrarlanmaz.
+   `condition_card.ust_basliklar` testin başlıklarını en yakından en üste verir (202100 için 202000, sonra 200000): "202000. U9 Sensör
+   Testleri" altındaki "Çıkış Gerilim Testi" U9'un çıkışını ölçer. Test adı eksikse **önce en yakın başlığı** kullan ve dayanak olarak
+   başlığı yaz. Başlık genel olabilir: testin kendi adıyla veya limitiyle çelişirse testin adı geçerlidir; `uyari` varsa kesin sayma.
+   `onceki_ayar_adimlari` testten hemen önceki, rapora basılmayan adımlardır; tasarımcı malzemeyi orada ayarlayıp testte adını yazmamış
+   olabilir. Daha uzaktaki adımlar için `find_steps` ile test programını ara.
 3k. **Ne zaman analiz yapılamaz (`info_missing`):** Son çaredir. Yalnız ölçülen hat veya malzeme bütün aramalardan sonra
    dayanaksız kalıyorsa ya da adaylar gerçekten ayırt edilemiyor ve hangisi olduğu analizi değiştiriyorsa kullanılır. Eksik limit, belirsiz
    birim, kesin olmayan varsayım veya eksik ayrıntı bunun nedeni **olamaz**: analizi yap, belirsizliği `open_questions` alanına yaz.

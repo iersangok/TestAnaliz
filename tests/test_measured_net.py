@@ -331,3 +331,72 @@ def test_open_questions_mark_the_test_but_keep_it_approved(lost):
     r['analysis']['open_questions'] = ['Yazılım yüklü mü?']
     assert agentic.accepted(r) and agentic.flags(r) == {'questions': 1}
     assert not agentic.questions(run('10'))         # analizi olmayan testte soru degil eksik bilgi yazar
+
+
+# ---- ust basliklar ve onceki ayar adimlari
+
+def head(order, sid, desc, seq, call):
+    return step(order, sid, desc, seq, 'Call %s in <Current File>' % call, call=call, file='<Current File>', tip='PassFailTest')
+
+
+def nested(name='Cikis Gerilim Testi', middle='U5 Sensor Testleri', *before):
+    """200000 -> 202000 -> 202100: baslik yalniz ustteki numarali adimda yazar, sekans adinda yazmaz."""
+    return [head(1, '200000', 'Enerjili Testler', 'MainSequence', 'SeqA'), head(2, '202000', middle, 'SeqA', 'SeqB'),
+            *before, volt(9, '202100', name, 'SeqB')]
+
+
+def test_part_in_the_heading_reaches_a_test_three_levels_down(data):
+    data(CARD, *board(*nested()))
+    cc = cc_of('202100')
+    assert [(h['test'], h['baslik']) for h in cc['ust_basliklar']] == [('202000', 'U5 Sensor Testleri'), ('200000', 'Enerjili Testler')]
+    assert cc['ust_basliklar'][0]['malzemeler'] == ['U5'] == cc['net_search']['malzemeler']
+    assert '202000' in cc['net_search']['malzeme_kaynagi'] and 'U5' in cc['facts_key_refs']
+
+
+def test_net_in_the_heading_is_the_first_candidate(data):
+    data(CARD, *board(*nested(middle='3V3 Besleme Testleri')))
+    first = cc_of('202100')['net_search']['adaylar'][0]
+    assert first['net'] == '/PWR_3V3' and '202000 ust basliginda' in first['kaynak']
+
+
+def test_name_of_the_test_wins_over_the_heading(data):
+    data(CARD, *board(*nested('/PWR_3V3 Gerilim Testi', '+12V Besleme Testleri')))
+    cc = cc_of('202100')
+    assert cc['nets'] == ['/PWR_3V3'] and 'net_search' not in cc and cc['ust_basliklar'][0]['hatlar'] == ['+12V']
+
+
+def test_headings_in_the_same_sequence_are_found_by_number(data):
+    rows = [step(i, sid, d, MAIN, tip='PassFailTest') for i, (sid, d) in enumerate(
+        [('200000', 'Enerjili'), ('201000', 'U1 Testleri'), ('202000', 'U5 Testleri')], 1)]
+    data(CARD, *board(*rows, volt(5, '202100', 'Cikis Testi'), volt(6, '202110', 'Dalga Testi')))
+    assert [h['test'] for h in cc_of('202100')['ust_basliklar']] == ['202000', '200000']
+    assert [h['test'] for h in cc_of('202110')['ust_basliklar']] == ['202000', '200000']      # 202100 olcumdur, baslik degil
+
+
+def test_sequence_called_from_two_headings_is_not_certain(data):
+    data(CARD, *board(head(1, '100', 'U1 Testleri', 'MainSequence', 'Ortak'), head(2, '200', 'U5 Testleri', 'MainSequence', 'Ortak'),
+                      volt(9, '301', 'Cikis Gerilim Testi', 'Ortak')))
+    cc = cc_of('301')
+    assert [bool(h.get('uyari')) for h in cc['ust_basliklar']] == [True, True] and 'kesin degil' in cc['net_search']['malzeme_kaynagi']
+
+
+def test_heading_already_in_the_sequence_name_is_not_repeated(data):
+    data(CARD, *board(head(1, '2000', 'Besleme Testleri', 'MainSequence', '2000. Besleme Testleri'),
+                      volt(2, '2001', '/PWR_3V3 Gerilim Testi', '2000. Besleme Testleri')))
+    assert 'ust_basliklar' not in cc_of('2001')
+
+
+def test_unnumbered_setup_step_before_the_test_is_shown(data):
+    def act(i, d, seq='SeqB'):
+        return step(i, None, d, seq, 'Statement', tip='Statement')
+    data(CARD, *board(*nested('Cikis Gerilim Testi', 'Genel Testler', act(3, 'U1 regulator ayari'), volt(4, '202050', '/PWR_3V3 Testi', 'SeqB'),
+                              act(5, 'U5 kazanc ayari'), act(6, 'Bekleme'))))
+    rows = cc_of('202100')['onceki_ayar_adimlari']
+    assert [r['adim'] for r in rows] == ['U5 kazanc ayari', 'Bekleme'] and rows[0]['malzemeler'] == ['U5']
+    assert [r['adim'] for r in cc_of('202050')['onceki_ayar_adimlari']] == ['U1 regulator ayari']
+
+
+def test_analyst_can_search_the_whole_flow(data):
+    data(CARD, *board(*nested()))
+    row, = [x for x in agentic._tools(CARD)[1]['find_steps'](text='Cikis Gerilim')['adimlar'] if x.get('test') == '202100']
+    assert row['limit'] == '3.1 - 3.5 V' and row['ust_basliklar'] == ['U5 Sensor Testleri', 'Enerjili Testler']

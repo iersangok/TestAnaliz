@@ -76,6 +76,9 @@ Girdi dosyalarını okur ve her test için `condition_card` üretir:
   yalnız doğrulanmamış adaydır.
 - **Şemada olmayan malzeme (`part_search`):** test adındaki U12 şematik analizde yoksa analiste söylenir; analist ne
   olabileceğini dayanağıyla çıkarır (`assumed_parts`) ve analizi yapar.
+- **Üst başlıklar (`ust_basliklar`):** 202100 için 202000 ve 200000, en yakından en üste; çağrı zincirinden ve aynı sekanstaki
+  numaradan bulunur. Test adında hat veya malzeme yoksa en yakın başlıktaki ad aday olur; testin kendi adı her zaman öndedir. Adı zaten
+  sekans adında yazan başlık tekrarlanmaz. Testten hemen önceki numarasız adımlar `onceki_ayar_adimlari` alanındadır.
 - **Limit (`limit_search`):** testin kendi adımında limit yoksa çağırdığı alt sekansların ve ardından gelen numarasız adımların limitleri
   aday olur; analist `find_steps` ile bütün test programını arayabilir. LED gibi limitsiz geçti/kaldı testlerinde bu alan yoktur.
 - **Bilgi eksik:** hat veya malzeme düşünme açık ikinci aramadan sonra da dayanaksız kalırsa analist `info_missing` yazar: verifier

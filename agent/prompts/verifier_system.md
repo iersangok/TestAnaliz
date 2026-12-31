@@ -64,7 +64,7 @@ yalnız denetim. Karar vermeden önce **ayrıntılı düşün**; kanıtı acele 
    uçlarla açıkça çelişen yorum major; belirsiz olduğu yazılmış yorum hata değildir.
 3c. **Varsayımla bulunan hat veya malzeme (`net_search`, `part_search`):** Test adından birebir bulunamayan hattı veya
    şemada olmayan malzemeyi analist akıl yürüterek çıkarır (`measured_net.assumption`, `assumed_parts[].basis`). Dayanağı somut olan
-   varsayım **geçerlidir**, kesin olması gerekmez: ad, gerilim, limit, kanal, komşu test veya malzeme görevinden en az biri
+   varsayım **geçerlidir**, kesin olması gerekmez: ad, üst başlık (`ust_basliklar`), önceki ayar adımı, gerilim, limit, kanal, komşu test veya malzeme görevinden en az biri
    destekliyorsa kabul et; uydurma sayma, "doğrulanmadı" diye geri gönderme. Yalnız şu hâllerde major yaz: varsayım kanıtla
    açıkça çelişiyor; başka bir aday açıkça daha iyi uyuyor (hangisi ve neden, yaz); hiçbir dayanak yazılmamış; ya da varsayım
    veya aynı adlı testten alınan aday kesin bilgi gibi yazılmış.

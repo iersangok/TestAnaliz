@@ -300,7 +300,7 @@ def _user_analyst(cc, feedback=None, previous=None, limit=None):
         parts.append(info)
     if no_net(cc):
         parts.append('OLCULEN HAT ADDAN BULUNAMADI (zorunlu, kural 3h): Bu, analizin yapilamayacagi anlamina gelmez. '
-                     'Muhendis gibi akil yurut: teste ozel bilgi, net_search, test adi, sekans, cihaz ve kanal, limit, komsu '
+                     'Muhendis gibi akil yurut: teste ozel bilgi, net_search, test adi, ust basliklar, onceki ayar adimlari, sekans, cihaz ve kanal, limit, komsu '
                      'testler, malzeme gorevleri ve find_net. En iyi dayanagi olan hatti measured_net alanina varsayiminla '
                      'yaz ve tam analizi yap. info_missing son caredir: yalniz hicbir dayanak yoksa.')
     if cc.get('part_search'):
@@ -1395,7 +1395,7 @@ def restart_test(card, key, cfg, retry=False):
     return res
 
 
-LOOK_AGAIN = ('Hatti veya malzemeyi cikaramadigini yazdin. Bir kez de dusunerek ara: test adini, sekansi, program adimini '
+LOOK_AGAIN = ('Hatti veya malzemeyi cikaramadigini yazdin. Bir kez de dusunerek ara: test adini, ust basliklari, onceki ayar adimlarini, sekansi, program adimini '
               '(find_steps), cihaz ve kanali, limiti, onceki ve sonraki testleri, malzeme gorevlerini oku; find_net ile adin '
               'parcalarini ve benzer yazilislarini dene. Adaylari karsilastir ve elemeye calis. Biri otekilerden daha iyi '
               'uyuyorsa, kesin olmasa da onunla tam analizi yaz: dayanagini ve varsayimini belirt, oteki adayi acik soru olarak '

@@ -1342,11 +1342,12 @@ def _exec_index(card):
         if sq:
             seqset.add(sq)
             by_seq.setdefault(sq, []).append(s)
-    caller = {}
+    caller, callers = {}, {}        # callers: ayni sekansi cagiran, birbirinden farkli adli adimlar
     for s in steps:
         tgt = _step_call_target(s, seqset)
         if tgt and tgt != _seq(s):
             caller.setdefault(tgt, s)
+            callers.setdefault(tgt, {}).setdefault(_norm_ws(_desc(s)), s)
     roots = [q for q in by_seq if q not in caller]
 
     def _minorder(q):
@@ -1372,7 +1373,8 @@ def _exec_index(card):
         visit(r)
     for q in by_seq:
         visit(q)
-    _EXEC_RANK[card] = {'rank': ranks, 'caller': caller}
+    _EXEC_RANK[card] = {'rank': ranks, 'caller': caller, 'callers': callers, 'by_seq': by_seq,
+                        'run': sorted((s for s in steps if id(s) in ranks), key=lambda s: ranks[id(s)])}
     return _EXEC_RANK[card]
 
 
@@ -1689,12 +1691,97 @@ def measured_nets(card, step, seq, tps, measures):
     parts = [] if refs else parts_by_role(card, _desc(step))
     if (refs or parts) and not rows:
         return nets, {'durum': 'malzeme', 'malzemeler': refs or parts}
+    parts, above = refs or parts, {}
+    for h in header_rows(card, step):       # en yakin baslik once
+        where = '%s ust basliginda geciyor%s' % (h.get('test') or '"%s"' % h['baslik'], ', baslik kesin degil' if h.get('uyari') else '')
+        rows += [{'net': n, 'kaynak': where} for n in h.get('hatlar') or [] if not any(x['net'] == n for x in rows)]
+        if h.get('malzemeler') and not parts and not above:
+            above = {'malzemeler': h['malzemeler'], 'malzeme_kaynagi': where}
     rows += same_name_nets(card, step)
-    return nets, {'durum': 'bulunamadi', **({'adaylar': rows} if rows else {}), **({'malzemeler': refs or parts} if refs or parts else {})}
+    return nets, {'durum': 'bulunamadi', **({'adaylar': rows} if rows else {}), **({'malzemeler': parts} if parts else above)}
 
 
 # Malzeme numarasi olabilecek harfler; kartin kendi harfleri de eklenir. DIN1, RS422, CH1 gibi adlar girmez.
 _PART_LETTERS = frozenset('U IC Q T TR D DS LED R RN RV C L FB F J P CN CON K X Y SW S TP JP'.split())
+
+
+def headers(card, step):
+    """Testin ust basliklari, en yakindan en uste: [(adim, kesin mi)].
+
+    Ust baslik ya testin sekansini cagiran adimdir ya da ayni sekansta ondan once gelen, numarasinin sondaki
+    sifirlari atilinca testin numarasini baslatan basliktir (202100 icin 202000 ve 200000). Kendi olcumu olan test baslik
+    sayilmaz. Sekans birden cok yerden cagriliyorsa hepsi kesin degil diye doner ve arama orada durur."""
+    out, seen, cur, index = [], set(), step, _exec_index(card)
+    while cur is not None and _seq(cur) not in seen:
+        seen.add(_seq(cur))
+        num, flat = str(cur.get('step_id') or ''), []
+        for s in index['by_seq'].get(_seq(cur), []) if num else []:
+            sid = str(s.get('step_id') or '')
+            root = sid.rstrip('0')
+            if (s.get('order') or 0) < (cur.get('order') or 0) and sid != num and \
+                    len(sid) == len(num) and root and root != sid and num.startswith(root) and \
+                    s.get('tip') != 'MessagePopup' and not limit_text(parse_limit(s)):
+                flat.append((len(root), s.get('order') or 0, s))
+        best = {}
+        for size, order, s in sorted(flat, key=lambda x: x[:2]):     # ayni duzeyde en yakin olan gecerlidir
+            best[size] = s
+        out += [(best[k], True) for k in sorted(best, reverse=True)]
+        up = list((index['callers'].get(_seq(cur)) or {}).values())
+        out += [(s, len(up) == 1) for s in up]
+        cur = up[0] if len(up) == 1 else None
+    done, rows = set(), []
+    for s, sure in out:
+        if _desc(s) and s is not step and id(s) not in done:
+            done.add(id(s))
+            rows.append((s, sure))
+    return rows[:8]
+
+
+def header_rows(card, step):
+    """Kanita giren ust basliklar; basliktaki hat ve malzemeler ayrica yazilir."""
+    comps, rows = card_obj(card).comp, []
+    for s, sure in headers(card, step):
+        nets = [n for n in infer_nets(card, s, '') if not _is_ground_net(n)]
+        nets += [n for n in rails_by_voltage(card, _desc(s)) if n not in nets]
+        refs = [r for r in dict.fromkeys(_REF_RE.findall(_desc(s))) if r in comps] or parts_by_role(card, _desc(s))
+        gone = unknown_parts(card, s).get('bulunmayan')
+        rows.append({'test': s.get('step_id'), 'baslik': _desc(s), **({'hatlar': nets} if nets else {}),
+                     **({'malzemeler': refs} if refs else {}), **({'semada_olmayan': gone} if gone else {}),
+                     **({} if sure else {'uyari': 'bu sekans birden cok baslik altindan cagriliyor; hangisi oldugu kesin degil'})})
+    return rows
+
+
+def shown_headers(step, rows):
+    """Adi zaten sekans adinda yazan ve hat veya malzeme gecmeyen baslik tekrarlanmaz; kanit bosuna degismez."""
+    seq = _norm_ws(_seq(step)).lower()
+    return [r for r in rows if len(r) > 2 or _norm_ws(r['baslik']).lower() not in seq]
+
+
+def setup_before(card, step, search, shown, limit=6):
+    """Testten hemen once gelen, rapora basilmayan numarasiz adimlar; onceki numarali testte durur. Hatti belli
+    testte yalniz hat veya malzeme adi gecenler verilir. Durum adimi olarak zaten verilenler tekrarlanmaz."""
+    ranks, comps = _exec_rank_map(card), card_obj(card).comp
+    cur, out = ranks.get(id(step)), []
+    if cur is None:
+        return []
+    given = {(x.get('order'), x.get('description')) for x in shown}
+    ups = {id(s) for s in ancestor_steps(card, step)}
+    run = _exec_index(card)['run']
+    for s in reversed(run[:next(i for i, x in enumerate(run) if x is step)]):
+        if id(s) in ups:
+            continue
+        if s.get('step_id') or len(out) >= limit:
+            break
+        if not _desc(s) or str(s.get('tip') or '').startswith('NI_Flow') or (s.get('order'), _desc(s)) in given:
+            continue
+        nets = [n for n in infer_nets(card, s, '') if not _is_ground_net(n)]
+        refs = [r for r in dict.fromkeys(_REF_RE.findall(_desc(s))) if r in comps]
+        gone = unknown_parts(card, s).get('bulunmayan')
+        if search or nets or refs or gone:
+            out.append({'sira': s.get('order'), 'adim': _desc(s), 'aciklama': _short(s.get('aciklama_metni'), 300),
+                        **({'hatlar': nets} if nets else {}), **({'malzemeler': refs} if refs else {}),
+                        **({'semada_olmayan': gone} if gone else {})})
+    return out[::-1]
 
 
 def unknown_parts(card, step):
@@ -1797,7 +1884,8 @@ def find_steps(card, text, limit=30):
             rows.append((n, s))
     rows.sort(key=lambda x: (-x[0], x[1].get('order') or 0))
     top = [s for n, s in rows if n == rows[0][0] or n >= len(words)]
-    return {'input': text, 'adimlar': [step_row(card, s) for s in top[:limit]],
+    return {'input': text, 'adimlar': [dict(step_row(card, s), **({'ust_basliklar': [_desc(h) for h, _ in headers(card, s)]}
+                                       if s.get('step_id') else {})) for s in top[:limit]],
             **({'gosterilmeyen': len(top) - limit} if len(top) > limit else {}),
             **({} if rows else {'sekanslar': list(dict.fromkeys(_seq(s) for s in full_steps(card)))[:120]})}
 
@@ -1963,6 +2051,8 @@ def condition_card(card, test, occurrence=None):
     flow = test_flow_context(card, step)
     prior = prior_tests(card, test, step, nets, mode)
     state_acts = state_actions(card, step)
+    above = [] if container else shown_headers(step, header_rows(card, step))
+    before = [] if container else setup_before(card, step, search or parts, state_acts)
     setup = setup_cleanup(card, step)
     seq_prior = sequence_prior(card, step)
     context_pack = {
@@ -2014,6 +2104,8 @@ def condition_card(card, test, occurrence=None):
         'nets': nets,
         **({'net_search': search} if search else {}),
         **({'part_search': parts} if parts else {}),
+        **({'ust_basliklar': above} if above else {}),
+        **({'onceki_ayar_adimlari': before} if before else {}),
         **({'limit_search': no_limit} if no_limit else {}),
         'measured_nets': measured_extra,
         'measured_node': (tps[0].get('net') if tps else None),

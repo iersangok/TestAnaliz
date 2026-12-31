@@ -644,6 +644,56 @@ def component_context(card, ref):
     }
 
 
+_VOLT_RE = re.compile(r'(\d+)(?:[.,](\d+)V?|V(\d*))')
+_RAIL_PREFIX = re.compile(r'^(?:PWR_|VCC_?|VDD_?|V_|P(?=\d))?\+?')
+
+
+def _volts(text):
+    """Yazi yalniz bir gerilim adiysa (3V3, +3.3V, PWR_5V) '3.3' gibi degeri, degilse ''."""
+    m = _VOLT_RE.fullmatch(_RAIL_PREFIX.sub('', str(text or '').strip('/').upper(), count=1))
+    return ('%s.%s' % (m.group(1), m.group(2) or m.group(3) or '0')).rstrip('0').rstrip('.') if m else ''
+
+
+def rails_by_voltage(card, text):
+    """Metinde gecen gerilim adina uyan hatlar: '3V3 Güç Testi' -> /PWR_3V3."""
+    named = {_volts(t) for t in re.findall(r'(?<![\w.,+\-])\+?\d+(?:[.,]\d+V|V\d*)(?!\w)', str(text or '').upper())} - {''}
+    return [n for n in card_obj(card).nets if _volts(n) in named] if named else []
+
+
+_SIGNAL_RE = re.compile(r'(?<![A-Z0-9_])[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+(?![A-Z0-9_])')
+
+
+def parts_by_role(card, text):
+    """Test adindaki sinyal adi gorev aciklamasinda aynen gecen malzemeler: PWR_LED -> D3."""
+    names = _SIGNAL_RE.findall(str(text or '').upper())
+    return [r for r, comp in card_obj(card).comp.items()
+            if any(_net_re(n).search(str(comp.get('role') or '').upper()) for n in names)]
+
+
+def find_net(card, text, limit=25):
+    """Analistin hat aramasi: hat adi, malzeme adi, degeri ve gorevi icinde arar, butun adaylari doner."""
+    c, raw = card_obj(card), str(text or '').strip()
+    words = [_ascii_up(t) for t in re.split(r'[^\w.+]+|_', raw) if len(t) >= 2]
+    volts = set(rails_by_voltage(card, raw))
+
+    def score(body):
+        return sum(w in _ascii_up(body) for w in words)
+    nets = sorted(((score(n) + 2 * (n in volts), n) for n in c.nets), key=lambda x: (-x[0], len(x[1]), x[1]))
+    parts = sorted(((score('%s %s %s' % (r, p.get('role') or '', p.get('value') or '')), r) for r, p in c.comp.items()),
+                   key=lambda x: (-x[0], x[1]))
+    nets, parts = [n for s, n in nets if s], [r for s, r in parts if s]
+    out = {'input': raw, 'hatlar': [{'net': n, 'uyeler': ['%s.%s' % tuple(m[:2]) for m in (c.nets[n] or [])[:6]],
+                                     'uye_sayisi': len(c.nets[n] or [])} for n in nets[:limit]],
+           'malzemeler': [{'ref': r, 'tip': c.comp[r].get('type'), 'gorev': (c.comp[r].get('role') or '')[:160],
+                           'bacaklar': dict(list((c.comp[r].get('pins') or {}).items())[:12])} for r in parts[:limit]]}
+    more = {k: len(v) - limit for k, v in (('hat', nets), ('malzeme', parts)) if len(v) > limit}
+    if more:
+        out['gosterilmeyen'] = more
+    if not nets:
+        out['butun_hatlar'] = sorted(c.nets)[:200]
+    return out
+
+
 def resolve_net_name(card, label):
     """Etiket -> gercek net adi (tam/bassiz/harf-duyarsiz + kart alias)."""
     c = card_obj(card)
@@ -666,7 +716,12 @@ def resolve_net_name(card, label):
     target = amap.get(raw.upper()) or amap.get(bare)
     if target and target in c.nets:
         return target, [target]
-    toks = [t for t in re.split(r'[^A-Za-z0-9]+', bare) if len(t) >= 3]
+    volts = _volts(bare)
+    if volts:       # 5V, 3.3V: kisa ad da aranir, PWR_5V ile /5V ayni sayilir
+        same = [n for n in c.nets if _volts(n) == volts]
+        if len(same) == 1:
+            return same[0], same
+    toks = [t for t in re.split(r'[^A-Za-z0-9.]+', bare) if len(t) >= 3 or _VOLT_RE.fullmatch(t)]
     scored = []
     if toks:
         for n in c.nets:
@@ -676,29 +731,30 @@ def resolve_net_name(card, label):
                 scored.append((score, n))
         scored.sort(key=lambda x: (-x[0], len(x[1])))
     out = [n for _s, n in scored[:10]]
-    if scored and scored[0][0] >= max(1, len(toks)):
+    # esit uyan baska hat varsa secim yapilmaz, adaylar doner
+    if scored and scored[0][0] >= max(1, len(toks)) and (len(scored) == 1 or scored[1][0] < scored[0][0]):
         return scored[0][1], out
     return None, out
 
 
 def intent_of(step, facts, seq):
-    """Testin olcum niyeti; direnc limiti her zaman ohm'a cevrilerek yorumlanir."""
+    """Testin olcum niyeti. Alt siniri 0'dan buyuk kisa devre testinde, ya da adi limitle celisen testte niyet
+    addan ve sabit bir ohm sinirindan secilmez: 'read_limit' ajana limiti ve olculen iki ucu okutur (_ortak.md)."""
     d = _ascii_up(_desc(step))
     s = _ascii_up(seq or '')
+    unit = facts.get('unit')
+    ohm = not unit or (limits.unit_info(unit) or {}).get('base') == 'ohm'
+    lo, hi = (limits.to_base(facts.get(k), unit) if ohm else None for k in ('lo', 'hi'))
     if 'ACIK DEVRE' in d:
-        return 'verify_open'
+        return 'read_limit' if hi is not None and not lo else 'verify_open'
     if 'SUREKLILIK' in d or 'SUREKLILIK' in s:
-        return 'verify_continuity'
+        return 'verify_continuity' if ohm else 'measure'
     if 'KISA DEVRE' in d or ('KISA DEVRE' in s and ('HAT' in d or ' -- ' in d)):
-        info = limits.unit_info(facts.get('unit'))
-        if (info and info['base'] == 'ohm') or not facts.get('unit'):
-            lo = limits.to_base(facts.get('lo'), facts.get('unit'))
-            hi = limits.to_base(facts.get('hi'), facts.get('unit'))
-            if lo is not None and (lo >= 100 or (lo > 0 and (hi is None or hi >= 1000))):
-                return 'verify_no_short'
+        if lo:
+            return 'read_limit'
         if 'ROLE' in d or 'RELE' in d or 'RELAY' in d:
             return 'verify_short_path'
-        return 'verify_continuity'
+        return 'verify_continuity' if ohm else 'measure'
     return 'measure'
 
 
@@ -872,6 +928,22 @@ def neighbor_nets(card, step, nets):
     return extra
 
 
+FED_MAX = 40
+_REF_RE = re.compile(r'(?<![A-Za-z0-9_.])([A-Z]{1,4}\d{1,5})(?![A-Za-z0-9])')
+
+
+def fed_parts(c, net):
+    """Hattan beslenen malzemeler. Ferrit gibi bir elemanla bagli hattan beslenen, o hattin adiyla yazilir; hatti
+    ureten malzeme listeye girmez."""
+    out = []
+    for n in [net] + sorted(c.kople.get(net, ())):
+        makers = set(_REF_RE.findall(str((c.ptree.get(n) or {}).get('source') or '')))
+        for ref, pins in sorted((c.railpins.get(n) or {}).items()):
+            if (c.comp.get(ref) or {}).get('pop') and not c.is_tp(ref) and ref not in makers:
+                out.append({'ref': ref, 'pinler': sorted(pins), 'hat': n})
+    return out
+
+
 def power_context(card, nets):
     c = card_obj(card)
     out = []
@@ -882,18 +954,16 @@ def power_context(card, nets):
     for net in targets:
         pt = c.ptree.get(net)
         rail = c.rails.get(net)
-        loads = []
-        try:
-            loads = c.rail_loads(net)[:20]
-        except Exception:
-            loads = []
+        fed = fed_parts(c, net)
         out.append({
             'rail': net,
             'primary': net in nets,
             'power_tree': pt,
             'verified_rail': ({k: rail.get(k) for k in ('type', 'nominal_voltage', 'ic_count', 'warning')}
                               if rail else None),
-            'loads': loads,
+            # beslenen yoksa kanit eskisiyle ayni kalir; o testlerin kayitli analizi bosuna yenilenmez
+            **({'beslenenler': fed[:FED_MAX]} if fed else {'loads': []}),
+            **({'beslenen_gosterilmeyen': len(fed) - FED_MAX} if len(fed) > FED_MAX else {}),
             'related': related_context(card, net),
             'context': net_context(card, net, limit=(70 if net in nets else 40)),
         })
@@ -1272,11 +1342,12 @@ def _exec_index(card):
         if sq:
             seqset.add(sq)
             by_seq.setdefault(sq, []).append(s)
-    caller = {}
+    caller, callers = {}, {}        # callers: ayni sekansi cagiran, birbirinden farkli adli adimlar
     for s in steps:
         tgt = _step_call_target(s, seqset)
         if tgt and tgt != _seq(s):
             caller.setdefault(tgt, s)
+            callers.setdefault(tgt, {}).setdefault(_norm_ws(_desc(s)), s)
     roots = [q for q in by_seq if q not in caller]
 
     def _minorder(q):
@@ -1302,7 +1373,8 @@ def _exec_index(card):
         visit(r)
     for q in by_seq:
         visit(q)
-    _EXEC_RANK[card] = {'rank': ranks, 'caller': caller}
+    _EXEC_RANK[card] = {'rank': ranks, 'caller': caller, 'callers': callers, 'by_seq': by_seq,
+                        'run': sorted((s for s in steps if id(s) in ranks), key=lambda s: ranks[id(s)])}
     return _EXEC_RANK[card]
 
 
@@ -1593,6 +1665,384 @@ def input_fingerprint(cc):
                                      default=str).encode('utf-8')).hexdigest()[:16]
 
 
+def measured_nets(card, step, seq, tps, measures):
+    """Olculen hatlar ve, hat addan bulunamadiysa, aramanin sonucu: (nets, search).
+
+    search.durum: 'kullanici' ve 'benzer_ad' bulunan hattin kaynagidir; 'malzeme' hat yerine malzemesi bilinen
+    testtir (LED); 'bulunamadi' hatti analistin arayacagini soyler. Kopyalanan veya kesinlesmeyen hat nets'e girmez,
+    aday olarak yazilir. Hat addan bulunduysa search bostur ve kanit degismez."""
+    import card_info         # evidence'i kullanir; dongusel import olmasin
+    nets, text = infer_nets(card, step, seq), '%s %s' % (_desc(step), seq)
+    own = [n for n in nets if not _is_ground_net(n)]
+    told, sure = card_info.told_nets(card, occurrence_key(card, step))
+    if told and (sure or not own and len(told) == 1):
+        return told + [n for n in nets if _is_ground_net(n)], {'durum': 'kullanici'}
+    if own or not measures:
+        return nets, {}
+    rows = [{'net': n, 'kaynak': 'kullanicinin yazdigi bilgide geciyor'} for n in told]
+    volts = rails_by_voltage(card, text)
+    if len(volts) == 1 and not told:
+        return volts + nets, {'durum': 'benzer_ad', 'not': 'Test adindaki gerilime uyan tek hat %s; ad birebir ayni degil, '
+                              'varsayimi analizde yaz.' % volts[0]}
+    rows += [{'net': n, 'kaynak': 'test adindaki gerilime uyuyor'} for n in volts if n not in told]
+    if any(t.get('net') for t in tps):
+        return nets, {}
+    refs = [r for r in _REF_RE.findall(_desc(step)) if r in card_obj(card).comp]
+    parts = [] if refs else parts_by_role(card, _desc(step))
+    if (refs or parts) and not rows:
+        return nets, {'durum': 'malzeme', 'malzemeler': refs or parts}
+    parts, above = refs or parts, {}
+    for h in header_rows(card, step):       # en yakin baslik once
+        where = '%s ust basliginda geciyor%s' % (h.get('test') or '"%s"' % h['baslik'], ', baslik kesin degil' if h.get('uyari') else '')
+        rows += [{'net': n, 'kaynak': where} for n in h.get('hatlar') or [] if not any(x['net'] == n for x in rows)]
+        if h.get('malzemeler') and not parts and not above:
+            above = {'malzemeler': h['malzemeler'], 'malzeme_kaynagi': where}
+    rows += same_name_nets(card, step)
+    return nets, {'durum': 'bulunamadi', **({'adaylar': rows} if rows else {}), **({'malzemeler': parts} if parts else above)}
+
+
+# Malzeme numarasi olabilecek harfler; kartin kendi harfleri de eklenir. DIN1, RS422, CH1 gibi adlar girmez.
+_PART_LETTERS = frozenset('U IC Q T TR D DS LED R RN RV C L FB F J P CN CON K X Y SW S TP JP'.split())
+
+
+def headers(card, step):
+    """Testin ust basliklari, en yakindan en uste: [(adim, kesin mi)].
+
+    Ust baslik ya testin sekansini cagiran adimdir ya da ayni sekansta ondan once gelen, numarasinin sondaki
+    sifirlari atilinca testin numarasini baslatan basliktir (202100 icin 202000 ve 200000). Kendi olcumu olan test baslik
+    sayilmaz. Sekans birden cok yerden cagriliyorsa hepsi kesin degil diye doner ve arama orada durur."""
+    out, seen, cur, index = [], set(), step, _exec_index(card)
+    while cur is not None and _seq(cur) not in seen:
+        seen.add(_seq(cur))
+        num, flat = str(cur.get('step_id') or ''), []
+        for s in index['by_seq'].get(_seq(cur), []) if num else []:
+            sid = str(s.get('step_id') or '')
+            root = sid.rstrip('0')
+            if (s.get('order') or 0) < (cur.get('order') or 0) and sid != num and \
+                    len(sid) == len(num) and root and root != sid and num.startswith(root) and \
+                    s.get('tip') != 'MessagePopup' and not limit_text(parse_limit(s)):
+                flat.append((len(root), s.get('order') or 0, s))
+        best = {}
+        for size, order, s in sorted(flat, key=lambda x: x[:2]):     # ayni duzeyde en yakin olan gecerlidir
+            best[size] = s
+        out += [(best[k], True) for k in sorted(best, reverse=True)]
+        up = list((index['callers'].get(_seq(cur)) or {}).values())
+        out += [(s, len(up) == 1) for s in up]
+        cur = up[0] if len(up) == 1 else None
+    done, rows = set(), []
+    for s, sure in out:
+        if _desc(s) and s is not step and id(s) not in done:
+            done.add(id(s))
+            rows.append((s, sure))
+    return rows[:8]
+
+
+def header_rows(card, step, every=False):
+    """Kanita giren ust basliklar; basliktaki hat ve malzemeler ayrica yazilir. Test adindan veya en yakin basliktan
+    hat ya da malzeme cikiyorsa daha ustteki basliklar verilmez; analist isterse flow_around ile alir (every)."""
+    comps, rows = card_obj(card).comp, []
+    for s, sure in headers(card, step):
+        nets = [n for n in infer_nets(card, s, '') if not _is_ground_net(n)]
+        nets += [n for n in rails_by_voltage(card, _desc(s)) if n not in nets]
+        refs = [r for r in dict.fromkeys(_REF_RE.findall(_desc(s))) if r in comps] or parts_by_role(card, _desc(s))
+        gone = unknown_parts(card, s).get('bulunmayan')
+        rows.append({'test': s.get('step_id'), 'baslik': _desc(s), **({'hatlar': nets} if nets else {}),
+                     **({'malzemeler': refs} if refs else {}), **({'semada_olmayan': gone} if gone else {}),
+                     **({} if sure else {'uyari': 'bu sekans birden cok baslik altindan cagriliyor; hangisi oldugu kesin degil'})})
+    near = [r for r in rows if r.get('uyari')] if rows and rows[0].get('uyari') else rows[:1]
+    text = '%s %s' % (_desc(step), _seq(step))
+    own = [n for n in infer_nets(card, step, _seq(step)) if not _is_ground_net(n)] or len(rails_by_voltage(card, text)) == 1 or \
+        any(r in comps for r in _REF_RE.findall(_desc(step))) or parts_by_role(card, _desc(step)) or \
+        any(t.get('net') for t in test_point_context(card, step))
+    return near if not every and (own or any(r.get('hatlar') or r.get('malzemeler') for r in near)) else rows
+
+
+def shown_headers(step, rows):
+    """Adi zaten sekans adinda yazan ve hat veya malzeme gecmeyen baslik tekrarlanmaz; kanit bosuna degismez."""
+    seq = _norm_ws(_seq(step)).lower()
+    return [r for r in rows if len(r) > 2 or _norm_ws(r['baslik']).lower() not in seq]
+
+
+def _flow_step(s):
+    return not _desc(s) or str(s.get('tip') or '').startswith('NI_Flow')
+
+
+def steps_before(card, step):
+    """Testten once kosan numarasiz adimlar, en yakindan geriye; onceki numarali testte durur. Baska numarali testin
+    cagirdigi alt sekansin adimlari o testindir, girmez."""
+    if _exec_rank_map(card).get(id(step)) is None:
+        return
+    ups, run = {id(s) for s in ancestor_steps(card, step)}, _exec_index(card)['run']
+    for s in reversed(run[:next(i for i, x in enumerate(run) if x is step)]):
+        if id(s) in ups or any(a.get('step_id') and id(a) not in ups for a in ancestor_steps(card, s)):
+            continue
+        if s.get('step_id'):
+            return
+        yield s
+
+
+def setup_before(card, step, search, shown, limit=6):
+    """Testten hemen once gelen, rapora basilmayan numarasiz adimlar. Hatti belli testte yalniz hat veya malzeme adi
+    gecenler verilir. Durum adimi olarak zaten verilenler tekrarlanmaz."""
+    comps, out = card_obj(card).comp, []
+    given = {(x.get('order'), x.get('description')) for x in shown}
+    for s in steps_before(card, step):
+        if len(out) >= limit:
+            break
+        if _flow_step(s) or (s.get('order'), _desc(s)) in given:
+            continue
+        nets = [n for n in infer_nets(card, s, '') if not _is_ground_net(n)]
+        refs = [r for r in dict.fromkeys(_REF_RE.findall(_desc(s))) if r in comps]
+        gone = unknown_parts(card, s).get('bulunmayan')
+        if search or nets or refs or gone:
+            out.append({'sira': s.get('order'), 'adim': _desc(s), 'aciklama': _short(s.get('aciklama_metni'), 300),
+                        **({'hatlar': nets} if nets else {}), **({'malzemeler': refs} if refs else {}),
+                        **({'semada_olmayan': gone} if gone else {})})
+    return out[::-1]
+
+
+def unknown_parts(card, step):
+    """Test adinda gecen ama sematik analizde olmayan malzemeler: {'bulunmayan': [...], 'adaylar': [...]}.
+
+    Sessizce atlanmaz; analist gorevden, hattan ve komsu testlerden ne oldugunu cikarir. Hat adi ve duzenek cihazi
+    malzeme sayilmaz. Aday, yalniz numarasi ayni olan (U12 - IC12) veya aciklamasinda bu ad gecen malzemedir."""
+    c, text = card_obj(card), _desc(step)
+    refs = list(dict.fromkeys(m.group(1) for m in _REF_RE.finditer(text)
+                              if not re.match(r'_', text[m.end():]) and m.group(1) not in c.comp))
+    if not refs:
+        return {}
+    split = re.compile(r'([A-Z]+)(\d+)').fullmatch
+    letters = _PART_LETTERS | {m.group(1) for m in map(split, c.comp) if m}
+    words = {w for n in c.nets for w in re.split(r'[^A-Z0-9]+', str(n).upper())}
+    rig = {w for s in full_steps(card) for w in re.split(r'[^A-Z0-9]+', _rig_text(s))}
+    refs = [r for r in refs if split(r).group(1) in letters and r not in words | rig]
+    rows = []
+    for ref in refs:
+        for r, p in c.comp.items():
+            why = 'numarasi ayni' if split(r) and split(r).group(2) == split(ref).group(2) and split(
+                ref).group(1) in ('U', 'IC') and split(r).group(1) in ('U', 'IC') else (
+                'aciklamasinda %s geciyor' % ref if _net_re(ref).search(str(p.get('role') or '').upper()) else '')
+            if why:
+                rows.append({'aranan': ref, 'ref': r, 'tip': p.get('type'), 'gorev': _short(p.get('role'), 160), 'neden': why})
+    return {'bulunmayan': refs, **({'adaylar': rows[:10]} if rows else {})} if refs else {}
+
+
+def _rig_text(step):
+    """Adimin duzenek tarafi: cagirdigi dosya ve parametreler (DMM1.seq, Relay=K1)."""
+    m = (step or {}).get('module') or {}
+    return ' '.join([str(m.get('dosya_yolu') or '')] + [str(p.get('deger') or '') for p in m.get('parametreler') or []
+                                                       if isinstance(p, dict)]).upper()
+
+
+# ---- limiti baska adimda duran testler ----
+
+_MEASURES = ('voltage', 'current', 'unpowered_resistance', 'monitor', 'threshold_sweep', 'hv', 'temp', 'freq', 'noise', 'timing_adc')
+
+
+def step_row(card, s):
+    """TestStand adiminin ajana verilen hali: ne cagiriyor, limiti ne, hangi ifadeyle karar veriyor?"""
+    settings, m = s.get('ayarlar') or {}, s.get('module') or {}
+    row = {'sira': s.get('order'), 'sekans': _seq(s), 'test': s.get('step_id'), 'adim': _desc(s), 'tip': s.get('tip'),
+           'aciklama': _short(s.get('aciklama_metni'), 400), 'cagirdigi': _call_target_names(s),
+           'parametreler': {str(p.get('ad')): p.get('deger') for p in m.get('parametreler') or [] if isinstance(p, dict)},
+           'limit': limit_text(parse_limit(s)),
+           'ham_limit': {k: v for k, v in (s.get('limit') or {}).items() if v not in (None, '', [], {})},
+           'ifadeler': {k: _short(v, 400) for k, v in settings.items() if isinstance(v, str) and v.strip()}}
+    return {k: v for k, v in row.items() if v not in (None, '', [], {})}
+
+
+def own_steps(card, step, depth=4, after=True):
+    """Testin kendi olcum adimlari: cagirdigi alt sekanslar ve (after) kendinden sonraki numarasiz adimlar. Baska
+    numarali testlerin adimlari girmez."""
+    steps, out, seen = full_steps(card), [], set()
+
+    def called(s, left):
+        for name in _call_target_names(s) if left else []:
+            if name in seen or name == _seq(step):
+                continue
+            seen.add(name)
+            for x in steps:
+                if _seq(x) == name and not x.get('step_id'):
+                    out.append(x)
+                    called(x, left - 1)
+    called(step, depth)
+    if not after:
+        return out
+    same = sorted((s for s in steps if _seq(s) == _seq(step) and s.get('grup') == step.get('grup')),
+                  key=lambda s: s.get('order') or 0)
+    for s in same[next((i for i, x in enumerate(same) if x is step), len(same)) + 1:]:
+        if s.get('step_id'):
+            break
+        out.append(s)
+        called(s, depth - 1)
+    return out
+
+
+_VAR_RE = re.compile(r'(?:Locals|FileGlobals|StationGlobals|Parameters)\.[A-Za-z_]\w+')
+_RULE_RE = re.compile(r'[<>]|==|limit', re.I)
+_COMMON = frozenset('TEST TESTI TESTLERI KONTROL KONTROLU KONTROLLERI OLC OLCUM OLCUMU GERILIM GERILIMI AKIM AKIMI DIRENC DIRENCI '
+                    'KISA ACIK DEVRE GIRIS CIKIS GUC HAT HATTI NUMERIC NUMERIK LIMIT PASS FAIL SONUC SONUCU DEGER DEGERI ICIN VE ILE'.split())
+
+
+def _text_of(s):
+    return json.dumps([s.get(k) for k in ('aciklama_metni', 'ayarlar', 'module', 'limit')] + [_precond_expr(s)], ensure_ascii=False, default=str)
+
+
+def _marks(card, s):
+    """Bir adimin baska adimla ayni olcume ait oldugunu gosterebilecek izleri."""
+    text = _text_of(s)
+    # Locals ve Parameters her sekansta ayridir
+    names = {v if 'Globals.' in v else '%s|%s' % (_seq(s), v) for v in _VAR_RE.findall(text)}
+    ch = instrument_of(card, s, None)
+    words = {w for w in re.findall(r'[A-Z0-9_]{2,}', _ascii_up(_desc(s)).translate(str.maketrans('ÇĞİÖŞÜ', 'CGIOSU'))) if w not in _COMMON}
+    return {'degisken': names, 'hat': {n for n in infer_nets(card, s, '') if not _is_ground_net(n)},
+            'malzeme': set(_REF_RE.findall(_desc(s))) & set(card_obj(card).comp),
+            'kanal': {'%s kanal %s' % (ch['file'], ch['channel'])} if ch['channel'] not in (None, '') else set(), 'ad': words}
+
+
+def links(card, a, b):
+    """b adiminin a testiyle ayni olcume ait oldugunun dayanaklari; yoksa bos."""
+    x, y = _marks(card, a), _marks(card, b)
+    out = ['ortak %s: %s' % (k, ', '.join(sorted(v.split('|')[-1] for v in x[k] & y[k])[:4])) for k in ('degisken', 'hat', 'malzeme', 'kanal') if x[k] & y[k]]
+    small = min(x['ad'], y['ad'], key=len)
+    if small and small <= x['ad'] & y['ad'] and not (x['hat'] and y['hat'] and not x['hat'] & y['hat']):
+        out.append('ortak ad: %s' % ', '.join(sorted(small)[:4]))
+    return out + (['test bu adima kimligiyle bakiyor'] if step_uid(b) and step_uid(b) in _text_of(a) else [])
+
+
+def _next_tests(card, step, limit=2):
+    """Testten sonra kosan ilk numarali testler ve aralarindaki kosul adimlari: [(test, [kosul])]."""
+    out, conds, started = [], [], False
+    for s in _exec_index(card)['run']:
+        if s is step:
+            started = True
+        elif started and s.get('step_id') and not is_container_step(card, s):
+            out.append((s, list(conds)))
+            if len(out) >= limit:
+                break
+        elif started and s.get('tip') in ('NI_Flow_If', 'NI_Flow_ElseIf'):
+            conds.append(s)
+        elif started and s.get('tip') == 'NI_Flow_End':
+            conds = conds[:-1]
+    return out
+
+
+def limits_before(card, step, limit=6):
+    """Hemen onceki numarasiz adimlardan limiti veya karar ifadesi olanlar; `destek` bu teste ait oldugunun dayanagidir."""
+    out = []
+    for s in [s for s in steps_before(card, step) if not _flow_step(s)][:limit]:
+        row = step_row(card, s)
+        if row.get('limit') or row.get('ham_limit') or any(_RULE_RE.search(v) for v in row.get('ifadeler', {}).values()):
+            out.append(dict(row, destek=links(card, step, s)))
+    return out[::-1]
+
+
+def limit_after_fail(card, step):
+    """Test kalinca ayrica kosulan numarali numerik limit testi: yalniz ipucudur."""
+    out, uid, mode = [], step_uid(step), mode_of(step.get('step_id'), step, _seq(step))
+    for s, conds in _next_tests(card, step):
+        text = limit_text(parse_limit(s))
+        tied = links(card, step, s)
+        gate = bool(uid and any(uid in _precond_expr(x) for x in [s, *conds])) or bool(conds and any(
+            links(card, step, x) or re.search(r'fail|pass', _text_of(x), re.I) for x in conds))
+        if text and (gate or tied and mode == mode_of(s.get('step_id'), s, _seq(s))):
+            out.append({'test': s.get('step_id'), 'adim': _desc(s), 'limit': text, 'destek': (['bu testin sonucuna bagli kosuluyor'] if gate else []) + tied})
+    return out
+
+
+def limit_search(card, step, facts, mode):
+    """Limiti kendi adiminda olmayan olcum testi icin analiste adaylar. Limiti bulunan testte ve limiti olmamasi
+    normal olan gecti/kaldi testinde (LED, onay penceresi) bostur, kanit degismez."""
+    if limit_text(facts) or is_container_step(card, step) or mode == 'led' or step.get('tip') == 'MessagePopup':
+        return {}
+    own, called, after = own_steps(card, step), {id(s) for s in own_steps(card, step, after=False)}, _next_tests(card, step, 1)
+    # testten sonraki numarasiz adim bir sonraki testin olcumu olabilir
+    rows = [step_row(card, s) for s in own if limit_text(parse_limit(s)) and (
+        id(s) in called or links(card, step, s) or not (after and links(card, after[0][0], s)))]
+    rule = {k: v for k, v in step_row(card, step).get('ifadeler', {}).items() if _RULE_RE.search(v)}
+    before = limits_before(card, step)
+    if not rows and not rule and not any(r['destek'] for r in before) and mode not in _MEASURES and step.get('tip') != 'NumericLimitTest':
+        return {}
+    later = limit_after_fail(card, step)
+    return {'durum': 'testin kendi adiminda limit yok', **({'adaylar': rows[:12]} if rows else {}),
+            **({'onceki_adimlar': before} if before else {}), **({'kalinca_kosulan_test': later} if later else {}),
+            **({'ifadeler': rule} if rule else {}), 'sekanslar': list(dict.fromkeys(_call_target_names(step) + [_seq(s) for s in own] + [_seq(step)]))[:12]}
+
+
+def flow_around(card, test, occurrence=None, limit=10):
+    """Testin butun ust basliklari, hemen onceki ve sonraki numarasiz adimlari: analist belirsizlikte kendisi ister."""
+    step, _ = pick_occurrence(card, test, occurrence)
+    if step is None:
+        return {'error': 'test bulunamadi', 'test': str(test)}
+    before = [s for s in steps_before(card, step) if _desc(s)][:limit][::-1]
+    return {'test': str(test), 'adim': _desc(step), 'ust_basliklar': header_rows(card, step, every=True),
+            'onceki_numarasiz_adimlar': [dict(step_row(card, s), destek=links(card, step, s)) for s in before],
+            'testin_adimlari': [step_row(card, s) for s in own_steps(card, step)[:limit]],
+            'sonraki_testler': [{k: v for k, v in step_row(card, s).items() if k in ('test', 'adim', 'limit')} for s, _c in _next_tests(card, step)]}
+
+
+def cited_steps(card, texts, near=None, limit=6):
+    """Analistin dayanak olarak adini yazdigi TestStand adimlari; verifier bunlari arac sonucu kisalsa da gorur.
+    near: testin `occurrence` kaydi; ayni adli adimlarin teste en yakini once gelir."""
+    at = near or {}
+    text, rows = _norm_ws(' '.join(str(t or '') for t in texts)).lower(), []
+    for s in full_steps(card) if text else []:
+        name = _norm_ws(_desc(s)).lower()
+        if len(name) >= 6 and re.search(r'(?<!\w)%s(?!\w)' % re.escape(name), text):
+            rows.append(s)
+    rows.sort(key=lambda s: (-len(_desc(s)), _seq(s) != at.get('sequence'), abs((s.get('order') or 0) - (at.get('order') or 0))))
+    return [step_row(card, s) for s in rows[:limit]]
+
+
+def find_steps(card, text, limit=30):
+    """Test programinda arama: sekans adi, adim adi, aciklama, ifade ve parametrelerde gecen adimlar."""
+    words = [_ascii_up(w) for w in re.split(r'[^\w.]+', str(text or '')) if len(w) >= 2]
+    whole, rows = _ascii_up(str(text or '').strip()), []
+    for s in full_steps(card):
+        body = _ascii_up(json.dumps(step_row(card, s), ensure_ascii=False, default=str))
+        n = sum(w in body for w in words) + (len(words) + 1 if whole and whole == _ascii_up(_seq(s)) else 0)
+        if n:
+            rows.append((n, s))
+    rows.sort(key=lambda x: (-x[0], x[1].get('order') or 0))
+    top = [s for n, s in rows if n == rows[0][0] or n >= len(words)]
+    return {'input': text, 'adimlar': [dict(step_row(card, s), **({'ust_basliklar': [_desc(h) for h, _ in headers(card, s)]}
+                                       if s.get('step_id') else {})) for s in top[:limit]],
+            **({'gosterilmeyen': len(top) - limit} if len(top) > limit else {}),
+            **({} if rows else {'sekanslar': list(dict.fromkeys(_seq(s) for s in full_steps(card)))[:120]})}
+
+
+def same_name_nets(card, step):
+    """Ayni adli testlerin hatlari, yalniz aday olarak: kanal ve limit farki da yazilir."""
+    name, out, chan = _ascii_up(_desc(step)).strip(), [], _seq(step)
+    limit = limit_text(parse_limit(step, numeric_sibling(card, step)))
+    for s in full_steps(card) if name else []:
+        if s is step or not (s.get('is_numbered') and s.get('step_id')) or _ascii_up(_desc(s)).strip() != name:
+            continue
+        lim = limit_text(parse_limit(s, numeric_sibling(card, s)))
+        for n in infer_nets(card, s, _seq(s)):
+            if _is_ground_net(n) or any(x['net'] == n for x in out):
+                continue
+            diff = [w for w, a, b in (('sekansi', chan, _seq(s)), ('limiti', limit, lim)) if a != b]
+            out.append({'net': n, 'kaynak': 'ayni adli %s numarali testten alindi, dogrulanmadi%s' % (
+                s.get('step_id'), '; o testin %s farkli' % ' ve '.join(diff) if diff else '')})
+    return out[:6]
+
+
+def adopt_net(cc, net):
+    """Kural kontrolleri ve verifier icin: analistin buldugu hat olculen hat sayilir. Kayittaki kanit degismez."""
+    card, out = cc['card'], dict(cc)
+    nets = [net] + [n for n in cc.get('nets') or [] if n != net]
+    out.update(nets=nets, namesake_refs=sorted(rail_namesake_refs(card, nets)), power=power_context(card, nets),
+               schematic_hints=schematic_hints(card, nets))
+    out['facts_key_refs'] = list(dict.fromkeys((cc.get('facts_key_refs') or []) + [
+        r['ref'] for r in net_context(card, net, limit=60)['members']]))[:60]
+    if cc.get('mode') == 'unpowered_resistance':
+        out['short_nodes'] = short_nodes(card, nets)
+    if cc.get('mode') == 'current':
+        out['load_path'] = load_path(card, nets)
+    return out
+
+
 def condition_card(card, test, occurrence=None):
     import device_state      # evidence'i kullanir; dongusel import olmasin
     step, occ = pick_occurrence(card, test, occurrence)
@@ -1604,25 +2054,12 @@ def condition_card(card, test, occurrence=None):
     mode = mode_of(test, step, seq)
     ds = str(((step.get('ayarlar') or {}).get('veri_kaynagi')) or '').upper()
     led_off = ('BUTTONSTATUS == 2' in ds) and ('LED' in _desc(step).upper())
-    nets = infer_nets(card, step, seq)
-    if not nets:
-        # Ayni kartta ayni aciklamali kardes test varsa onun netlerini devral
-        # (or. 'PS1 Gerilim Testi': 00300100 -> /PWR_IN,/PWR_RTN; 00830100 bos kalmasin).
-        d0 = _ascii_up(_desc(step)).strip()
-        if d0:
-            for s2 in full_steps(card):
-                if not (s2.get('is_numbered') and s2.get('step_id')):
-                    continue
-                if str(s2.get('step_id')) == str(test) and s2 is step:
-                    continue
-                if _ascii_up(_desc(s2)).strip() != d0:
-                    continue
-                n2 = infer_nets(card, s2, _seq(s2))
-                if n2:
-                    nets = list(n2)
-                    break
-    measured_extra = []
     tps = test_point_context(card, step)
+    container = bool(is_container_step(card, step))
+    nets, search = measured_nets(card, step, seq, tps, not container and (mode != 'other' or bool(limit_text(facts))))
+    measured_extra = []
+    parts = {} if container else unknown_parts(card, step)
+    no_limit = limit_search(card, step, facts, mode)
     for t in tps:
         n = t.get('net')
         if n and n not in nets:
@@ -1638,6 +2075,9 @@ def condition_card(card, test, occurrence=None):
     # ray adini tasiyan aktif entegreler
     namesake = sorted(rail_namesake_refs(card, nets))
     for ref in namesake:
+        if ref not in key_refs:
+            key_refs.append(ref)
+    for ref in search.get('malzemeler') or []:
         if ref not in key_refs:
             key_refs.append(ref)
     # test adinda gecen ref'ler (or. 'U1 VREF_2V5 Cikis Testi') + bir hop komsulari
@@ -1723,7 +2163,7 @@ def condition_card(card, test, occurrence=None):
     occ_block = {
         'sequence': seq, 'order': step.get('order'), 'description': _desc(step),
         'aciklama': step.get('aciklama_metni'),
-        'is_container': bool(is_container_step(card, step)),
+        'is_container': container,
         'distinct_occurrences': len(occurrence_keys_by_step(card, test)),
         'all': [{'sequence': _seq(s), 'order': s.get('order'), 'description': _desc(s),
                  'is_container': bool(is_container_step(card, s)),
@@ -1732,6 +2172,8 @@ def condition_card(card, test, occurrence=None):
     flow = test_flow_context(card, step)
     prior = prior_tests(card, test, step, nets, mode)
     state_acts = state_actions(card, step)
+    above = [] if container else shown_headers(step, header_rows(card, step))
+    before = [] if container else setup_before(card, step, search or parts, state_acts)
     setup = setup_cleanup(card, step)
     seq_prior = sequence_prior(card, step)
     context_pack = {
@@ -1781,6 +2223,11 @@ def condition_card(card, test, occurrence=None):
                           'limit': numeric.get('limit')} if numeric else None),
         'instrument': instrument_of(card, step, numeric),
         'nets': nets,
+        **({'net_search': search} if search else {}),
+        **({'part_search': parts} if parts else {}),
+        **({'ust_basliklar': above} if above else {}),
+        **({'onceki_ayar_adimlari': before} if before else {}),
+        **({'limit_search': no_limit} if no_limit else {}),
         'measured_nets': measured_extra,
         'measured_node': (tps[0].get('net') if tps else None),
         'test_points': tps,

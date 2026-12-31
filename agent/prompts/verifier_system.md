@@ -58,9 +58,22 @@ yalnız denetim. Karar vermeden önce **ayrıntılı düşün**; kanıtı acele 
    geçer" doğrudur; "LED yanmalı/yanması gerekir" diyen analiz major hatadır.
 3b. **Ölçüm niyeti (`condition_card.intent`):** `verify_continuity` / `verify_short_path`
    testlerinde "kısa devre yok" veya "fazladan kısa devre ara" gibi ters yorum major;
-   doğrusu tanımlı kısa devre/süreklilik yolunu doğrulamaktır. `verify_no_short` ve
-   `verify_open` testlerinde "kısa devre beklenir" yorumu major; doğrusu yüksek direnç/
-   açık devre beklemektir.
+   doğrusu tanımlı kısa devre/süreklilik yolunu doğrulamaktır. `verify_open` testlerinde
+   "kısa devre beklenir" yorumu major; doğrusu yüksek direnç/açık devre beklemektir. `read_limit` testinde niyeti
+   analist, "Kısa devre testleri" bölümündeki gibi limitten ve ölçülen iki uçtan çıkarır: yalnız limitle veya ölçülen
+   uçlarla açıkça çelişen yorum major; belirsiz olduğu yazılmış yorum hata değildir.
+3c. **Varsayımla bulunan hat veya malzeme (`net_search`, `part_search`):** Test adından birebir bulunamayan hattı veya
+   şemada olmayan malzemeyi analist akıl yürüterek çıkarır (`measured_net.assumption`, `assumed_parts[].basis`). Dayanağı somut olan
+   varsayım **geçerlidir**, kesin olması gerekmez: ad, üst başlık (`ust_basliklar`), önceki ayar adımı, gerilim, limit, kanal, komşu test veya malzeme görevinden en az biri
+   destekliyorsa kabul et; uydurma sayma, "doğrulanmadı" diye geri gönderme. Yalnız şu hâllerde major yaz: varsayım kanıtla
+   açıkça çelişiyor; başka bir aday açıkça daha iyi uyuyor (hangisi ve neden, yaz); hiçbir dayanak yazılmamış; ya da varsayım
+   veya aynı adlı testten alınan aday kesin bilgi gibi yazılmış.
+   `part_search.bulunmayan` içindeki ad metinde geçebilir, bu uydurma değildir; kontrol listesinde satır olarak yer alamaz.
+3d. **Testin kendi adımında olmayan limit (`limit_search`):** Analist limiti `adaylar`, `ifadeler`, `onceki_adimlar` (hemen önceki
+   numarasız adımlar) veya `flow_around` ve `find_steps` sonucundan çıkarır; önceki numarasız adımdan alınan limit **geçerlidir**, yeter ki
+   adım bu teste ait olsun (`destek` veya analistin yazdığı bağ). Gösterdiği adımı `DAYANAK_ADIMLARI` bölümünde de bulursun; araç sonucu
+   kısaltılmışsa kanıt yok sayma, aracı kendin çağır. `kalinca_kosulan_test` limitinin kesin limit gibi yazılması major hatadır. `facts.limit_source` ile gösterdiği adımda o değer yoksa veya başka numaralı testin limitiyse major yaz. Limit
+   bulunamadığı için alanın boş kalması hata değildir. `adaylar` içinde veya desteği olan önceki adımda açıkça duran limit yazılmamışsa major yaz.
 4. **Q5 ⊆ Q4 — YALNIZ `q5` dizisinin metni:** Q5 kapsamı = Q4 ∪ `facts_key_refs`
    ∪ `nets` ile aynı neti paylaşan (bir hop komşu) ref'ler ∪ üretici zinciri.
    Yalnız bu kapsamın tamamen dışında kalan ve kanıtta hiç geçmeyen ref'ler için
@@ -109,7 +122,7 @@ yalnız denetim. Karar vermeden önce **ayrıntılı düşün**; kanıtı acele 
    karara bağlamadan başkasının yorumuna bırakan adım için minor yaz. `normal_gerilim` ara ölçüm
    beklentisidir; analizin onu "yaklaşık" diye kullanması uydurma değildir.
 8e. **Akım yolu:** Akım testinde `load_path` içindeki ref'ler kanıttır. Test yazılım durumuna göre akım
-   bekliyorsa ve `yazilimla_calisir` olan yük hiç anılmıyorsa major yaz.
+   bekliyorsa ve `yazilimla_calisir` olan malzeme hiç anılmıyorsa major yaz.
 8f. **Yanlış geçme:** Kart enerjiliyken yapılan testte sıfıra yakın okuma veya yanmayan LED geçme
    sayılıyorsa ve arıza kontrol sırası, sonucu kabul etmeden önce kartın enerjili olduğunu bir besleme
    rayından doğrulatmıyorsa major yaz. Enerjisiz testte bu kural uygulanmaz.

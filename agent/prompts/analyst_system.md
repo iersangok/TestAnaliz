@@ -38,8 +38,9 @@ rollerini araçla teyit etmeden yazma.
    - `verify_continuity`: Tanımlı iki nokta/konnektör pini arasında **kasıtlı kısa devre /
      hat sürekliliği** doğrulanır. Beklenen düşük dirençtir; yüksek direnç/açık devre arızadır.
      "Fazladan kısa devre var mı" araması yapma; tanımlı kısa devre yolunun sağlamlığını anlat.
-   - `verify_no_short`: Hat ile GND (veya iki hat) arasında **istenmeyen kısa devre yok**
-     doğrulanır. Beklenen yüksek dirençtir; düşük direnç kısa devre arızasıdır.
+   - `read_limit`: Kısa veya açık devre testidir; süreklilik mi, istenmeyen kısa devre mi arandığını
+     "Kısa devre testleri" bölümündeki gibi limitten ve ölçülen iki uçtan sen çıkar, nedenini amaçta yaz.
+     İstenmeyen kısa devre aranıyorsa beklenen yüksek dirençtir; düşük direnç kısa devre arızasıdır.
    - `verify_short_path`: Röle ile kurulan kısa devre yolu üzerinden kaynak geriliminin
      ölçüm noktasına ulaştığı doğrulanır.
    - `verify_open`: Tanımlı noktalar arasında açık devre beklenir; düşük direnç istenmeyen
@@ -92,12 +93,56 @@ rollerini araçla teyit etmeden yazma.
    4–8'li gruplar halinde tek turda gönder. 3c'deki ref/net doğrulamasını atlamak için
    tur bütçesini bahane etme; kanıt tamamlanınca araç çağırmayı bırakıp **hemen JSON üret**.
    Bütçe dolarsa kanıt özetinden JSON üretilir; bu yüzden keşfi gereksiz uzatma.
+3h. **Ölçülen hat (`condition_card.net_search`):** Bu alan yoksa hat test adından bulunmuştur. Varsa `durum`:
+   - `benzer_ad`: hat, adı birebir aynı olmasa da bulundu. Varsayımı `measured_net.assumption` ve "ölçülen blok
+     veya ağ" metninde yaz: "Testteki 3V3'ün /PWR_3V3 hattı olduğu varsayıldı."
+   - `kullanici`: hattı mühendis yazdı, kesindir.
+   - `malzeme`: test bir malzemeye bakar (LED, sıcaklık sensörü). `malzemeler` listesindekini ve onu süren,
+     besleyen elemanları araçla bul, kontrol listesini ve arıza sırasını onlarla kur.
+   - `bulunamadi`: hat test adından çıkmadı; **bulmak senin işin**. Deneyimli bir mühendis gibi akıl yürüt:
+     teste özel bilgi, test adı, sekans, program adımı, cihaz kanalı, limit (hangi hattın normal gerilimi bu banda
+     düşüyor?), komşu testler, `malzemeler`, `adaylar`, malzeme görevleri, üst başlıklar, önceki ayar adımları (3m) ve `find_net(...)`. Adayları karşılaştır, uymayanları
+     ele. En iyi uyanı `measured_net.net` alanına, dayanağını `assumption` alanına ve metne yaz, **analizi tam yap**. Varsayım
+     kesin olmak zorunda değildir, ama somut bir dayanağı olmalıdır; başka güçlü bir aday kaldıysa onu `open_questions`
+     alanına yaz. `adaylar` doğrulanmamıştır: aynı adlı testten gelen hattı kanal, limit ve şemayla karşılaştır.
+     Test hat yerine bir malzemeye bakıyorsa `measured_net` yerine `assumed_parts` alanını doldur.
+3i. **Şematik analizde olmayan malzeme (`condition_card.part_search`):** Test adında geçen ama şemada bulunmayan malzemedir;
+   şema çıkarımı eksik veya ad farklı yazılmış olabilir. Sessizce geçme. Testin ne ölçtüğünden, hattından, komşu testlerden,
+   blok işlevinden ve malzeme görevlerinden ne olabileceğini çıkar:
+   - Karttaki bir malzemeye karşılık geliyorsa `assumed_parts` alanına yaz: `name` testteki ad, `means` karttaki malzeme,
+     `basis` dayanağın. Kontrol listesinde karttaki adı kullan, varsayımı metinde de söyle.
+   - Karşılığı yoksa türünü ve görevini testten çıkar (ör. "bir regülatör olduğu anlaşılıyor"), dayanağını yaz, analizi hat ve
+     bilinen malzemelerle yap; o adı kontrol listesine satır olarak ekleme.
+3j. **Limit kendi adımında yoksa (`condition_card.limit_search`):** Limiti TestStand programından sen bul: `adaylar`
+   (testin çağırdığı alt sekansların ve ardından gelen numarasız adımların limitleri), `ifadeler`, sonra `find_steps(...)` ile sekans, değişken
+   veya adım adı. `onceki_adimlar` hemen önceki numarasız adımlardır: açık devre testlerinde numerik limit testi çoğu kez orada yapılır,
+   numaralı test yalnız sonucunu geçti/kaldı diye yazar. `destek` bu adımın teste ait olduğunun dayanağıdır (ortak değişken, hat, malzeme,
+   kanal, ad); destek boşsa limiti ancak bağı kendin kurabiliyorsan al, önceki başka bir ölçümün limiti olabilir. `kalinca_kosulan_test`
+   test kalınca ayrıca koşulan numaralı testtir: ne ölçüldüğüne ipucudur, limiti bu testin kesin limiti değildir. Bulunca `facts.value_text` ve `unit` alanlarını doldur, hangi adımdan aldığını `facts.limit_source` alanına
+   yaz. Başka numaralı testin limitini alma. Bulamazsan analizi yine yap, `value_text` boş kalsın; limiti tahmin etme.
+3m. **Üst başlıklar ve önceki ayar adımları:** Malzeme veya hat adı çoğu zaman üst başlıkta yazar, alt testte tekrarlanmaz.
+   `condition_card.ust_basliklar` en yakın başlığı verir (202100 için 202000); daha üsttekiler (200000) yalnız test adından ve en yakın
+   başlıktan hat veya malzeme çıkmadığında, en yakından en üste eklenir: "202000. U9 Sensör
+   Testleri" altındaki "Çıkış Gerilim Testi" U9'un çıkışını ölçer. Test adı eksikse **önce en yakın başlığı** kullan ve dayanak olarak
+   başlığı yaz. Başlık genel olabilir: testin kendi adıyla veya limitiyle çelişirse testin adı geçerlidir; `uyari` varsa kesin sayma.
+   `onceki_ayar_adimlari` testten hemen önceki, rapora basılmayan adımlardır; tasarımcı malzemeyi orada ayarlayıp testte adını yazmamış
+   olabilir. Başka bir belirsizlikte `flow_around(test)` bütün üst başlıkları ve hemen önceki
+   numarasız adımları limit ve ifadeleriyle getirir; daha uzaktaki adımlar için `find_steps` ile test programını ara. Belirsizlik yoksa
+   bunları çağırma.
+3k. **Ne zaman analiz yapılamaz (`info_missing`):** Son çaredir. Yalnız ölçülen hat veya malzeme bütün aramalardan sonra
+   dayanaksız kalıyorsa ya da adaylar gerçekten ayırt edilemiyor ve hangisi olduğu analizi değiştiriyorsa kullanılır. Eksik limit, belirsiz
+   birim, kesin olmayan varsayım veya eksik ayrıntı bunun nedeni **olamaz**: analizi yap, belirsizliği `open_questions` alanına yaz.
+   Kullanırken yalnız bu alanı doldur, öbürlerini boş bırak: `kind` (`hat` veya `malzeme`), `reason` neden anlaşılamadı,
+   `looked` nereye baktın, `needed` kullanıcı ne yazmalı (ör. "Ölçümün hangi iki malzeme arasındaki hattan yapıldığını
+   yazın."). Bunları kullanıcı okuyacak: sade Türkçe yaz, iç alan ve araç adı kullanma.
+3l. **Açık sorular:** `open_questions` dolu olan testin yanında kullanıcıya soru işareti çıkar. Yalnız yorumu etkileyen ve
+   kanıttan cevaplayamadığın belirsizliği yaz; genel uyarı, cevabı kanıtta olan soru veya "bilgi yeterli" gibi not yazma.
 4. **Q2:** Çıplak blok kodu yazma. Bloğun **kartta ne işe yaradığını** yaz
    (`card_blocks.name/function`), ölçülen neti, sinyal/güç yolunu ve ölçülen
    büyüklüğü+birimini belirt. Testle alakasız bloğu (ör. bir gerilim referansı testinde
    başka bir besleme rayının akımını) öne çıkarma.
 5. **Q4:** Yalnız bu testin arıza fiziğine uygun şüphelileri listele.
-   - Gerilim/akım testinde **üretici/anahtar/regülatör** ve ana yükler olmalı.
+   - Gerilim/akım testinde **üretici/anahtar/regülatör** ve hattan en çok akım çeken malzemeler olmalı.
    - Ölçülen rayın adını taşıyan aktif entegreleri (`namesake_refs`) ve bu rayı
      besleyen üst-kaynak regülatörlerini (kanıttaki üretici zinciri, ör. ikincil
      bir ray için U1) mutlaka ekle. Bir isimdaş ref `populated=false` / BOM'da
@@ -105,8 +150,8 @@ rollerini araçla teyit etmeden yazma.
      kısaca belirtilir.
    - Akım testinde `load_path` ölçülen akımın yoludur: `seri` elemanlar, ray `ureten` regülatörler ve
      `yukler`. `zincir` ölçüm noktasından ilk regülatöre kadar olan yoldur; tamamını ve akımı
-     belirleyen ana yükü listeye koy. Test yazılımın
-     yüklü, yüklü değil veya silinmiş olmasına göre akım bekliyorsa `yazilimla_calisir` olan yükü
+     belirleyen, hattan en çok akım çeken malzemeyi listeye koy. Test yazılımın
+     yüklü, yüklü değil veya silinmiş olmasına göre akım bekliyorsa `yazilimla_calisir` olan malzemeyi
      mutlaka ekle ve okuma bant dışıysa onu arıza kontrol sırasında da ele al.
      Fazla akımda bu yoldan toprağa giden koruma diyodu ve kondansatör de şüphelidir; onları da yaz.
    - Sinyal ağında sinyali kaynaktan ölçüm noktasına doğru izlet; giriş sinyali ölçülmeden aktif
@@ -118,8 +163,8 @@ rollerini araçla teyit etmeden yazma.
 6. **Q5:** Sıralı, test-spesifik tanılama protokolü yaz. Cihaz/kanal, beklenen değer,
    prob noktası, hangi dalda ne aranacağı somut olsun.
    **Ezber "Öncelik: en ucuz..." cümlesi yazma.** `forbidden` listesindeki kontrolleri önerme.
-   - Q4'te listelenmeyen ve kanıtta geçmeyen ref'leri Q5'e sokma. Doğrudan yük
-     olmayan (dolaylı) malzemeleri yalnızca Q4'te "ikincil" olarak açıkça işaretle;
+   - Q4'te listelenmeyen ve kanıtta geçmeyen ref'leri Q5'e sokma. Hattan doğrudan
+     beslenmeyen (dolaylı) malzemeleri yalnızca Q4'te "ikincil" olarak açıkça işaretle;
      Q5'te dolaylı ref adı kullanacaksan bunun Q4'te bulunduğundan emin ol.
    - Teşhis için ölçüm yöntemi modla çelişmesin: enerjisiz direnç testinde enerjili
      ölçüm önerme; buna karşılık current/voltage gibi enerjili testlerde gerilim ve
@@ -160,9 +205,10 @@ rollerini araçla teyit etmeden yazma.
 6b. **Ad eşanlamlıları:** Bir düğümün/anahtarın şema net adı ile TestStand sinyal adı
    farklıysa **ikisini de** yaz (ör. `VIN_5V` ve `/VREF_IN`).
    Üst-kaynağın kontrol sinyalini ve konnektör/ray adını kanıtta geçiyorsa Q2/Q5'te an.
-6c. **Gerilim testinde ana yükler:** Ölçülen rayın `power` bağlamındaki aktif yüklerini
-   (raya bağlı regülatör/IC besleme pinleri; ör. U1/U2) Q4'e ekle. Yalnız seri anahtar/
-   gate zincirine odaklanma; kaynak + anahtar + en az bir ana yük birlikte görünmeli.
+6c. **Gerilim testinde hattan beslenenler:** Ölçülen rayın `power[].beslenenler` listesindeki aktif malzemeleri
+   (raya bağlı regülatör/IC besleme pinleri; ör. U1/U2) Q4'e ekle. `hat` alanı malzemenin gerçekte hangi hattan
+   beslendiğidir; ferritle bağlı komşu hattan beslenen, ölçülen hattan besleniyor gibi yazılmaz. Yalnız seri anahtar/
+   gate zincirine odaklanma; kaynak + anahtar + hattan beslenen en az bir malzeme birlikte görünmeli.
 7. **Q6 (iki bölüm):** `q6_prev` yalnız `prior_tests`/önkoşullar içindeki gerçek önceki
    testleri kullanır; aynı net/arıza modu değilse eleme iddiası yapma; "geçtiyse şu elenir,
    kaldıysa şu şüphelidir" biçiminde koşullu yaz. `q6_next` yalnız bu testten **sonra** koşan
@@ -229,10 +275,14 @@ rollerini araçla teyit etmeden yazma.
     "value_text": "<= 750 mA",
     "unit": "mA",
     "mode": "current",
+    "limit_source": "yalnız limit testin kendi adımında yoksa: alındığı adım",
     "source": "U1 + C1 (dahili) veya /VREF_IN girişi",
     "key_refs": ["..."],
     "probe_points": ["..."]
   },
+  "measured_net": {"net": "/PWR_3V3", "assumption": "yalnız hat test adından birebir bulunamadıysa"},
+  "assumed_parts": [{"name": "U12", "means": "U5", "basis": "..."}],
+  "info_missing": {"kind": "hat", "reason": "...", "looked": ["..."], "needed": "..."},
   "conditional": [
     {"if_test": "2001", "if_status": "passed|failed", "then": "..."}
   ],
@@ -243,5 +293,8 @@ rollerini araçla teyit etmeden yazma.
   "open_questions": []
 }
 ```
+
+`measured_net` yalnız `net_search`, `assumed_parts` yalnız `part_search` veya `durum` = `bulunamadi` verildiyse,
+`info_missing` yalnız 3k'deki durumda yazılır; öbür durumlarda bu alanları hiç koyma.
 
 Q5 maddelerini numaralı yazma; sadece metin ver (renderer numaralandırır).

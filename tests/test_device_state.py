@@ -184,10 +184,10 @@ def test_block_gets_common_state_once_and_neighbor_names_only(model, data):
         agentic.run_test(CARD, str(100 + i), str(100 + i), {})
     block_controller.audit_card(CARD, {}, workers=1)
     a, b = [c['user'] for c in model.calls if c['kind'] == 'blok']
-    assert a.count('gerilim 5 V') == 1 and a.count('"cihaz": "RLY1"') == 7
+    assert a.count('gerilim 5 V') == 1 and a.count('"cihaz": "RLY1"') == 2
     near = [json.loads(re.search(r'KOMSU_TESTLER.*\n(.*)', x).group(1)) for x in (a, b)]
-    assert near == [{'sonra': ['115 Nokta 15', '116 Nokta 16', '117 Nokta 17']},
-                    {'once': ['112 Nokta 12', '113 Nokta 13', '114 Nokta 14']}]
+    assert near == [{'sonra': ['110 Nokta 10', '111 Nokta 11', '112 Nokta 12']},
+                    {'once': ['107 Nokta 7', '108 Nokta 8', '109 Nokta 9']}]
 
 
 # --- on analizcinin yorumlari

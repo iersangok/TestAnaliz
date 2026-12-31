@@ -68,8 +68,28 @@ Girdi dosyalarını okur ve her test için `condition_card` üretir:
   limit, birim, mod (`voltage`, `current`, `unpowered_resistance`, `monitor`,
   `threshold_sweep`, `led`, `temp`, `hv`...) belirlenir; çelişki ve sembolik limit
   işaretlenir.
-- **Ölçüm niyeti:** `verify_open`, `verify_no_short`, `verify_continuity`,
-  `verify_short_path`, `measure`.
+- **Ölçüm niyeti:** `verify_open`, `read_limit`, `verify_continuity`,
+  `verify_short_path`, `measure`. `read_limit`, niyeti ajanın limitten ve ölçülen iki uçtan çıkaracağını
+  söyler; kural bütün ajanlara `_ortak.md` ile gider.
+- **Ölçülen hat (`net_search`):** hat test adında aynen yoksa gerilim adı da aranır ("3V3 Güç Testi" ->
+  `/PWR_3V3`). O da olmazsa analist `find_net` ile arar ve varsayımını yazar (`measured_net`); aynı adlı testin hattı
+  yalnız doğrulanmamış adaydır.
+- **Şemada olmayan malzeme (`part_search`):** test adındaki U12 şematik analizde yoksa analiste söylenir; analist ne
+  olabileceğini dayanağıyla çıkarır (`assumed_parts`) ve analizi yapar.
+- **Üst başlıklar (`ust_basliklar`):** 202100 için 202000; daha üstteki 200000 yalnız test adından ve en yakın başlıktan hat veya
+  malzeme çıkmadığında verilir. Çağrı zincirinden ve aynı sekanstaki
+  numaradan bulunur. Test adında hat veya malzeme yoksa en yakın başlıktaki ad aday olur; testin kendi adı her zaman öndedir. Adı zaten
+  sekans adında yazan başlık tekrarlanmaz. Testten hemen önceki numarasız adımlar `onceki_ayar_adimlari` alanındadır.
+  Analist başka bir belirsizlikte `flow_around` ile bütün başlıkları ve önceki adımları kendisi alır.
+- **Limit (`limit_search`):** testin kendi adımında limit yoksa çağırdığı alt sekansların ve ardından gelen numarasız adımların limitleri
+  aday olur. Hemen önceki en çok 6 numarasız adımın limiti `onceki_adimlar` listesinde, teste ait olduğunun dayanağıyla (`destek`:
+  ortak değişken, hat, malzeme, kanal, ad) verilir; önceki numaralı testin ölçümü girmez. Kalınca koşulan numaralı test yalnız ipucudur
+  (`kalinca_kosulan_test`). Analist `find_steps` ile bütün test programını arayabilir. LED gibi limitsiz geçti/kaldı testlerinde bu alan yoktur.
+- **Bilgi eksik:** hat veya malzeme düşünme açık ikinci aramadan sonra da dayanaksız kalırsa analist `info_missing` yazar: verifier
+  çağrılmaz, tur açılmaz, test raporda `analiz_edilemedi` olur ve kullanıcıdan bilgi bekler. Limit eksikliği bunun nedeni olamaz.
+- **Açık soru:** analiz yapıldıysa test onaylı kalır; cevapsız kalanlar raporda `questions` alanında, ekranda küçük "?" ile durur.
+  Kullanıcı "Onayla" deyince işaret kalkar, soru metni kalır; onay geri alınabilir.
+- **Hattan beslenenler (`power[].beslenenler`):** her malzeme gerçekte beslendiği hatla yazılır; hattı üreten girmez.
 - **Bağlam paketi (`context_pack`):** `sequence_prior`, `setup_cleanup`,
   `preconditions`, `state_actions` (firmware/configure/LED/güç-role, relation=before/after),
   `prior_tests` (aynı net > ilişkili net > aynı sekans > aynı üst grup).
@@ -156,7 +176,7 @@ yönlendirmedir.
 
 1. **Aile çıkarımı:** `occurrence_specs` üzerinden `sekans_adi` → occurrence anahtarları
    gruplanır; yalnız sonucu olan testler işlenir.
-2. **Parçalama:** aileler `CHUNK=15`'lik parçalara bölünür; `TEST_WORKERS` kanalında paralel
+2. **Parçalama:** aileler en çok `CHUNK=15` testlik eşit parçalara bölünür (34 test: 12, 11, 11); `TEST_WORKERS` kanalında paralel
    denetlenir. Sonuçlar `output/agent/block_controller/` altında
    `block_controller_<kart>_<aile>_<nn>.json` olarak tutulur.
    Eski `output/agent/layer_e/layer_e_*.json` dosyaları okunup yeni bulgu modeline
@@ -466,6 +486,7 @@ internet gerekmez; uygulama yalnız bu bilgisayardan açılır.
   |---|---|
   | Hatalı, duraksayan | Yeniden başlat, Bilgi ekle |
   | İncele | Yeniden başlat, Bilgi ekle; rapor yazılınca Düzenle ve Onayla |
+  | Bilgi eksik (mor ünlem) | Bilgi ekle (mavi), Yeniden başlat. Pencerede neyin eksik olduğu yazar; ör. "Ölçülen hat U5 ile R108 arasındaki hattır" yazılıp yeniden başlatılır. Rapor aktarılamaz, JSON ve Markdown indirilebilir |
   | Onaylı | Bilgi ekle; rapor yazılınca Düzenle. Ana model veya özel bilgi değiştiyse yeni modelle / yeni bilgiyle yeniden başlat |
 
 - **Düzenle:** bölümlerin metni değiştirilir, yapı (`q1`-`q6`) aynı kalır. Kaydedince verifier, blok kontrol ve son
@@ -491,7 +512,7 @@ internet gerekmez; uygulama yalnız bu bilgisayardan açılır.
   (10 dakika sessizlik), hata aldı, denetlendi. Denetimi biten blok, geri gönderilen testi düzeltilirken ve düzeltme kontrolü beklenirken sarı
   "3 bulgu, 1 test düzeltiliyor" yazar; hepsi kapanınca yeşile döner, düzelmeyen test kalırsa kırmızı "1 test düzelmedi" olur. Blokta "incele" yoktur; bulgu teste yazılır. Sonucu olmayan test bloğa girmez; kendi grubunda
   ayrı bir satırda "sonucu yok, yeniden başlatın" diye durur.
-- **Son kontrol satırları:** "Son kontrol"ün altında 20'şer testlik Son Kontrol Blok 1, 2, 3... durur. Bulgu çıkan testler kendi
+- **Son kontrol satırları:** "Son kontrol"ün altında 20'şer testlik Son Kontrol Blok 1, 2, 3... durur; grafikte ve model terminalinde de aynı adla görünür. Bulgu çıkan testler kendi
   satırında kalır: blok kararını veya analist sırasını bekleyen parlak sarı; aynı test yukarıda yeşil kalır, çünkü blok kontrolden geçmiştir. İşi satırdan çıkan soluklaşır:
   "←" analistte, yeşil "✓" düzeldi, gri "–" vazgeçildi veya sorun öbür testteydi (üstüne gelince nedeni yazar). Düzelmeyen veya
   anlaşılamayan kırmızı "!" olur. Bölüm yeniden okunsa da kalır, test baştan analiz edilince silinir. Bekleyen veya düzeltilen test varken "denetleniyor, 4 dk" yazısı da sarıdır. Koşu durdurulup sürdürülünce

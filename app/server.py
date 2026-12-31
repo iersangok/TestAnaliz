@@ -28,6 +28,7 @@ sys.path[:0] = [os.path.join(ROOT, 'app'), os.path.join(ROOT, 'agent'),
                 os.path.join(ROOT, 'docs', 'analysis')]
 import agent_decide  # noqa: E402
 import card_files  # noqa: E402
+import agentic  # noqa: E402
 import card_info  # noqa: E402
 import demo_model  # noqa: E402
 import evidence  # noqa: E402
@@ -761,7 +762,9 @@ def test_result(card, key, demo):
         rep = None
     read = bool(final) and (final.get('analyzed_at'), final.get('text_version')) == (r.get('at'), r.get('edited_at'))
     meta, model = a.get('_meta') or {}, (settings()['roles']['main'] or {}).get('model')
-    first = (r.get('edit') or {}).get('original') or {}
+    first, gone = (r.get('edit') or {}).get('original') or {}, v.get('info_missing')
+    nets = list(dict.fromkeys((cc.get('nets') or []) + ([(a.get('measured_net') or {}).get('net')] if isinstance(
+        a.get('measured_net'), dict) and a['measured_net'].get('net') and not cc.get('nets') else [])))
     return {
             'manual': manual.marks(r), 'locked': _why_locked(r, final), 'reasons': (rep or {}).get('review_reasons') or [],
             **{k: (rep or {}).get(k) for k in ('review_source', 'review_issue', 'final_talk')},
@@ -770,9 +773,10 @@ def test_result(card, key, demo):
             # sonuc hangi modelle ve hangi teste ozel bilgiyle yazildi? Eski kayitta yoksa bilinmez.
             'new_model': model if not demo and model and meta.get('model') and meta['model'] != model else '',
             'new_info': 'test_info' in meta and meta['test_info'] != card_info.mark(card_info.read(card, key)),
+            'info_missing': gone and dict(gone, candidates=agentic.candidates(cc)),
             'key': key, 'test': r.get('test'), 'description': ex.get('description'),
             'sequence': (cc.get('occurrence') or {}).get('sequence'), 'mode': cc.get('mode'),
-            'nets': cc.get('nets'), 'limit': f.get('limit_text'),
+            'nets': nets, 'limit': agentic.limit_of(r), 'questions': agentic.questions(dict(r, analysis=a)),
             'instrument': (cc.get('instrument') or {}).get('device'),
             'analysis': {k: x for k, x in a.items() if k != '_meta'}, 'verifier_pass': v.get('pass'),
             'issues': v.get('issues') or [], 'rules': r.get('deterministic_issues') or [],

@@ -512,7 +512,7 @@ internet gerekmez; uygulama yalnız bu bilgisayardan açılır.
   (10 dakika sessizlik), hata aldı, denetlendi. Denetimi biten blok, geri gönderilen testi düzeltilirken ve düzeltme kontrolü beklenirken sarı
   "3 bulgu, 1 test düzeltiliyor" yazar; hepsi kapanınca yeşile döner, düzelmeyen test kalırsa kırmızı "1 test düzelmedi" olur. Blokta "incele" yoktur; bulgu teste yazılır. Sonucu olmayan test bloğa girmez; kendi grubunda
   ayrı bir satırda "sonucu yok, yeniden başlatın" diye durur.
-- **Son kontrol satırları:** "Son kontrol"ün altında 20'şer testlik Son Kontrol Blok 1, 2, 3... durur. Bulgu çıkan testler kendi
+- **Son kontrol satırları:** "Son kontrol"ün altında 20'şer testlik Son Kontrol Blok 1, 2, 3... durur; grafikte ve model terminalinde de aynı adla görünür. Bulgu çıkan testler kendi
   satırında kalır: blok kararını veya analist sırasını bekleyen parlak sarı; aynı test yukarıda yeşil kalır, çünkü blok kontrolden geçmiştir. İşi satırdan çıkan soluklaşır:
   "←" analistte, yeşil "✓" düzeldi, gri "–" vazgeçildi veya sorun öbür testteydi (üstüne gelince nedeni yazar). Düzelmeyen veya
   anlaşılamayan kırmızı "!" olur. Bölüm yeniden okunsa da kalır, test baştan analiz edilince silinir. Bekleyen veya düzeltilen test varken "denetleniyor, 4 dk" yazısı da sarıdır. Koşu durdurulup sürdürülünce

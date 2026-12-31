@@ -99,7 +99,10 @@ function pastEnd(key) {
   const p = S.finalPast.get(key), t = S.tests.get(key); if (!p || S.finalFound.has(key)) return '';
   return t?.approved ? 'approved' : p.end === 'resolved' && ['review', 'error'].includes(t?.st) ? 'needs_review' : p.end;
 }
-const finalRow = ts => S.finalRows.find(c => c.tests[0] === ts[0]);
+const finalRow = ts => S.finalRows.find(c => c.tests.includes(ts[0]));      // bilgisi eksik test okunmaz: isteğin ilk testi blogun ilk testi olmayabilir
+const finalName = c => 'Son Kontrol Blok ' + (S.finalRows.indexOf(c) + 1);
+/* Isin ekrandaki tam adi; son kontrol blogunun adi asamayi zaten soyler. */
+const who = k => k.name ? k.label + ' ' + k.name : k.label;
 /* Son kontrol baslamadan metni degisen testin blogu yeniden okunur; eski bulgulari gecersizdir. */
 function reread(key) {
   const c = S.stage !== 'son' && S.finalRows.find(c => c.tests.includes(key)); if (!c) return;
@@ -136,26 +139,27 @@ function apply(e) {
       if (n) { S.marks.push({t: e.t, label: n}); log(e, n + ' başladı.'); }
       break; }
     case 'task': {
-      const some = e.decide || e.reply && e.tests, lab = some ? testNo(some[0]) + (some.length > 1 ? ' +' + (some.length - 1) : '') : e.key ? testNo(e.key) + (e.round > 1 ? ' T' + e.round : '') : e.family && chunkLabel(e.family, e.tests) || (e.tests ? e.tests.length + ' test' : 'Kart');
-      S.tasks.set(e.id, {...e, t0: e.t, t1: null, label: lab, name: e.decide ? 'blok kararı' : e.reply ? 'son kontrol cevabı' : KIND[e.kind], base: e.timeout || S.info?.timeouts?.[{blok: 'block', son: 'final'}[e.kind] || 'main'], attempt: 1, rate: [], toolT: [], retries: [], chars: 0, seen: e.t, back: !!e.source, tail: '', text: '', doing: 'cevap bekleniyor'});
+      const some = e.decide || e.reply && e.tests, last = e.kind === 'son' && !some;
+      if (last) { S.finalAgain = false; let c = finalRow(e.tests); if (!c) S.finalRows.push(c = {tests: e.tests}); Object.assign(c, {st: 'run', error: null}); }
+      const lab = last ? finalName(finalRow(e.tests)) : some ? testNo(some[0]) + (some.length > 1 ? ' +' + (some.length - 1) : '') : e.key ? testNo(e.key) + (e.round > 1 ? ' T' + e.round : '') : e.family && chunkLabel(e.family, e.tests) || (e.tests ? e.tests.length + ' test' : 'Kart');
+      S.tasks.set(e.id, {...e, t0: e.t, t1: null, label: lab, name: e.decide ? 'blok kararı' : e.reply ? 'son kontrol cevabı' : last ? '' : KIND[e.kind], base: e.timeout || S.info?.timeouts?.[{blok: 'block', son: 'final'}[e.kind] || 'main'], attempt: 1, rate: [], toolT: [], retries: [], chars: 0, seen: e.t, back: !!e.source, tail: '', text: '', doing: 'cevap bekleniyor'});
       if (T) { T.st = e.kind; T.round = e.round || 1; if (e.kind === 'analist') { if (T.round === 1) { T.again = false; if (!e.source) S.finalPast.delete(e.key); } replan(S.plan?.finals, e.key); } }
       if (e.kind === 'blok' && !S.stageT.blok) { S.stageT.blok = {t0: e.t}; S.marks.push({t: e.t, label: 'Blok kontrol'}); log(e, 'Blok kontrol başladı.'); }
       if (some) break;
       if (e.kind === 'blok') { const c = chunkOf(e.tests[0]); if (c) Object.assign(c, {st: e.recheck ? 'check' : 'run', again: false, checkError: null}); }
-      if (e.kind === 'son') { S.finalAgain = false; let c = finalRow(e.tests); if (!c) S.finalRows.push(c = {tests: e.tests}); Object.assign(c, {st: 'run', error: null}); }
       if (e.kind === 'blok') log(e, lab + (e.recheck ? ': ' + e.recheck.map(testNo).join(', ') + ' düzeltmesi kontrol ediliyor.' : e.changed ? ': yalnız ' + e.changed.map(testNo).join(', ') + ' değişikliği denetleniyor.' : ' denetleniyor (' + e.tests.length + ' test).'));
       break; }
     case 'call': if (k) { if (e.n > 1) mark(k, '[' + e.n + '. çağrı]'); k.call = e.n; k.maxCall = e.max; k.seen = e.t; k.chars0 = 0; k.attempt = 1; k.limit = k.base; k.doing = 'cevap bekleniyor'; } break;
     case 'tool': if (k) { mark(k, '[' + (e.name === 'submit_analysis' ? 'analizi teslim etti' : 'araç: ' + e.name + ' ' + e.args) + ']'); k.toolT.push(e.t); k.seen = e.t; k.doing = e.name === 'submit_analysis' ? 'analizi teslim etti' : 'araç: ' + e.name + ' ' + e.args; } break;
     case 'retry': if (k) { mark(k, '[' + e.attempt + '. deneme]'); k.seen = e.t; k.attempt = e.attempt; k.limit = e.limit; k.chars0 = 0; k.doing = 'cevap bekleniyor';
       k.retries.push({t: e.t, note: e.attempt + '. deneme', text: (e.late ? 'Model süresinde cevap vermedi, ' : 'Çağrı hata verdi, ') + e.attempt + '. deneme'}); }
-      log(e, (k ? k.label + ' ' + k.name + ': ' : '') + (e.late ? 'model süresinde cevap vermedi, ' + dur(e.limit) + ' sınırla ' : 'çağrı hata verdi, ') + e.attempt + '. deneme' + (e.wait ? ' ' + dur(e.wait) + ' sonra' : '') + (e.late ? '.' : ': ' + e.error), true); break;
+      log(e, (k ? who(k) + ': ' : '') + (e.late ? 'model süresinde cevap vermedi, ' + dur(e.limit) + ' sınırla ' : 'çağrı hata verdi, ') + e.attempt + '. deneme' + (e.wait ? ' ' + dur(e.wait) + ' sonra' : '') + (e.late ? '.' : ': ' + e.error), true); break;
     case 'draft': log(e, testNo(e.key) + ': analistin daha önce biten metni kullanılıyor, verifier\u2019a geçiliyor.'); break;
     case 'cut': if (k) { mark(k, '[token sınırında kesildi]'); k.seen = e.t; k.chars0 = 0; k.attempt = 1; k.limit = k.base; if (e.next) { k.doing = 'cevap bekleniyor';
       k.retries.push({t: e.t, next: e.next, note: fmt(e.next) + ' token', text: 'Cevap ' + e.limit.toLocaleString('tr') + ' token sınırında kesildi, ' + e.next.toLocaleString('tr') + ' ile yeniden soruldu'}); } }
-      log(e, (k ? k.label + ' ' + k.name + ': ' : '') + 'cevap ' + e.limit.toLocaleString('tr') + ' token sınırında kesildi, ' + (e.next ? e.next.toLocaleString('tr') + ' ile yeniden soruluyor.' : e.why + '.'), true); break;
+      log(e, (k ? who(k) + ': ' : '') + 'cevap ' + e.limit.toLocaleString('tr') + ' token sınırında kesildi, ' + (e.next ? e.next.toLocaleString('tr') + ' ile yeniden soruluyor.' : e.why + '.'), true); break;
     case 'limit_refused': if (k) { k.seen = e.t; k.chars0 = 0; k.attempt = 1; k.limit = k.base; const q = k.retries.at(-1); if (q?.next === e.limit) { q.note = ''; q.text += ', sunucu bu sınırı kabul etmedi'; } }
-      log(e, (k ? k.label + ' ' + k.name + ': ' : '') + 'sunucu ' + e.limit.toLocaleString('tr') + ' token sınırını kabul etmedi, sınır ' + e.back.toLocaleString('tr') + ' oldu.', true); break;
+      log(e, (k ? who(k) + ': ' : '') + 'sunucu ' + e.limit.toLocaleString('tr') + ' token sınırını kabul etmedi, sınır ' + e.back.toLocaleString('tr') + ' oldu.', true); break;
     case 'no_stream': if (k) k.doing = 'cevap topluca bekleniyor'; break;
     case 'progress': if (k) {
       const total = e.chars + e.think, prev = k.chars0 || 0, dt = Math.max(.2, e.t - k.seen);
@@ -173,7 +177,7 @@ function apply(e) {
       if (k.kind === 'son' && !k.reply) { if (!e.error && !e.aborted) S.finalsDone++; const c = finalRow(k.tests);
         if (c) Object.assign(c, e.aborted ? {st: 'wait'} : e.error ? {st: 'error', error: e.error} : {st: 'ok', found: e.issues, unnamed: e.issues > 0}); }
       if (k.kind === 'blok' && !k.decide && e.aborted) { const c = chunkOf(k.tests[0]); if (c) c.st = k.recheck ? 'check' : 'wait'; }
-      if (e.error) log(e, k.label + ' ' + k.name + ' hatası: ' + e.error, true); } break;
+      if (e.error) log(e, who(k) + ' hatası: ' + e.error, true); } break;
     case 'rules': if (e.issues) log(e, testNo(e.key) + ': kural kontrolü ' + e.issues + ' bulgu' + quote(e.messages), 'back'); break;
     case 'test': if (T) {
       T.st = e.incomplete ? 'wait2' : e.ok ? 'ok' : 'review'; T.cached = e.cached; T.no_info = !!e.no_info; T.ask = e.questions || 0; T.edited = !!e.edited; T.approved = !!e.approved; T.error = null; T.done = !e.incomplete; if (T.done) T.ver = (T.ver || 0) + 1;
@@ -214,7 +218,7 @@ function apply(e) {
     case 'final_chunks': S.judge = !!e.judge; S.finals = e.count + (e.kept || 0); S.finalsDone = e.kept || 0;     // kept: onceki kosuda okunan bloklar
       if (e.chunks) { S.finalFound.clear(); S.finalRows = e.chunks.map(plannedFinal); } break;
     case 'final_chunk': { e.issues.forEach(finding); const c = finalRow(e.tests); if (c) Object.assign(c, {found: e.found, unnamed: false});
-      if (e.found) log(e, 'Son Kontrol Blok ' + (S.finalRows.indexOf(c) + 1) + ' okundu, ' + e.found + ' bulgu: ' + e.issues.map(f => testNo(f.key)).filter((k, i, a) => a.indexOf(k) === i).join(', '), 'back'); break; }
+      if (e.found) log(e, finalName(c) + ' okundu, ' + e.found + ' bulgu: ' + e.issues.map(f => testNo(f.key)).filter((k, i, a) => a.indexOf(k) === i).join(', '), 'back'); break; }
     case 'final_done': settled(e.key, e.ok ? 'resolved' : 'needs_review', {issue: S.finalFound.get(e.key)?.[0].issue, why: e.why}); S.finalFound.delete(e.key);     // gonderilmeyen (elle duzenlenmis, hakki bitmis) testi de kapatir
       if (T && !e.ok && !T.approved) { T.st = 'review'; T.done = true; if (T.back?.source === 'final_control' && T.back.st === 'open') T.back.st = 'failed'; } break;
     case 'error': S.errors++; log(e, 'Hata: ' + e.error, true); break;
@@ -389,7 +393,7 @@ function drawModel(k, live) {
   box.replaceChildren(el('button', {'data-task': '', 'aria-pressed': String(sel == null)}, el('b', {}, 'Kendiliğinden'), el('span', {}, 'yazan ajanı izler')),
     ...(o.length ? [el('h3', {}, 'Çalışanlar'), ...o.map(item)] : []), ...(past.length ? [el('h3', {}, 'Son bitenler'), ...past.map(item)] : []));
   if (had != null) box.querySelector('[data-task="' + had + '"]')?.focus({preventScroll: true});
-  $('st-who').textContent = k ? k.label + ' ' + k.name + ', ' + (k.t1 ? (k.error ? 'hata: ' + k.error : 'bitti, ' + dur(k.t1 - k.t0) + ' sürdü') : doing(k)) + (k.chars ? ', ' + fmt(k.chars) + ' karakter' : '') : '';
+  $('st-who').textContent = k ? who(k) + ', ' + (k.t1 ? (k.error ? 'hata: ' + k.error : 'bitti, ' + dur(k.t1 - k.t0) + ' sürdü') : doing(k)) + (k.chars ? ', ' + fmt(k.chars) + ' karakter' : '') : '';
   const text = k ? k.text || (k.t1 ? 'Bu iş için kayıtlı metin yok.' : 'Modelden ilk parça bekleniyor.') : S.console && S.end === 'crash' ? S.console : live ? 'Şu an çalışan model çağrısı yok.' : 'Analiz bitti. Soldan biten bir işi seçin.';
   const p = $('st-text'), same = p.dataset.k === String(k?.id), end = !same || p.scrollHeight - p.scrollTop - p.clientHeight < 40;
   if (p.textContent !== text) p.textContent = text;     // yukari kaydirip okuyani asagi cekme

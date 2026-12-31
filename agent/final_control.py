@@ -103,7 +103,7 @@ def _review_chunk(card, cfg, idx, results, told=()):
                      'aciklama': (cc.get('execution_step') or {}).get('description'),
                      'program_adimi': (cc.get('execution_step') or {}).get('aciklama'),
                      'cihaz': cc.get('instrument'),
-                     'limit': agentic.limit_of(r), 'mode': cc.get('mode'),
+                     'limit': agentic.limit_of(r), **agentic.limit_basis(r), 'mode': cc.get('mode'),
                      # metin ile sayisal alan celisiyorsa analizdeki ikinci sinir uydurma degildir
                      **({'limit_celiskisi': cc['facts'].get('limit_field')}
                         if (cc.get('facts') or {}).get('conflict') else {}),

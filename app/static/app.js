@@ -972,7 +972,7 @@ function drawList() {
   const only = $('r-only').checked, q = $('r-find').value.trim().toLocaleLowerCase('tr'), all = q || only;
   const lost = t => t.status === NO_INFO, hit = t => (!only || t.status !== 'onayli') && (!q || (label(t.key) + ' ' + (t.description || '')).toLocaleLowerCase('tr').includes(q));
   const seen = R.doc.tests.filter(hit), row = t => el('button', {class: lost(t) ? 'nonet' : t.status === 'incele' ? 'review' : '', 'aria-current': t.key === R.key ? 'true' : null, onclick: () => leaveForm() && pick(t.key)},
-    el('b', {}, label(t.key)), t.description || '', el('span', {}, lost(t) ? ['bilgi eksik', bang()] : t.status === 'incele' ? 'incele' : t.manual ? t.manual.approved ? 'elle onaylı' : 'elle düzenlendi' : 'onaylı', query(t.status === 'onayli' && list(t.questions).length)));
+    el('b', {}, label(t.key)), t.description || '', el('span', {}, lost(t) ? ['bilgi eksik', bang()] : t.status === 'incele' ? 'incele' : t.manual ? t.manual.approved ? 'elle onaylı' : 'elle düzenlendi' : 'onaylı', query(t.status === 'onayli' && !t.manual?.approved && list(t.questions).length)));
   /* Baslik testi kendi grubunun adinda durur; grubu bulunamayan baslik listede kalir. */
   const groups = () => { const by = grouped(R.doc.tests), heads = R.doc.tests.filter(t => t.is_group), of = new Map([...by.keys()].map(g => [g, headOf(g, heads)])), used = new Set(of.values()), live = new Set(seen);
     return [...by].map(([g, ts]) => [g, ts.filter(t => live.has(t) && !used.has(t)), of.get(g)]).filter(([, ts, h]) => ts.length || h && live.has(h)); };
@@ -1059,7 +1059,7 @@ function detail(d, names, back, asks) {
   const a = d.analysis || {}, f = [['Limit', d.limit], ['Ağ', list(d.nets).join(', ')], ['Cihaz', d.instrument], ['Tur', d.rounds], ['Araç sorgusu', d.tools]].filter(x => x[1]);
   const sec = (t, v) => txt(v) ? [el('h3', {}, t), el('p', {}, T(txt(v)))] : [];
   const why = d.reasons?.length ? d.reasons : [], issues = list(d.issues).filter(i => /critical|major/i.test(i.severity));
-  const m = d.manual || {}, day = x => new Date(x.replace(' ', 'T')).toLocaleString('tr', {dateStyle: 'long', timeStyle: 'short'}), warn = [...new Set([...why, ...issues.map(i => txt(i.message))])];
+  const quests = list(d.questions?.length ? d.questions : a.open_questions).map(txt).filter(Boolean), m = d.manual || {}, day = x => new Date(x.replace(' ', 'T')).toLocaleString('tr', {dateStyle: 'long', timeStyle: 'short'}), warn = [...new Set([...why, ...issues.map(i => txt(i.message))])];
   const body = a => [sec('Testte yapılan', a.q1), sec('Şematikteki karşılığı', a.q2), sec('Amaç ve özet', a.q3),
     list(a.q4).length ? [el('h3', {}, 'Kontrol edilen malzemeler'), el('table', {}, el('tbody', {}, list(a.q4).map(r => el('tr', {}, el('td', {}, T(r.ref)), el('td', {}, r.pin ? 'bacak ' + r.pin : ''), el('td', {}, T(r.reason))))))] : null,
     list(a.q5).length ? [el('h3', {}, 'Test kalırsa kontrol sırası'), el('ol', {}, list(a.q5).map(x => el('li', {}, T(txt(x)))))] : null,
@@ -1068,9 +1068,9 @@ function detail(d, names, back, asks) {
     m.edited ? el('p', {class: 'mark'}, 'Elle düzenlendi, ' + day(m.edited)) : null, m.approved ? el('p', {class: 'mark'}, 'Elle onaylandı, ' + day(m.approved)) : null,
     el('div', {class: 'facts'}, f.map(([t, v]) => el('div', {}, el('span', {}, t), el('b', {}, t === 'Ağ' ? T(v) : String(v))))),
     pending(asks, names), returned(d.triggers, asks?.some(f => f.st === 'fix') ? null : back, names),
-    d.info_missing ? missingBox(d.info_missing, T) : reviewBox(d, warn, m, T),
+    d.info_missing ? missingBox(d.info_missing, T) : [reviewBox(d, warn, m, T), quests.length ? el('div', {class: 'askbox' + (m.approved ? ' told' : '')}, el('b', {}, m.approved ? null : query(quests.length), m.approved ? 'Açık sorular (siz onayladınız)' : 'Açık sorular'),
+      el('ul', {}, quests.map(x => el('li', {}, T(x)))), m.approved ? null : el('p', {class: 'muted'}, 'Analiz yapıldı, bu nokta kesin değil. Sizce uygunsa Onayla ile işareti kaldırın.')) : null],
     a.error ? sec('Analiz üretilemedi', a.error) : null, body(a),
-    list(d.questions?.length ? d.questions : a.open_questions).length ? [el('h3', {}, 'Açık sorular', d.questions?.length ? query(d.questions.length) : null), el('ul', {}, list(d.questions?.length ? d.questions : a.open_questions).map(x => el('li', {}, T(txt(x)))))] : null,
     d.original ? el('details', {}, el('summary', {}, 'Modelin özgün metni'), body(d.original)) : null);
 }
 /* Test sonucu ve dugmeleri (d-main): canli ekranda teste basinca acilan pencerede, Sonuclar ekraninda sagda durur.
@@ -1125,10 +1125,11 @@ function drawBar() {
   const wait = again(t), n = $('d-note'), show = (id, on, off) => { $(id).hidden = !on; $(id).disabled = !!off; }, d = box.d || {};
   const other = elsewhere(box), end = !S || !!S.end, off = box.busy || other;
   const ok = t.st === 'ok' && !wait, result = ok || t.st === 'review', m = d.manual || {}, stuck = box.busy || !end;
-  const lock = noNet(t) && !other ? '' : other ? 'Şu an ' + (S.run.demo ? 'demo' : 'kart ' + S.run.card) + ' analizi sürüyor. Bitince bu testi de düzenleyebilir, onaylayabilir veya yeniden başlatabilirsiniz.' : !result || m.approved && ok ? '' : !end ? t.edited ? 'Metniniz kontrol ediliyor; Düzenle' + (ok ? '' : ' ve Onayla') + ' bitince açılır.' : 'Düzenle' + (ok ? '' : ' ve Onayla') + ', blok kontrol ve son kontrol bitince açılır; onlar bu metni hâlâ düzeltebilir.' : d.locked || '';
+  const ask = ok && !m.approved && list(d.questions).length > 0, both = !ok || ask ? ' ve Onayla' : '';      // acik sorulu onayli test de onaylanabilir
+  const lock = noNet(t) && !other ? '' : other ? 'Şu an ' + (S.run.demo ? 'demo' : 'kart ' + S.run.card) + ' analizi sürüyor. Bitince bu testi de düzenleyebilir, onaylayabilir veya yeniden başlatabilirsiniz.' : !result || m.approved && ok ? '' : !end ? t.edited ? 'Metniniz kontrol ediliyor; Düzenle' + both + ' bitince açılır.' : 'Düzenle' + both + ', blok kontrol ve son kontrol bitince açılır; onlar bu metni hâlâ düzeltebilir.' : d.locked || '';
   const fresh = box.changed || d.new_info ? 'Yeni bilgiyle yeniden başlat' : end && d.new_model ? 'Yeni modelle yeniden başlat' : '', why = fresh || (ok ? '' : 'Yeniden başlat');
   const lost = noNet(t); show('d-edit', result && !lost, stuck || !box.d || !!d.locked); $('d-edit').title = $('d-approve').title = lock;
-  show('d-approve', t.st === 'review' && !lost && !wait || m.approved, stuck || (!m.approved && (!box.d || !!d.locked))); $('d-approve').textContent = m.approved ? 'Onayı geri al' : 'Onayla';
+  show('d-approve', (t.st === 'review' || ask) && !lost && !wait || m.approved, stuck || (!m.approved && (!box.d || !!d.locked))); $('d-approve').textContent = m.approved ? 'Onayı geri al' : 'Onayla';
   show('d-check', end && d.recheck, box.busy); show('d-restore', end && m.edited, box.busy); show('d-again', wait || why, wait || off);
   // mavi yalniz yapilacak asil is buysa: yeni bilgi veya model var, test hatali, yarim kalmis ya da modeli susmus
   const silent = own(box) && open().some(k => k.key === t.key && nowT() - k.seen > HUSH);

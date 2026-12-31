@@ -260,7 +260,7 @@ def test_reasoned_part_is_analyzed_and_only_marked_as_a_question(parted):
     t, = doc['tests']
     assert t['status'] == 'onayli' and t['questions'] == [q] and doc['counts']['no_info'] == 0
     manual.apply(CARD, r['occurrence_key'], 'approve')
-    assert not agentic.questions(agentic._read_result(CARD, r['occurrence_key']))     # kullanici gordu, onayladi
+    assert 'questions' not in agentic.flags(agentic._read_result(CARD, r['occurrence_key']))     # kullanici gordu, onayladi
 
 
 def test_part_that_was_silently_skipped_is_still_shown(parted):
@@ -348,9 +348,20 @@ def nested(name='Cikis Gerilim Testi', middle='U5 Sensor Testleri', *before):
 def test_part_in_the_heading_reaches_a_test_three_levels_down(data):
     data(CARD, *board(*nested()))
     cc = cc_of('202100')
-    assert [(h['test'], h['baslik']) for h in cc['ust_basliklar']] == [('202000', 'U5 Sensor Testleri'), ('200000', 'Enerjili Testler')]
+    assert [(h['test'], h['baslik']) for h in cc['ust_basliklar']] == [('202000', 'U5 Sensor Testleri')]
     assert cc['ust_basliklar'][0]['malzemeler'] == ['U5'] == cc['net_search']['malzemeler']
     assert '202000' in cc['net_search']['malzeme_kaynagi'] and 'U5' in cc['facts_key_refs']
+
+
+def test_upper_headings_come_only_when_the_nearest_says_nothing(data):
+    rows = nested(middle='Genel Olcumler')
+    rows[0]['description'] = 'U5 Testleri'
+    data(CARD, *board(*rows))
+    cc = cc_of('202100')
+    assert [h['test'] for h in cc['ust_basliklar']] == ['202000', '200000'] and cc['net_search']['malzemeler'] == ['U5']
+    rows = nested('/PWR_3V3 Testi', 'Genel Olcumler')
+    data(CARD, *board(*rows))
+    assert [h['test'] for h in cc_of('202100')['ust_basliklar']] == ['202000']        # hat test adinda
 
 
 def test_net_in_the_heading_is_the_first_candidate(data):
@@ -369,8 +380,9 @@ def test_headings_in_the_same_sequence_are_found_by_number(data):
     rows = [step(i, sid, d, MAIN, tip='PassFailTest') for i, (sid, d) in enumerate(
         [('200000', 'Enerjili'), ('201000', 'U1 Testleri'), ('202000', 'U5 Testleri')], 1)]
     data(CARD, *board(*rows, volt(5, '202100', 'Cikis Testi'), volt(6, '202110', 'Dalga Testi')))
-    assert [h['test'] for h in cc_of('202100')['ust_basliklar']] == ['202000', '200000']
-    assert [h['test'] for h in cc_of('202110')['ust_basliklar']] == ['202000', '200000']      # 202100 olcumdur, baslik degil
+    assert [h['test'] for h in cc_of('202100')['ust_basliklar']] == ['202000']
+    around = agentic._tools(CARD)[1]['flow_around']
+    assert [h['test'] for h in around(test='202110')['ust_basliklar']] == ['202000', '200000']      # 202100 olcumdur, baslik degil
 
 
 def test_sequence_called_from_two_headings_is_not_certain(data):
@@ -400,3 +412,66 @@ def test_analyst_can_search_the_whole_flow(data):
     data(CARD, *board(*nested()))
     row, = [x for x in agentic._tools(CARD)[1]['find_steps'](text='Cikis Gerilim')['adimlar'] if x.get('test') == '202100']
     assert row['limit'] == '3.1 - 3.5 V' and row['ust_basliklar'] == ['U5 Sensor Testleri', 'Enerjili Testler']
+
+
+# ---- limiti hemen onceki numarasiz adimda duran test
+
+def ohm(order, sid, desc, var='', lo=1000, hi=9999, seq=MAIN):
+    s = step(order, sid, desc, seq, nlt('%s <= x <= %s' % (lo, hi), 'Ohm', 'MeasureResistance'), lim(lo, hi, 'Ohm'), 'MeasureResistance')
+    s['ayarlar'] = dict(s.get('ayarlar') or {}, **({'son_ifade': var + ' = Step.Result.PassFail'} if var else {}))
+    return s
+
+
+def passed(order, sid, desc, source=''):
+    s = step(order, sid, desc, MAIN, 'Pass/Fail Test', tip='PassFailTest')
+    s['ayarlar'] = dict(s.get('ayarlar') or {}, **({'veri_kaynagi': source} if source else {}))
+    return s
+
+
+def test_limit_measured_just_before_the_numbered_test(data):
+    data(CARD, *board(ohm(1, '10', '+12V Direnc Testi', lo=1, hi=2), ohm(2, None, 'Direnc Olc', 'Locals.AcikMi'),
+                      passed(3, '20', '/PWR_3V3 Acik Devre Testi', 'Locals.AcikMi == True'),
+                      ohm(4, '21', '/PWR_3V3 Acik Devre Direnci', lo=1, hi=5)))
+    s = cc_of('20')['limit_search']
+    row, = s['onceki_adimlar']
+    assert row['adim'] == 'Direnc Olc' and row['limit'] == '1000 - 9999 ohm' and 'AcikMi' in row['destek'][0]
+    assert 'adaylar' not in s and [x['test'] for x in s['kalinca_kosulan_test']] == ['21']
+    assert 'limit_search' not in cc_of('10')
+
+
+def test_limit_of_another_measurement_is_not_supported(data):
+    data(CARD, *board(ohm(1, None, '+12V Acik Devre Olcumu'), passed(2, '20', '/PWR_3V3 Acik Devre Testi')))
+    row, = cc_of('20')['limit_search']['onceki_adimlar']
+    assert row['destek'] == []
+
+
+def test_steps_inside_the_previous_numbered_test_are_not_offered(data):
+    data(CARD, *board(head(1, '10', '/PWR_3V3 Birinci Test', MAIN, 'AltOlcum'), ohm(1, None, '/PWR_3V3 Alt Olcum', seq='AltOlcum'),
+                      passed(3, '20', '/PWR_3V3 Acik Devre Testi')))
+    assert 'onceki_adimlar' not in cc_of('20').get('limit_search', {})
+
+
+def test_step_measured_for_the_next_test_is_not_the_limit_of_this_one(data):
+    data(CARD, *board(passed(1, '10', '+12V Acik Devre Testi'), ohm(2, None, '/PWR_3V3 Olcumu', 'Locals.Ikinci'),
+                      passed(3, '20', '/PWR_3V3 Acik Devre Testi', 'Locals.Ikinci')))
+    assert not (cc_of('10').get('limit_search') or {}).get('adaylar')
+    assert cc_of('20')['limit_search']['onceki_adimlar'][0]['destek']
+
+
+def test_verifier_block_and_final_see_where_the_limit_came_from(model, data):
+    data(CARD, *board(ohm(2, None, 'Hat Direncini Olc', 'Locals.AcikMi'), passed(3, '20', '/PWR_3V3 Acik Devre Testi', 'Locals.AcikMi')))
+    r = run('20')
+    r['analysis']['facts'].update(value_text='1000 - 9999', unit='Ohm', limit_source='20 öncesindeki "Hat Direncini Olc" adımı')
+    text = agentic._user_verifier(r['condition_card'], r['analysis'], [])
+    part = text.split('DAYANAK_ADIMLARI')[1]
+    assert '1000 - 9999 ohm' in part
+    assert 'Hat Direncini Olc' in block_controller._limit(r)['limit_kaynagi'] and agentic.limit_of(r) == '1000 - 9999 Ohm'
+    assert not [i for i in agentic.deterministic_issues(r['condition_card'], r['analysis']) if 'limit' in i['message'].lower()]
+
+
+def test_approving_hides_the_mark_but_keeps_the_question(parted):
+    r = run('10')
+    text = agentic.questions(r)
+    done = manual.apply(CARD, r['occurrence_key'], 'approve')
+    assert agentic.flags(done) == {'approved': True} and agentic.questions(done) == text
+    assert agentic.flags(manual.apply(CARD, r['occurrence_key'], 'unapprove')) == {'questions': 1}

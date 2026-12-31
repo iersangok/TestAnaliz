@@ -69,9 +69,11 @@ yalnız denetim. Karar vermeden önce **ayrıntılı düşün**; kanıtı acele 
    açıkça çelişiyor; başka bir aday açıkça daha iyi uyuyor (hangisi ve neden, yaz); hiçbir dayanak yazılmamış; ya da varsayım
    veya aynı adlı testten alınan aday kesin bilgi gibi yazılmış.
    `part_search.bulunmayan` içindeki ad metinde geçebilir, bu uydurma değildir; kontrol listesinde satır olarak yer alamaz.
-3d. **Testin kendi adımında olmayan limit (`limit_search`):** Analist limiti `adaylar`, `ifadeler` veya `find_steps` sonucundan
-   çıkarır. `facts.limit_source` ile gösterdiği adımda o değer yoksa veya başka numaralı testin limitiyse major yaz. Limit
-   bulunamadığı için alanın boş kalması hata değildir. Adayda açıkça duran limit yazılmamışsa major yaz.
+3d. **Testin kendi adımında olmayan limit (`limit_search`):** Analist limiti `adaylar`, `ifadeler`, `onceki_adimlar` (hemen önceki
+   numarasız adımlar) veya `flow_around` ve `find_steps` sonucundan çıkarır; önceki numarasız adımdan alınan limit **geçerlidir**, yeter ki
+   adım bu teste ait olsun (`destek` veya analistin yazdığı bağ). Gösterdiği adımı `DAYANAK_ADIMLARI` bölümünde de bulursun; araç sonucu
+   kısaltılmışsa kanıt yok sayma, aracı kendin çağır. `kalinca_kosulan_test` limitinin kesin limit gibi yazılması major hatadır. `facts.limit_source` ile gösterdiği adımda o değer yoksa veya başka numaralı testin limitiyse major yaz. Limit
+   bulunamadığı için alanın boş kalması hata değildir. `adaylar` içinde veya desteği olan önceki adımda açıkça duran limit yazılmamışsa major yaz.
 4. **Q5 ⊆ Q4 — YALNIZ `q5` dizisinin metni:** Q5 kapsamı = Q4 ∪ `facts_key_refs`
    ∪ `nets` ile aynı neti paylaşan (bir hop komşu) ref'ler ∪ üretici zinciri.
    Yalnız bu kapsamın tamamen dışında kalan ve kanıtta hiç geçmeyen ref'ler için

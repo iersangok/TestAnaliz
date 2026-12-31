@@ -17,6 +17,8 @@
   bulgu değildir.
 - Test adından veya şemadan kesin bulunamayan hat, malzeme ve limiti analist akıl yürüterek çıkarabilir. Dayanağıyla
   yazılmış makul varsayım hata değildir ve yalnız "kesin değil" diye geri gönderilmez; kanıtla çelişiyorsa bulgu yazılır.
+- Geçti/kaldı testinin limiti testin kendi adımında olmayabilir: ölçüm ve limit bir iki üstteki numarasız adımda yapılıp
+  sonucu bu teste geçirilebilir. `limit_kaynagi` alanı limitin alındığı adımı söyler; bu tek başına hata değildir.
 
 ## Kısa devre testleri
 

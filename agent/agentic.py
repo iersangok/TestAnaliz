@@ -163,6 +163,9 @@ def _tools(card):
     def find_steps(text):
         return evidence.find_steps(card, text)
 
+    def flow_around(test, occurrence=None):
+        return evidence.flow_around(card, test, occurrence or None)
+
     def get_component(ref):
         return evidence.component_context(card, ref)
 
@@ -212,6 +215,10 @@ def _tools(card):
                                   'adimlari limit, ifade ve cagrilariyla dondurur. Kanittaki eksik limiti ve olcum ayrintisini '
                                   'bulmak icindir; baska numarali testin limiti bu testin limiti degildir.',
                     {'text': {'type': 'string'}}, ['text']),
+        runner.tool('flow_around', 'Testin butun ust basliklari, hemen onceki numarasiz adimlari (limit, ifade ve bu teste '
+                                   'ait olma dayanagiyla), kendi alt adimlari ve sonraki testleri. Hat, malzeme, limit veya baska '
+                                   'bir ayrinti belirsizse kullan. Ayni numara birden cok yerdeyse occurrence anahtarini ver.',
+                    {'test': {'type': 'string'}, 'occurrence': {'type': 'string'}}, ['test']),
         runner.tool('get_component',
                     'Bir malzemenin tip/deger/rol/blok/pin-net/komsu bilgisi.',
                     {'ref': {'type': 'string'}}, ['ref']),
@@ -229,7 +236,8 @@ def _tools(card):
         runner.tool('submit_analysis', 'Q1-Q6 analiz JSONunu teslim et.',
                     {'analysis': {'type': 'object'}}, ['analysis']),
     ]
-    impls = {'get_net': get_net, 'find_net': find_net, 'find_steps': find_steps, 'get_component': get_component,
+    impls = {'get_net': get_net, 'find_net': find_net, 'find_steps': find_steps,
+             'flow_around': flow_around, 'get_component': get_component,
              'resolve_ref': resolve_ref, 'get_block': get_block,
              'get_power': get_power, 'get_prior': get_prior,
              'submit_analysis': submit_analysis}
@@ -307,8 +315,8 @@ def _user_analyst(cc, feedback=None, previous=None, limit=None):
         parts.append('SEMATIK ANALIZDE OLMAYAN MALZEME (zorunlu, kural 3i): %s. Ne olabilecegini cikar, assumed_parts '
                      'alanina yaz ve analizi yap.' % ', '.join(cc['part_search']['bulunmayan']))
     if cc.get('limit_search'):
-        parts.append('LIMIT TESTIN KENDI ADIMINDA YOK (zorunlu, kural 3j): limit_search adaylarina bak, gerekirse find_steps '
-                     'ile test programini tara; limiti bulup facts.value_text ve facts.limit_source alanlarina yaz.')
+        parts.append('LIMIT TESTIN KENDI ADIMINDA YOK (zorunlu, kural 3j): limit_search adaylarina ve onceki_adimlar listesine bak, gerekirse '
+                     'flow_around ve find_steps ile test programini tara; limiti bulup facts.value_text ve facts.limit_source alanlarina yaz.')
     if cc.get('led_expected_off'):
         parts.append('TEST-SPESIFIK NOT (zorunlu): ' + cc.get('test_note'))
     card, context = _split_context(budget.prompt_card(cc, limit))
@@ -915,6 +923,10 @@ def _user_verifier(cc, analysis, ledger=None, det=None, limit=None):
     if ledger:
         parts.append('\nTOOL_EVIDENCE (analistin gercek tool cagrilari; kanit say):')
         parts.append(budget.dumps(budget.ledger(ledger, budget.LEDGER_TOKENS if limit else None)))
+    basis = evidence.cited_steps(cc['card'], cited(cc, analysis), cc.get('occurrence')) if cc.get('card') else []
+    if basis:
+        parts.append('\nDAYANAK_ADIMLARI (analistin limit, hat veya malzeme icin adini yazdigi TestStand adimlari; kanit say):')
+        parts.append(json.dumps(basis, ensure_ascii=False, default=str))
     if det:
         parts.append('\nDETERMINISTIK BULGULAR (analist metnine karsi otomatik kontroller; '
                      'her birini analiz metni ve kanitla karsilastir; gercek ihlal mi '
@@ -990,10 +1002,10 @@ def assumed_parts(cc, analysis):
 
 def questions(res):
     """Analizi yapilmis testte cevapsiz kalanlar: analistin acik sorulari ile kodun bildikleri. Test onayli kalir,
-    yaninda kucuk soru isareti cikar. Kullanici onayladiysa veya analiz yoksa bostur."""
+    yaninda kucuk soru isareti cikar. Kullanici onaylarsa isaret kalkar (flags), metin durur. Analiz yoksa bostur."""
     res = res or {}
     cc, a = res.get('condition_card') or {}, res.get('analysis') or {}
-    if res.get('approved') or a.get('error') or (res.get('verifier') or {}).get('info_missing') or \
+    if a.get('error') or (res.get('verifier') or {}).get('info_missing') or \
             (cc.get('occurrence') or {}).get('is_container'):
         return []
     rows = a.get('open_questions') or []
@@ -1009,6 +1021,22 @@ def questions(res):
     if cc.get('limit_search') and not limit_of(res):
         out.append('Testin limiti test programında bulunamadı.')
     return out
+
+
+def cited(cc, analysis):
+    """Analistin bir varsayimi veya limiti dayandirdigi metinler; kanitta kesin olan testte bostur."""
+    a = analysis if isinstance(analysis, dict) else {}
+    f, m = a.get('facts'), a.get('measured_net')
+    return ([f.get('limit_source')] if cc.get('limit_search') and isinstance(f, dict) else []) + (
+        [m.get('assumption')] if no_net(cc) and isinstance(m, dict) else []) + [p['basis'] for p in assumed_parts(cc, a)]
+
+
+def limit_basis(res):
+    """Limit testin kendi adimindan gelmiyorsa hangi adimdan alindi? Blok ve son kontrol bunu hata saymasin."""
+    cc, f = (res or {}).get('condition_card') or {}, ((res or {}).get('analysis') or {}).get('facts')
+    if (cc.get('facts') or {}).get('limit_text') or not limit_of(res):
+        return {}
+    return {'limit_kaynagi': str(f.get('limit_source') or '').strip() or 'analist test programindan cikardi'}
 
 
 def limit_of(res):
@@ -1272,7 +1300,7 @@ def flags(res):
     out = {name: True for name, k in (('edited', 'edit'), ('approved', 'approved')) if (res or {}).get(k)}
     if ((res or {}).get('verifier') or {}).get('info_missing'):
         out['no_info'] = True
-    n = len(questions(res))
+    n = 0 if out.get('approved') else len(questions(res))
     return dict(out, questions=n) if n else out
 
 

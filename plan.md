@@ -490,8 +490,8 @@ henüz denenmedi (aşağıda 4. adım). Aşağıdaki "Bugün" bölümleri deği�
 
 **Genişletme (Ersan, 31 Aralık 2026), aynı PR'da kodlandı:** Mor işaretin adı "bilgi eksik" oldu ve hat ile malzemeyi kapsar; yalnız
 analiz gerçekten yapılamıyorsa çıkar. Şematik analizde olmayan malzemeyi ve kendi adımında olmayan limiti analist akıl yürüterek bulur.
-Verifier dayanaklı varsayımı geri çevirmez. Üst başlıklar (202100 için 202000 ve 200000) ve testten hemen önceki numarasız ayar adımları
-kanıta girer; analist bütün test programında arama yapabilir. Limit yokluğu mor olmaz. Analiz yapıldıysa test onaylı kalır, açık soru varsa yanında küçük
+Verifier dayanaklı varsayımı geri çevirmez. En yakın üst başlık (202100 için 202000), hat ve malzeme çıkmadıysa daha üsttekiler ve testten hemen önceki numarasız
+adımlar (limiti yoksa onların limitleri de) kanıta girer; analist bütün test programında arama yapabilir. Limit yokluğu mor olmaz. Analiz yapıldıysa test onaylı kalır, açık soru varsa yanında küçük
 "?" görünür. Aşağıdaki "tahmin etmez" ifadeleri, dayanaksız tahmin anlamındadır.
 
 **Ölçülen yenileme:** Eski sürümle biten bir kart yeni sürümle açılınca dummy 90000002'de 47 testin 30'u, 90000001'de

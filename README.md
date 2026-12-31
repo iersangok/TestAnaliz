@@ -76,14 +76,19 @@ Girdi dosyalarını okur ve her test için `condition_card` üretir:
   yalnız doğrulanmamış adaydır.
 - **Şemada olmayan malzeme (`part_search`):** test adındaki U12 şematik analizde yoksa analiste söylenir; analist ne
   olabileceğini dayanağıyla çıkarır (`assumed_parts`) ve analizi yapar.
-- **Üst başlıklar (`ust_basliklar`):** 202100 için 202000 ve 200000, en yakından en üste; çağrı zincirinden ve aynı sekanstaki
+- **Üst başlıklar (`ust_basliklar`):** 202100 için 202000; daha üstteki 200000 yalnız test adından ve en yakın başlıktan hat veya
+  malzeme çıkmadığında verilir. Çağrı zincirinden ve aynı sekanstaki
   numaradan bulunur. Test adında hat veya malzeme yoksa en yakın başlıktaki ad aday olur; testin kendi adı her zaman öndedir. Adı zaten
   sekans adında yazan başlık tekrarlanmaz. Testten hemen önceki numarasız adımlar `onceki_ayar_adimlari` alanındadır.
+  Analist başka bir belirsizlikte `flow_around` ile bütün başlıkları ve önceki adımları kendisi alır.
 - **Limit (`limit_search`):** testin kendi adımında limit yoksa çağırdığı alt sekansların ve ardından gelen numarasız adımların limitleri
-  aday olur; analist `find_steps` ile bütün test programını arayabilir. LED gibi limitsiz geçti/kaldı testlerinde bu alan yoktur.
+  aday olur. Hemen önceki en çok 6 numarasız adımın limiti `onceki_adimlar` listesinde, teste ait olduğunun dayanağıyla (`destek`:
+  ortak değişken, hat, malzeme, kanal, ad) verilir; önceki numaralı testin ölçümü girmez. Kalınca koşulan numaralı test yalnız ipucudur
+  (`kalinca_kosulan_test`). Analist `find_steps` ile bütün test programını arayabilir. LED gibi limitsiz geçti/kaldı testlerinde bu alan yoktur.
 - **Bilgi eksik:** hat veya malzeme düşünme açık ikinci aramadan sonra da dayanaksız kalırsa analist `info_missing` yazar: verifier
   çağrılmaz, tur açılmaz, test raporda `analiz_edilemedi` olur ve kullanıcıdan bilgi bekler. Limit eksikliği bunun nedeni olamaz.
 - **Açık soru:** analiz yapıldıysa test onaylı kalır; cevapsız kalanlar raporda `questions` alanında, ekranda küçük "?" ile durur.
+  Kullanıcı "Onayla" deyince işaret kalkar, soru metni kalır; onay geri alınabilir.
 - **Hattan beslenenler (`power[].beslenenler`):** her malzeme gerçekte beslendiği hatla yazılır; hattı üreten girmez.
 - **Bağlam paketi (`context_pack`):** `sequence_prior`, `setup_cleanup`,
   `preconditions`, `state_actions` (firmware/configure/LED/güç-role, relation=before/after),

@@ -198,6 +198,7 @@ dialog{border:0;padding:20px 26px;width:min(720px,96vw);height:100vh;max-height:
 #add{border-color:var(--accent);color:var(--accent);font-weight:500}
 .nfoot{display:flex;align-items:center;gap:14px}.nfoot button{margin-left:auto;min-width:110px}.nfoot button+button{margin-left:0}.nwhen{border-left:3px solid var(--accent);padding-left:11px}
 .mark{color:var(--ok);font-weight:500}.warn.told{border-color:var(--edge);background:none}
+.askbox{border:1px solid #5f8496;border-radius:5px;padding:9px 13px;margin:10px 0}.askbox b .ask-mark{margin:0 8px 0 0}.askbox ul{margin:5px 0 0}.askbox .muted{margin:6px 0 0}.askbox.told{border-color:var(--edge)}
 .edit{display:grid;gap:14px;max-width:78ch}.edit h2{font-size:24px;line-height:1.25;color:var(--title)}.edit label>span{display:block;color:var(--accent);font-weight:600;font-size:17px;margin-bottom:4px}.edit textarea{min-height:64px}
 .q4row{display:grid;grid-template-columns:110px 90px minmax(0,1fr) auto;gap:6px;margin-bottom:6px}.q4row textarea{min-height:38px}.edit .nfoot{position:sticky;bottom:-20px;background:var(--panel);padding:12px 0}
 dialog::backdrop{background:#0d0f1199}#d-close{float:right}.dbar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px}#d-note{display:flex;gap:8px;align-items:center}#d-note svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}#d-note.has:not(.primary){color:var(--accent);border-color:var(--accent)}#d-body{border-top:1px solid var(--edge);margin-top:14px;padding-top:14px}#d-body:empty{display:none}

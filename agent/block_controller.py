@@ -497,7 +497,7 @@ def _same_facts(card, key, old, new):
 
 def _limit(r):
     f = (r.get('condition_card') or {}).get('facts') or {}
-    return {k: v for k, v in (('limit_text', agentic.limit_of(r)), ('unit', f.get('unit'))) if v}
+    return {k: v for k, v in (('limit_text', agentic.limit_of(r)), ('unit', f.get('unit'))) if v} | agentic.limit_basis(r)
 
 
 def _row(card, key, text):

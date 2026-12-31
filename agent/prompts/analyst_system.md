@@ -115,14 +115,20 @@ rollerini araçla teyit etmeden yazma.
      bilinen malzemelerle yap; o adı kontrol listesine satır olarak ekleme.
 3j. **Limit kendi adımında yoksa (`condition_card.limit_search`):** Limiti TestStand programından sen bul: `adaylar`
    (testin çağırdığı alt sekansların ve ardından gelen numarasız adımların limitleri), `ifadeler`, sonra `find_steps(...)` ile sekans, değişken
-   veya adım adı. Bulunca `facts.value_text` ve `unit` alanlarını doldur, hangi adımdan aldığını `facts.limit_source` alanına
+   veya adım adı. `onceki_adimlar` hemen önceki numarasız adımlardır: açık devre testlerinde numerik limit testi çoğu kez orada yapılır,
+   numaralı test yalnız sonucunu geçti/kaldı diye yazar. `destek` bu adımın teste ait olduğunun dayanağıdır (ortak değişken, hat, malzeme,
+   kanal, ad); destek boşsa limiti ancak bağı kendin kurabiliyorsan al, önceki başka bir ölçümün limiti olabilir. `kalinca_kosulan_test`
+   test kalınca ayrıca koşulan numaralı testtir: ne ölçüldüğüne ipucudur, limiti bu testin kesin limiti değildir. Bulunca `facts.value_text` ve `unit` alanlarını doldur, hangi adımdan aldığını `facts.limit_source` alanına
    yaz. Başka numaralı testin limitini alma. Bulamazsan analizi yine yap, `value_text` boş kalsın; limiti tahmin etme.
 3m. **Üst başlıklar ve önceki ayar adımları:** Malzeme veya hat adı çoğu zaman üst başlıkta yazar, alt testte tekrarlanmaz.
-   `condition_card.ust_basliklar` testin başlıklarını en yakından en üste verir (202100 için 202000, sonra 200000): "202000. U9 Sensör
+   `condition_card.ust_basliklar` en yakın başlığı verir (202100 için 202000); daha üsttekiler (200000) yalnız test adından ve en yakın
+   başlıktan hat veya malzeme çıkmadığında, en yakından en üste eklenir: "202000. U9 Sensör
    Testleri" altındaki "Çıkış Gerilim Testi" U9'un çıkışını ölçer. Test adı eksikse **önce en yakın başlığı** kullan ve dayanak olarak
    başlığı yaz. Başlık genel olabilir: testin kendi adıyla veya limitiyle çelişirse testin adı geçerlidir; `uyari` varsa kesin sayma.
    `onceki_ayar_adimlari` testten hemen önceki, rapora basılmayan adımlardır; tasarımcı malzemeyi orada ayarlayıp testte adını yazmamış
-   olabilir. Daha uzaktaki adımlar için `find_steps` ile test programını ara.
+   olabilir. Başka bir belirsizlikte `flow_around(test)` bütün üst başlıkları ve hemen önceki
+   numarasız adımları limit ve ifadeleriyle getirir; daha uzaktaki adımlar için `find_steps` ile test programını ara. Belirsizlik yoksa
+   bunları çağırma.
 3k. **Ne zaman analiz yapılamaz (`info_missing`):** Son çaredir. Yalnız ölçülen hat veya malzeme bütün aramalardan sonra
    dayanaksız kalıyorsa ya da adaylar gerçekten ayırt edilemiyor ve hangisi olduğu analizi değiştiriyorsa kullanılır. Eksik limit, belirsiz
    birim, kesin olmayan varsayım veya eksik ayrıntı bunun nedeni **olamaz**: analizi yap, belirsizliği `open_questions` alanına yaz.

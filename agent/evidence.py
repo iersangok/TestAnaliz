@@ -1737,8 +1737,9 @@ def headers(card, step):
     return rows[:8]
 
 
-def header_rows(card, step):
-    """Kanita giren ust basliklar; basliktaki hat ve malzemeler ayrica yazilir."""
+def header_rows(card, step, every=False):
+    """Kanita giren ust basliklar; basliktaki hat ve malzemeler ayrica yazilir. Test adindan veya en yakin basliktan
+    hat ya da malzeme cikiyorsa daha ustteki basliklar verilmez; analist isterse flow_around ile alir (every)."""
     comps, rows = card_obj(card).comp, []
     for s, sure in headers(card, step):
         nets = [n for n in infer_nets(card, s, '') if not _is_ground_net(n)]
@@ -1748,7 +1749,12 @@ def header_rows(card, step):
         rows.append({'test': s.get('step_id'), 'baslik': _desc(s), **({'hatlar': nets} if nets else {}),
                      **({'malzemeler': refs} if refs else {}), **({'semada_olmayan': gone} if gone else {}),
                      **({} if sure else {'uyari': 'bu sekans birden cok baslik altindan cagriliyor; hangisi oldugu kesin degil'})})
-    return rows
+    near = [r for r in rows if r.get('uyari')] if rows and rows[0].get('uyari') else rows[:1]
+    text = '%s %s' % (_desc(step), _seq(step))
+    own = [n for n in infer_nets(card, step, _seq(step)) if not _is_ground_net(n)] or len(rails_by_voltage(card, text)) == 1 or \
+        any(r in comps for r in _REF_RE.findall(_desc(step))) or parts_by_role(card, _desc(step)) or \
+        any(t.get('net') for t in test_point_context(card, step))
+    return near if not every and (own or any(r.get('hatlar') or r.get('malzemeler') for r in near)) else rows
 
 
 def shown_headers(step, rows):
@@ -1757,22 +1763,33 @@ def shown_headers(step, rows):
     return [r for r in rows if len(r) > 2 or _norm_ws(r['baslik']).lower() not in seq]
 
 
-def setup_before(card, step, search, shown, limit=6):
-    """Testten hemen once gelen, rapora basilmayan numarasiz adimlar; onceki numarali testte durur. Hatti belli
-    testte yalniz hat veya malzeme adi gecenler verilir. Durum adimi olarak zaten verilenler tekrarlanmaz."""
-    ranks, comps = _exec_rank_map(card), card_obj(card).comp
-    cur, out = ranks.get(id(step)), []
-    if cur is None:
-        return []
-    given = {(x.get('order'), x.get('description')) for x in shown}
-    ups = {id(s) for s in ancestor_steps(card, step)}
-    run = _exec_index(card)['run']
+def _flow_step(s):
+    return not _desc(s) or str(s.get('tip') or '').startswith('NI_Flow')
+
+
+def steps_before(card, step):
+    """Testten once kosan numarasiz adimlar, en yakindan geriye; onceki numarali testte durur. Baska numarali testin
+    cagirdigi alt sekansin adimlari o testindir, girmez."""
+    if _exec_rank_map(card).get(id(step)) is None:
+        return
+    ups, run = {id(s) for s in ancestor_steps(card, step)}, _exec_index(card)['run']
     for s in reversed(run[:next(i for i, x in enumerate(run) if x is step)]):
-        if id(s) in ups:
+        if id(s) in ups or any(a.get('step_id') and id(a) not in ups for a in ancestor_steps(card, s)):
             continue
-        if s.get('step_id') or len(out) >= limit:
+        if s.get('step_id'):
+            return
+        yield s
+
+
+def setup_before(card, step, search, shown, limit=6):
+    """Testten hemen once gelen, rapora basilmayan numarasiz adimlar. Hatti belli testte yalniz hat veya malzeme adi
+    gecenler verilir. Durum adimi olarak zaten verilenler tekrarlanmaz."""
+    comps, out = card_obj(card).comp, []
+    given = {(x.get('order'), x.get('description')) for x in shown}
+    for s in steps_before(card, step):
+        if len(out) >= limit:
             break
-        if not _desc(s) or str(s.get('tip') or '').startswith('NI_Flow') or (s.get('order'), _desc(s)) in given:
+        if _flow_step(s) or (s.get('order'), _desc(s)) in given:
             continue
         nets = [n for n in infer_nets(card, s, '') if not _is_ground_net(n)]
         refs = [r for r in dict.fromkeys(_REF_RE.findall(_desc(s))) if r in comps]
@@ -1834,8 +1851,8 @@ def step_row(card, s):
     return {k: v for k, v in row.items() if v not in (None, '', [], {})}
 
 
-def own_steps(card, step, depth=4):
-    """Testin kendi olcum adimlari: cagirdigi alt sekanslar ve kendinden sonraki numarasiz adimlar. Baska
+def own_steps(card, step, depth=4, after=True):
+    """Testin kendi olcum adimlari: cagirdigi alt sekanslar ve (after) kendinden sonraki numarasiz adimlar. Baska
     numarali testlerin adimlari girmez."""
     steps, out, seen = full_steps(card), [], set()
 
@@ -1849,6 +1866,8 @@ def own_steps(card, step, depth=4):
                     out.append(x)
                     called(x, left - 1)
     called(step, depth)
+    if not after:
+        return out
     same = sorted((s for s in steps if _seq(s) == _seq(step) and s.get('grup') == step.get('grup')),
                   key=lambda s: s.get('order') or 0)
     for s in same[next((i for i, x in enumerate(same) if x is step), len(same)) + 1:]:
@@ -1859,18 +1878,120 @@ def own_steps(card, step, depth=4):
     return out
 
 
+_VAR_RE = re.compile(r'(?:Locals|FileGlobals|StationGlobals|Parameters)\.[A-Za-z_]\w+')
+_RULE_RE = re.compile(r'[<>]|==|limit', re.I)
+_COMMON = frozenset('TEST TESTI TESTLERI KONTROL KONTROLU KONTROLLERI OLC OLCUM OLCUMU GERILIM GERILIMI AKIM AKIMI DIRENC DIRENCI '
+                    'KISA ACIK DEVRE GIRIS CIKIS GUC HAT HATTI NUMERIC NUMERIK LIMIT PASS FAIL SONUC SONUCU DEGER DEGERI ICIN VE ILE'.split())
+
+
+def _text_of(s):
+    return json.dumps([s.get(k) for k in ('aciklama_metni', 'ayarlar', 'module', 'limit')] + [_precond_expr(s)], ensure_ascii=False, default=str)
+
+
+def _marks(card, s):
+    """Bir adimin baska adimla ayni olcume ait oldugunu gosterebilecek izleri."""
+    text = _text_of(s)
+    # Locals ve Parameters her sekansta ayridir
+    names = {v if 'Globals.' in v else '%s|%s' % (_seq(s), v) for v in _VAR_RE.findall(text)}
+    ch = instrument_of(card, s, None)
+    words = {w for w in re.findall(r'[A-Z0-9_]{2,}', _ascii_up(_desc(s)).translate(str.maketrans('ÇĞİÖŞÜ', 'CGIOSU'))) if w not in _COMMON}
+    return {'degisken': names, 'hat': {n for n in infer_nets(card, s, '') if not _is_ground_net(n)},
+            'malzeme': set(_REF_RE.findall(_desc(s))) & set(card_obj(card).comp),
+            'kanal': {'%s kanal %s' % (ch['file'], ch['channel'])} if ch['channel'] not in (None, '') else set(), 'ad': words}
+
+
+def links(card, a, b):
+    """b adiminin a testiyle ayni olcume ait oldugunun dayanaklari; yoksa bos."""
+    x, y = _marks(card, a), _marks(card, b)
+    out = ['ortak %s: %s' % (k, ', '.join(sorted(v.split('|')[-1] for v in x[k] & y[k])[:4])) for k in ('degisken', 'hat', 'malzeme', 'kanal') if x[k] & y[k]]
+    small = min(x['ad'], y['ad'], key=len)
+    if small and small <= x['ad'] & y['ad'] and not (x['hat'] and y['hat'] and not x['hat'] & y['hat']):
+        out.append('ortak ad: %s' % ', '.join(sorted(small)[:4]))
+    return out + (['test bu adima kimligiyle bakiyor'] if step_uid(b) and step_uid(b) in _text_of(a) else [])
+
+
+def _next_tests(card, step, limit=2):
+    """Testten sonra kosan ilk numarali testler ve aralarindaki kosul adimlari: [(test, [kosul])]."""
+    out, conds, started = [], [], False
+    for s in _exec_index(card)['run']:
+        if s is step:
+            started = True
+        elif started and s.get('step_id') and not is_container_step(card, s):
+            out.append((s, list(conds)))
+            if len(out) >= limit:
+                break
+        elif started and s.get('tip') in ('NI_Flow_If', 'NI_Flow_ElseIf'):
+            conds.append(s)
+        elif started and s.get('tip') == 'NI_Flow_End':
+            conds = conds[:-1]
+    return out
+
+
+def limits_before(card, step, limit=6):
+    """Hemen onceki numarasiz adimlardan limiti veya karar ifadesi olanlar; `destek` bu teste ait oldugunun dayanagidir."""
+    out = []
+    for s in [s for s in steps_before(card, step) if not _flow_step(s)][:limit]:
+        row = step_row(card, s)
+        if row.get('limit') or row.get('ham_limit') or any(_RULE_RE.search(v) for v in row.get('ifadeler', {}).values()):
+            out.append(dict(row, destek=links(card, step, s)))
+    return out[::-1]
+
+
+def limit_after_fail(card, step):
+    """Test kalinca ayrica kosulan numarali numerik limit testi: yalniz ipucudur."""
+    out, uid, mode = [], step_uid(step), mode_of(step.get('step_id'), step, _seq(step))
+    for s, conds in _next_tests(card, step):
+        text = limit_text(parse_limit(s))
+        tied = links(card, step, s)
+        gate = bool(uid and any(uid in _precond_expr(x) for x in [s, *conds])) or bool(conds and any(
+            links(card, step, x) or re.search(r'fail|pass', _text_of(x), re.I) for x in conds))
+        if text and (gate or tied and mode == mode_of(s.get('step_id'), s, _seq(s))):
+            out.append({'test': s.get('step_id'), 'adim': _desc(s), 'limit': text, 'destek': (['bu testin sonucuna bagli kosuluyor'] if gate else []) + tied})
+    return out
+
+
 def limit_search(card, step, facts, mode):
     """Limiti kendi adiminda olmayan olcum testi icin analiste adaylar. Limiti bulunan testte ve limiti olmamasi
     normal olan gecti/kaldi testinde (LED, onay penceresi) bostur, kanit degismez."""
     if limit_text(facts) or is_container_step(card, step) or mode == 'led' or step.get('tip') == 'MessagePopup':
         return {}
-    own = own_steps(card, step)
-    rows = [step_row(card, s) for s in own if limit_text(parse_limit(s))]
-    rule = {k: v for k, v in step_row(card, step).get('ifadeler', {}).items() if re.search(r'[<>]|==|limit', v, re.I)}
-    if not rows and not rule and mode not in _MEASURES and step.get('tip') != 'NumericLimitTest':
+    own, called, after = own_steps(card, step), {id(s) for s in own_steps(card, step, after=False)}, _next_tests(card, step, 1)
+    # testten sonraki numarasiz adim bir sonraki testin olcumu olabilir
+    rows = [step_row(card, s) for s in own if limit_text(parse_limit(s)) and (
+        id(s) in called or links(card, step, s) or not (after and links(card, after[0][0], s)))]
+    rule = {k: v for k, v in step_row(card, step).get('ifadeler', {}).items() if _RULE_RE.search(v)}
+    before = limits_before(card, step)
+    if not rows and not rule and not any(r['destek'] for r in before) and mode not in _MEASURES and step.get('tip') != 'NumericLimitTest':
         return {}
+    later = limit_after_fail(card, step)
     return {'durum': 'testin kendi adiminda limit yok', **({'adaylar': rows[:12]} if rows else {}),
+            **({'onceki_adimlar': before} if before else {}), **({'kalinca_kosulan_test': later} if later else {}),
             **({'ifadeler': rule} if rule else {}), 'sekanslar': list(dict.fromkeys(_call_target_names(step) + [_seq(s) for s in own] + [_seq(step)]))[:12]}
+
+
+def flow_around(card, test, occurrence=None, limit=10):
+    """Testin butun ust basliklari, hemen onceki ve sonraki numarasiz adimlari: analist belirsizlikte kendisi ister."""
+    step, _ = pick_occurrence(card, test, occurrence)
+    if step is None:
+        return {'error': 'test bulunamadi', 'test': str(test)}
+    before = [s for s in steps_before(card, step) if _desc(s)][:limit][::-1]
+    return {'test': str(test), 'adim': _desc(step), 'ust_basliklar': header_rows(card, step, every=True),
+            'onceki_numarasiz_adimlar': [dict(step_row(card, s), destek=links(card, step, s)) for s in before],
+            'testin_adimlari': [step_row(card, s) for s in own_steps(card, step)[:limit]],
+            'sonraki_testler': [{k: v for k, v in step_row(card, s).items() if k in ('test', 'adim', 'limit')} for s, _c in _next_tests(card, step)]}
+
+
+def cited_steps(card, texts, near=None, limit=6):
+    """Analistin dayanak olarak adini yazdigi TestStand adimlari; verifier bunlari arac sonucu kisalsa da gorur.
+    near: testin `occurrence` kaydi; ayni adli adimlarin teste en yakini once gelir."""
+    at = near or {}
+    text, rows = _norm_ws(' '.join(str(t or '') for t in texts)).lower(), []
+    for s in full_steps(card) if text else []:
+        name = _norm_ws(_desc(s)).lower()
+        if len(name) >= 6 and re.search(r'(?<!\w)%s(?!\w)' % re.escape(name), text):
+            rows.append(s)
+    rows.sort(key=lambda s: (-len(_desc(s)), _seq(s) != at.get('sequence'), abs((s.get('order') or 0) - (at.get('order') or 0))))
+    return [step_row(card, s) for s in rows[:limit]]
 
 
 def find_steps(card, text, limit=30):

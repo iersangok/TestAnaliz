@@ -488,6 +488,11 @@ testler arasındaki çelişkiyi kaçırabilir. Açık mı kapalı mı kalacağı
 **Durum:** Kodlandı (30 Aralık 2026), 8.2 ile aynı PR'da. `main`'e alma zamanına Ersan karar verir. Gerçek modelle
 henüz denenmedi (aşağıda 4. adım). Aşağıdaki "Bugün" bölümleri değişiklikten önceki hâli anlatır.
 
+**Genişletme (Ersan, 31 Aralık 2026), aynı PR'da kodlandı:** Mor işaretin adı "bilgi eksik" oldu ve hat ile malzemeyi kapsar; yalnız
+analiz gerçekten yapılamıyorsa çıkar. Şematik analizde olmayan malzemeyi ve kendi adımında olmayan limiti analist akıl yürüterek bulur.
+Verifier dayanaklı varsayımı geri çevirmez. Limit yokluğu mor olmaz. Analiz yapıldıysa test onaylı kalır, açık soru varsa yanında küçük
+"?" görünür. Aşağıdaki "tahmin etmez" ifadeleri, dayanaksız tahmin anlamındadır.
+
 **Ölçülen yenileme:** Eski sürümle biten bir kart yeni sürümle açılınca dummy 90000002'de 47 testin 30'u, 90000001'de
 10 testin 6'sı yeniden analiz edilir (grup başlıkları dahil).
 

@@ -138,6 +138,8 @@ form{display:flex;flex-direction:column;gap:10px}details>label{margin-top:8px}
 .cell.nonet{background:#33214a;border:2px solid var(--nonet)}.cell.nonet small,b.nonet,#r-list .nonet span{color:var(--nonet-ink)!important;font-weight:500}
 .nonet-mark{display:inline-block;width:18px;height:18px;margin-left:6px;border-radius:50%;background:var(--nonet);color:#fff;font:700 14px/18px sans-serif;text-align:center;vertical-align:1px}
 .big .cells .cell .nonet-mark{width:15px;height:15px;margin-left:4px;font-size:12px;line-height:15px}
+.ask-mark{display:inline-block;width:16px;height:16px;margin-left:6px;border:1.5px solid #9fc6d8;border-radius:50%;color:#cfe6f0;font:600 11px/13px sans-serif;text-align:center;vertical-align:1px}
+.big .cells .cell .ask-mark{width:13px;height:13px;margin-left:4px;font-size:9px;line-height:10px}.cell.quest{border:1.5px solid #9fc6d8;border-radius:50%}
 .missing{border:2px solid var(--nonet);background:#2d2140;border-radius:5px;padding:11px 14px;margin:10px 0}.missing p,.missing ul{margin:7px 0 0}.doc .missing h3{margin:0;color:var(--ink);display:flex;align-items:center}.doc .missing h3 .nonet-mark{flex:none;margin:0 9px 0 0}.missing b{font-weight:600}
 .cell.none{background:none;border:1px dashed var(--edge);color:var(--soft)}.cell.again{background:none!important;border:2px dashed var(--accent)!important;box-shadow:none;color:var(--accent)!important;font-weight:600}.cell.again small{color:var(--accent)!important}
 .cell.ask{background:#3a3522;border:2px dashed var(--analist);color:var(--analist);font-weight:600}.cell.ask small{color:var(--analist)}

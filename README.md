@@ -73,8 +73,14 @@ Girdi dosyalarını okur ve her test için `condition_card` üretir:
   söyler; kural bütün ajanlara `_ortak.md` ile gider.
 - **Ölçülen hat (`net_search`):** hat test adında aynen yoksa gerilim adı da aranır ("3V3 Güç Testi" ->
   `/PWR_3V3`). O da olmazsa analist `find_net` ile arar ve varsayımını yazar (`measured_net`); aynı adlı testin hattı
-  yalnız doğrulanmamış adaydır. Analist de bulamazsa `net_missing` yazar: verifier çağrılmaz, tur açılmaz, test
-  raporda `analiz_edilemedi` olur ve kullanıcıdan bilgi bekler. Blok ve son kontrol bu testi okumaz.
+  yalnız doğrulanmamış adaydır.
+- **Şemada olmayan malzeme (`part_search`):** test adındaki U12 şematik analizde yoksa analiste söylenir; analist ne
+  olabileceğini dayanağıyla çıkarır (`assumed_parts`) ve analizi yapar.
+- **Limit (`limit_search`):** testin kendi adımında limit yoksa çağırdığı alt sekansların ve ardından gelen numarasız adımların limitleri
+  aday olur; analist `find_steps` ile bütün test programını arayabilir. LED gibi limitsiz geçti/kaldı testlerinde bu alan yoktur.
+- **Bilgi eksik:** hat veya malzeme düşünme açık ikinci aramadan sonra da dayanaksız kalırsa analist `info_missing` yazar: verifier
+  çağrılmaz, tur açılmaz, test raporda `analiz_edilemedi` olur ve kullanıcıdan bilgi bekler. Limit eksikliği bunun nedeni olamaz.
+- **Açık soru:** analiz yapıldıysa test onaylı kalır; cevapsız kalanlar raporda `questions` alanında, ekranda küçük "?" ile durur.
 - **Hattan beslenenler (`power[].beslenenler`):** her malzeme gerçekte beslendiği hatla yazılır; hattı üreten girmez.
 - **Bağlam paketi (`context_pack`):** `sequence_prior`, `setup_cleanup`,
   `preconditions`, `state_actions` (firmware/configure/LED/güç-role, relation=before/after),
@@ -472,7 +478,7 @@ internet gerekmez; uygulama yalnız bu bilgisayardan açılır.
   |---|---|
   | Hatalı, duraksayan | Yeniden başlat, Bilgi ekle |
   | İncele | Yeniden başlat, Bilgi ekle; rapor yazılınca Düzenle ve Onayla |
-  | Hat yok (mor ünlem) | Bilgi ekle (mavi), Yeniden başlat. Pencerede neyin eksik olduğu yazar; ör. "Ölçülen hat U5 ile R108 arasındaki hattır" yazılıp yeniden başlatılır. Rapor aktarılamaz, JSON ve Markdown indirilebilir |
+  | Bilgi eksik (mor ünlem) | Bilgi ekle (mavi), Yeniden başlat. Pencerede neyin eksik olduğu yazar; ör. "Ölçülen hat U5 ile R108 arasındaki hattır" yazılıp yeniden başlatılır. Rapor aktarılamaz, JSON ve Markdown indirilebilir |
   | Onaylı | Bilgi ekle; rapor yazılınca Düzenle. Ana model veya özel bilgi değiştiyse yeni modelle / yeni bilgiyle yeniden başlat |
 
 - **Düzenle:** bölümlerin metni değiştirilir, yapı (`q1`-`q6`) aynı kalır. Kaydedince verifier, blok kontrol ve son

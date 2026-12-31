@@ -135,7 +135,7 @@ def lost(model, data, monkeypatch):
         if test.split('__')[0] == '10':
             a.update(model.say(model.count('analist')))
         return a
-    model.say = lambda n: {'net_missing': MISSING}
+    model.say = lambda n: {'info_missing': MISSING}
     monkeypatch.setattr(conftest, 'good_analysis', write)
     return model
 
@@ -147,8 +147,8 @@ def run(sid):
 def test_missing_net_is_searched_twice_then_waits_for_the_user(lost):
     r = run('10')
     assert lost.order() == ['analist', 'analist'] and [c['thinking'] for c in lost.calls] == [False, True]
-    assert r['verifier']['net_missing']['needed'] == MISSING['needed'] and not r['incomplete']
-    assert not agentic.accepted(r) and agentic.flags(r) == {'no_net': True}
+    assert r['verifier']['info_missing']['needed'] == MISSING['needed'] and not r['incomplete']
+    assert not agentic.accepted(r) and agentic.flags(r) == {'no_info': True}
     assert MISSING['needed'] in open(agentic.render(CARD, {}, [r]), encoding='utf-8').read()
     run('10')
     assert lost.count('analist') == 2           # kayitli sonuc yeniden kullanilir
@@ -157,9 +157,9 @@ def test_missing_net_is_searched_twice_then_waits_for_the_user(lost):
 def test_net_found_at_the_second_look_is_verified(lost):
     found = {'measured_net': {'net': '$N65', 'assumption': 'U5 çıkışı olduğu varsayıldı.'},
              'q4': [{'ref': 'R108', 'pin': '1', 'reason': 'bağlı'}, {'ref': 'U5', 'pin': '7', 'reason': 'sürer'}]}
-    lost.say = lambda n: found if n > 1 else {'net_missing': MISSING}
+    lost.say = lambda n: found if n > 1 else {'info_missing': MISSING}
     r = run('10')
-    assert lost.order()[:3] == ['analist', 'analist', 'verifier'] and 'no_net' not in agentic.flags(r)
+    assert lost.order()[:3] == ['analist', 'analist', 'verifier'] and 'no_info' not in agentic.flags(r)
     assert agentic.nets_of(r)[0] == '$N65'
 
 
@@ -170,8 +170,8 @@ def test_net_that_is_not_on_the_card_is_an_error(lost):
 
 
 def test_missing_net_is_not_accepted_when_the_code_found_the_net(lost):
-    assert agentic.net_missing(cc_of('20'), {'net_missing': MISSING}) is None
-    assert agentic.net_missing(cc_of('10'), {'net_missing': MISSING, 'measured_net': {'net': '$N65'}}) is None
+    assert agentic.info_missing(cc_of('20'), {'info_missing': MISSING}) is None
+    assert agentic.info_missing(cc_of('10'), {'info_missing': MISSING, 'measured_net': {'net': '$N65'}}) is None
 
 
 def test_report_and_handoff_with_a_missing_net(lost):
@@ -184,9 +184,9 @@ def test_report_and_handoff_with_a_missing_net(lost):
     son = next(c['user'] for c in lost.calls if c['kind'] == 'son')
     assert '"key": "%s"' % rs[0]['occurrence_key'] not in son
     t = next(t for t in doc['tests'] if t['test'] == '10')
-    assert t['status'] == final_control.NO_NET and t['net_missing']['looked'] == MISSING['looked']
-    assert doc['counts']['no_net'] == 1 and doc['counts']['needs_review'] == 0 and doc['status'] != 'tamam'
-    assert not doc['handoff']['ready'] and any('hattı bulunamadı' in x for x in doc['handoff']['reasons'])
+    assert t['status'] == final_control.NO_INFO and t['info_missing']['looked'] == MISSING['looked']
+    assert doc['counts']['no_info'] == 1 and doc['counts']['needs_review'] == 0 and doc['status'] != 'tamam'
+    assert not doc['handoff']['ready'] and any('bilgi eksik' in x for x in doc['handoff']['reasons'])
     assert all(os.path.exists(p) for p in doc['paths'])         # JSON ve Markdown yine yazilir
     json.dumps(doc, ensure_ascii=False)
     with pytest.raises(ValueError, match='Bilgi ekle'):
@@ -210,7 +210,7 @@ def test_writing_the_net_renews_only_that_test(lost):
     lost.say = lambda _: {}
     r = run('10')
     run('20')
-    assert lost.count('analist') == n + 1 and agentic.nets_of(r)[0] == '$N65' and 'no_net' not in agentic.flags(r)
+    assert lost.count('analist') == n + 1 and agentic.nets_of(r)[0] == '$N65' and 'no_info' not in agentic.flags(r)
 
 
 # ---- esit bloklar
@@ -219,3 +219,115 @@ def test_writing_the_net_renews_only_that_test(lost):
 def test_equal_blocks(n, want):
     got = block_controller.split(list(range(n)), 15)
     assert [len(x) for x in got] == want and sum(got, []) == list(range(n))
+
+
+# ---- sematik analizde olmayan malzeme
+
+@pytest.mark.parametrize('desc,want', [
+    ('U12 /PWR_3V3 Gerilim Testi', ['U12']), ('U5 /PWR_3V3 Gerilim Testi', []), ('RS422_TXP Gerilim Testi', []),
+    ('RS422 ve DIN1 /PWR_3V3 Testi', []), ('K7 Bagli /PWR_3V3 Testi', []), ('N65 Gerilim Testi', [])])
+def test_only_real_part_names_are_reported_unknown(data, desc, want):
+    """Hat adi, haberlesme standardi, kanal ve test duzenegi cihazi eksik malzeme sayilmaz."""
+    relay = dict(step(0, None, 'Role Bagla', MAIN, 'Call CloseRelay in RLY1.seq', call='CloseRelay', file='RLY1.seq', tip='Action'))
+    relay['module']['parametreler'] = [{'ad': 'Relay', 'deger': 'K7'}]
+    data(CARD, *board(relay, volt(1, '10', desc)))
+    assert (cc_of('10').get('part_search') or {}).get('bulunmayan', []) == want
+
+
+def test_unknown_part_brings_candidates_from_the_schematic(data):
+    data(CARD, *board(volt(1, '10', 'U12 Cikis Testi'), more=[comp('IC12', 'LDO', {'1': '+12V'}, category='ic'),
+                                                             comp('U7', 'LDO', {'1': '+12V'}, role='U12 yedeği', category='ic')]))
+    assert {x['ref'] for x in cc_of('10')['part_search']['adaylar']} == {'IC12', 'U7'}
+
+
+@pytest.fixture
+def parted(model, data, monkeypatch):
+    """10 numarali testin adindaki U12 sematik analizde yoktur; hatti bellidir."""
+    data(CARD, *board(volt(1, '10', 'U12 /PWR_3V3 Gerilim Testi')))
+    good = conftest.good_analysis
+    monkeypatch.setattr(conftest, 'good_analysis', lambda c, t: dict(good(c, t), **model.say(model.count('analist'))))
+    model.say = lambda n: {}
+    return model
+
+
+def test_reasoned_part_is_analyzed_and_only_marked_as_a_question(parted):
+    parted.say = lambda n: {'assumed_parts': [{'name': 'U12', 'means': 'U1', 'basis': '3V3 hattını üreten tek malzeme.'}]}
+    r = run('10')
+    assert parted.order() == ['analist', 'verifier'] and agentic.accepted(r)
+    q, = agentic.questions(r)
+    assert 'U1 olduğu varsayıldı' in q and agentic.flags(r) == {'questions': 1}
+    doc = final_control.finalize(CARD, {}, lambda: [r], None, None, ai=True)
+    t, = doc['tests']
+    assert t['status'] == 'onayli' and t['questions'] == [q] and doc['counts']['no_info'] == 0
+    manual.apply(CARD, r['occurrence_key'], 'approve')
+    assert not agentic.questions(agentic._read_result(CARD, r['occurrence_key']))     # kullanici gordu, onayladi
+
+
+def test_part_that_was_silently_skipped_is_still_shown(parted):
+    r = run('10')
+    assert agentic.accepted(r) and agentic.questions(r) == ['Test adında geçen U12 şematik analizde yok.']
+
+
+def test_part_assumed_to_be_something_not_on_the_card_is_an_error(parted):
+    a = dict(conftest.good_analysis(CARD, '10'), assumed_parts=[{'name': 'U12', 'means': 'U99', 'basis': 'x'}])
+    assert any('U99' in i['message'] and i.get('locked') for i in agentic.deterministic_issues(cc_of('10'), a))
+
+
+def test_part_nobody_can_identify_waits_for_the_user(parted):
+    parted.say = lambda n: {'info_missing': dict(MISSING, kind='malzeme')}
+    r = run('10')
+    assert parted.order() == ['analist', 'analist'] and r['verifier']['info_missing']['kind'] == 'malzeme'
+    assert agentic.flags(r) == {'no_info': True}
+
+
+def test_assumption_wins_over_giving_up(lost):
+    """Analist hem vazgecip hem dayanakli malzeme yazdiysa analiz vardir."""
+    cc = cc_of('10')
+    assert agentic.info_missing(cc, {'info_missing': MISSING, 'assumed_parts': [{'name': 'x', 'means': 'U5'}]}) is None
+    a = dict(conftest.good_analysis(CARD, '20'), assumed_parts=[{'name': 'x', 'means': 'U5', 'basis': 'b'}])
+    assert not [i for i in agentic.deterministic_issues(cc, a) if i.get('locked')]
+
+
+# ---- limiti test programinin baska adiminda duran test
+
+def bare(sid, desc, call='OlcSekansi', tip='PassFailTest'):
+    return step(1, sid, desc, MAIN, 'Call %s in <Current File>' % call, None, call, tip=tip)
+
+
+def test_limit_in_the_called_sequence_reaches_the_analyst(model, data):
+    sub = step(5, None, 'Olc', 'OlcSekansi', nlt('3.1 <= x <= 3.5', 'V'), lim(3.1, 3.5, 'V'), 'MeasureDCVoltage')
+    other = volt(6, '99', '/PWR_3V3 Baska Test', 'OlcSekansi', 1, 2)
+    data(CARD, *board(bare('10', '/PWR_3V3 Gerilim Testi'), sub, other))
+    s = cc_of('10')['limit_search']
+    assert [x['limit'] for x in s['adaylar']] == ['3.1 - 3.5 V'] and 'OlcSekansi' in s['sekanslar']
+    _, tools, _ = agentic._tools(CARD)
+    assert any(x.get('limit') == '3.1 - 3.5 V' for x in tools['find_steps'](text='OlcSekansi')['adimlar'])
+    r = run('10')
+    assert agentic.accepted(r) and agentic.questions(r) == ['Testin limiti test programında bulunamadı.']
+    r['analysis']['facts'].update(value_text='3.1 - 3.5', unit='V', limit_source='Olc')
+    assert agentic.limit_of(r) == '3.1 - 3.5 V' and not agentic.questions(r)
+
+
+def test_limit_in_the_step_after_the_test_is_a_candidate(data):
+    after = step(2, None, 'Sonucu Degerlendir', MAIN, nlt('3.1 <= x <= 3.5', 'V'), lim(3.1, 3.5, 'V'), 'MeasureDCVoltage')
+    data(CARD, *board(bare('10', '/PWR_3V3 Gerilim Testi', 'MeasureDCVoltage'), after, volt(3, '20', '/PWR_3V3 Testi', lo=1, hi=2)))
+    assert [x['adim'] for x in cc_of('10')['limit_search']['adaylar']] == ['Sonucu Degerlendir']
+
+
+@pytest.mark.parametrize('desc,tip', [('PWR_LED Yaniyor Kontrolu', 'MessagePopup'), ('Kapak Kontrolu', 'PassFailTest'),
+                                      ('PWR_LED Yaniyor Kontrolu', 'PassFailTest')])
+def test_pass_fail_test_without_a_limit_is_normal(data, desc, tip):
+    data(CARD, *board(bare('10', desc, 'Bak', tip)))
+    assert 'limit_search' not in cc_of('10')
+
+
+def test_test_with_its_own_limit_gets_no_search(data):
+    data(CARD, *board(volt(1, '10', '/PWR_3V3 Gerilim Testi')))
+    assert not {'limit_search', 'part_search', 'net_search'} & set(cc_of('10'))
+
+
+def test_open_questions_mark_the_test_but_keep_it_approved(lost):
+    r = run('20')
+    r['analysis']['open_questions'] = ['Yazılım yüklü mü?']
+    assert agentic.accepted(r) and agentic.flags(r) == {'questions': 1}
+    assert not agentic.questions(run('10'))         # analizi olmayan testte soru degil eksik bilgi yazar

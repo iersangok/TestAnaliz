@@ -15,6 +15,8 @@
 - Bir hattan güç alan malzemeleri doğal bir dille anlat: "3V3 hattından beslenen entegreler", "akım çeken malzemeler"
   gibi. Yalnız "yük" demek tecrübesiz okuyucuya hatta bağlı bir direnç veya yük modülü düşündürebilir; yazılmışsa
   bulgu değildir.
+- Test adından veya şemadan kesin bulunamayan hat, malzeme ve limiti analist akıl yürüterek çıkarabilir. Dayanağıyla
+  yazılmış makul varsayım hata değildir ve yalnız "kesin değil" diye geri gönderilmez; kanıtla çelişiyorsa bulgu yazılır.
 
 ## Kısa devre testleri
 

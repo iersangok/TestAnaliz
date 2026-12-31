@@ -160,6 +160,9 @@ def _tools(card):
     def find_net(text):
         return evidence.find_net(card, text)
 
+    def find_steps(text):
+        return evidence.find_steps(card, text)
+
     def get_component(ref):
         return evidence.component_context(card, ref)
 
@@ -205,6 +208,10 @@ def _tools(card):
         runner.tool('find_net', 'Hat adi tam bilinmiyorsa arama: metni hat adlarinda, malzeme adlarinda ve gorev '
                                 'aciklamalarinda arar, butun adaylari dondurur.',
                     {'text': {'type': 'string'}}, ['text']),
+        runner.tool('find_steps', 'TestStand programinda arama: sekans adi, adim adi, ifade veya parametre ver; uyan '
+                                  'adimlari limit, ifade ve cagrilariyla dondurur. Kanittaki eksik limiti ve olcum ayrintisini '
+                                  'bulmak icindir; baska numarali testin limiti bu testin limiti degildir.',
+                    {'text': {'type': 'string'}}, ['text']),
         runner.tool('get_component',
                     'Bir malzemenin tip/deger/rol/blok/pin-net/komsu bilgisi.',
                     {'ref': {'type': 'string'}}, ['ref']),
@@ -222,7 +229,7 @@ def _tools(card):
         runner.tool('submit_analysis', 'Q1-Q6 analiz JSONunu teslim et.',
                     {'analysis': {'type': 'object'}}, ['analysis']),
     ]
-    impls = {'get_net': get_net, 'find_net': find_net, 'get_component': get_component,
+    impls = {'get_net': get_net, 'find_net': find_net, 'find_steps': find_steps, 'get_component': get_component,
              'resolve_ref': resolve_ref, 'get_block': get_block,
              'get_power': get_power, 'get_prior': get_prior,
              'submit_analysis': submit_analysis}
@@ -292,9 +299,16 @@ def _user_analyst(cc, feedback=None, previous=None, limit=None):
     if info:
         parts.append(info)
     if no_net(cc):
-        parts.append('HAT BULUNAMADI (zorunlu, kural 3h): Olculen hat test adindan bulunamadi. Once teste ozel bilgiye, '
-                     'net_search alanina ve find_net aramasina bak. Hatti bulursan measured_net alanina yaz; '
-                     'bulamazsan tahmin etme, yalniz net_missing alanini doldur.')
+        parts.append('OLCULEN HAT ADDAN BULUNAMADI (zorunlu, kural 3h): Bu, analizin yapilamayacagi anlamina gelmez. '
+                     'Muhendis gibi akil yurut: teste ozel bilgi, net_search, test adi, sekans, cihaz ve kanal, limit, komsu '
+                     'testler, malzeme gorevleri ve find_net. En iyi dayanagi olan hatti measured_net alanina varsayiminla '
+                     'yaz ve tam analizi yap. info_missing son caredir: yalniz hicbir dayanak yoksa.')
+    if cc.get('part_search'):
+        parts.append('SEMATIK ANALIZDE OLMAYAN MALZEME (zorunlu, kural 3i): %s. Ne olabilecegini cikar, assumed_parts '
+                     'alanina yaz ve analizi yap.' % ', '.join(cc['part_search']['bulunmayan']))
+    if cc.get('limit_search'):
+        parts.append('LIMIT TESTIN KENDI ADIMINDA YOK (zorunlu, kural 3j): limit_search adaylarina bak, gerekirse find_steps '
+                     'ile test programini tara; limiti bulup facts.value_text ve facts.limit_source alanlarina yaz.')
     if cc.get('led_expected_off'):
         parts.append('TEST-SPESIFIK NOT (zorunlu): ' + cc.get('test_note'))
     card, context = _split_context(budget.prompt_card(cc, limit))
@@ -660,12 +674,17 @@ def _foreign_context(cc, analysis, q4refs):
 
 
 def deterministic_issues(cc, analysis):
-    issues, found = [], with_net(cc, analysis)
-    if no_net(cc) and found is cc and not analysis.get('error'):
+    issues, found, guessed = [], with_net(cc, analysis), assumed_parts(cc, analysis)
+    if no_net(cc) and found is cc and not any(p['ok'] for p in guessed) and not analysis.get('error'):
         issues.append({'severity': 'major', 'area': 'q2', 'locked': True,
                        'message': 'olculen hat yazilmamis veya yazilan hat kartta yok',
-                       'correction': 'measured_net.net alanina karttaki hattin adini yaz; bulamadiysan analiz yazma, '
-                                     'net_missing alanini doldur.'})
+                       'correction': 'En iyi dayanagi olan hattin karttaki adini measured_net.net alanina, dayanagini assumption '
+                                     'alanina yaz. Hicbir dayanak yoksa analiz yazma, info_missing alanini doldur.'})
+    for p in guessed:
+        if not p['ok']:
+            issues.append({'severity': 'major', 'area': 'q4', 'locked': True,
+                           'message': '%s yerine yazilan malzeme kartta yok: %s' % (p['name'], p['means']),
+                           'correction': 'assumed_parts.means alanina karttaki malzemenin numarasini yaz.'})
     cc = found
     if analysis.get('error'):
         issues.append({'severity': 'critical', 'area': 'analysis',
@@ -707,7 +726,7 @@ def deterministic_issues(cc, analysis):
     need = [('q1', 'testte fiziksel olarak ne yapildigi'), ('q3', 'testin amaci ve ozeti')]
     if not container and (cc.get('nets') or exp or cc.get('net_search')):
         need += [('q2', 'olculen blok veya ag'), ('q5', 'ariza kontrol sirasi')]
-        if cc.get('nets') or (cc.get('net_search') or {}).get('malzemeler'):
+        if cc.get('nets') or (cc.get('net_search') or {}).get('malzemeler') or any(p['ok'] for p in guessed):
             need.append(('q4', 'kontrol edilecek malzemeler listesi'))
     for k, name in need:
         if not analysis.get(k):
@@ -940,7 +959,7 @@ def _verdict_problem(ver):
     return ''
 
 
-NO_NET = 'Ölçülen hat bulunamadığı için analiz yapılamadı'
+NO_INFO = 'Bilgi eksik olduğu için analiz yapılamadı'
 
 
 def no_net(cc):
@@ -948,15 +967,58 @@ def no_net(cc):
     return ((cc or {}).get('net_search') or {}).get('durum') == 'bulunamadi'
 
 
-def net_missing(cc, analysis):
-    """Analist hatti bulamadigini bildirdiyse {reason, looked, needed}, degilse None."""
-    m = (analysis or {}).get('net_missing')
-    if not no_net(cc) or not isinstance(m, dict) or not (m.get('reason') or m.get('needed')) or \
+def info_missing(cc, analysis):
+    """Analist hatti veya malzemeyi cikaramadigini bildirdiyse {kind, reason, looked, needed}, degilse None.
+    Hatti ve malzemesi belli testte bu cevap gecersizdir; dayanakli varsayim yazildiysa analiz var demektir."""
+    m = (analysis or {}).get('info_missing')
+    if not (no_net(cc) or (cc or {}).get('part_search')) or not isinstance(m, dict) or any(
+            p['ok'] for p in assumed_parts(cc, analysis)) or not (m.get('reason') or m.get('needed')) or \
             ((analysis.get('measured_net') or {}) if isinstance(analysis.get('measured_net'), dict) else {}).get('net'):
         return None
     looked = m.get('looked')
-    return {'reason': str(m.get('reason') or '').strip(), 'needed': str(m.get('needed') or '').strip(),
+    kind = 'malzeme' if not no_net(cc) or cc.get('part_search') and m.get('kind') == 'malzeme' else 'hat'
+    return {'kind': kind, 'reason': str(m.get('reason') or '').strip(), 'needed': str(m.get('needed') or '').strip(),
             'looked': [str(x) for x in (looked if isinstance(looked, list) else [looked]) if x]}
+
+
+def assumed_parts(cc, analysis):
+    """Analistin, adi sematik analizde olmayan malzeme icin yaptigi varsayimlar: [{name, means, basis, ok}]."""
+    rows, known = (analysis or {}).get('assumed_parts'), set((cc or {}).get('card_known_refs') or [])
+    return [{'name': str(p.get('name') or '').strip(), 'means': str(p['means']).strip(), 'basis': str(p.get('basis') or '').strip(),
+             'ok': str(p['means']).strip() in known} for p in (rows if isinstance(rows, list) else []) if isinstance(p, dict) and p.get('means')]
+
+
+def questions(res):
+    """Analizi yapilmis testte cevapsiz kalanlar: analistin acik sorulari ile kodun bildikleri. Test onayli kalir,
+    yaninda kucuk soru isareti cikar. Kullanici onayladiysa veya analiz yoksa bostur."""
+    res = res or {}
+    cc, a = res.get('condition_card') or {}, res.get('analysis') or {}
+    if res.get('approved') or a.get('error') or (res.get('verifier') or {}).get('info_missing') or \
+            (cc.get('occurrence') or {}).get('is_container'):
+        return []
+    rows = a.get('open_questions') or []
+    out = [t for t in (str((x.get('text') or x.get('question') or '') if isinstance(x, dict) else x or '').strip()
+                       for x in (rows if isinstance(rows, list) else [rows])) if t]
+    said, guessed = ' '.join(out), {p['name']: p for p in assumed_parts(cc, a) if p['ok']}
+    for ref in (cc.get('part_search') or {}).get('bulunmayan') or []:
+        p = guessed.get(ref)
+        if p:
+            out.append('%s şematik analizde yok; %s olduğu varsayıldı%s' % (ref, p['means'], ': ' + p['basis'] if p['basis'] else '.'))
+        elif not re.search(r'(?<!\w)%s(?!\w)' % ref, said):
+            out.append('Test adında geçen %s şematik analizde yok.' % ref)
+    if cc.get('limit_search') and not limit_of(res):
+        out.append('Testin limiti test programında bulunamadı.')
+    return out
+
+
+def limit_of(res):
+    """Testin limiti; kendi adiminda yoksa analistin test programindan cikardigi."""
+    cc, f = (res or {}).get('condition_card') or {}, ((res or {}).get('analysis') or {}).get('facts') or {}
+    own, found = (cc.get('facts') or {}).get('limit_text') or '', str(f.get('value_text') or '').strip() if isinstance(f, dict) else ''
+    if own or not cc.get('limit_search') or not re.search(r'\d', found):
+        return own
+    unit = str(f.get('unit') or '').strip()
+    return found if not unit or unit.lower() in found.lower() else '%s %s' % (found, unit)
 
 
 def with_net(cc, analysis):
@@ -969,6 +1031,12 @@ def with_net(cc, analysis):
     return evidence.adopt_net(cc, net) if net in evidence.card_obj(cc['card']).nets else cc
 
 
+def candidates(cc):
+    """Eksik bilgi penceresinde gosterilen, dogrulanmamis hat ve malzeme adaylari."""
+    return ((cc.get('net_search') or {}).get('adaylar') or []) + [
+        {'net': r['ref'], 'kaynak': '%s icin aday, %s' % (r['aranan'], r['neden'])} for r in (cc.get('part_search') or {}).get('adaylar') or []]
+
+
 def nets_of(res):
     """Ekran ve rapor icin olculen hatlar; analistin buldugu dahil."""
     cc = (res or {}).get('condition_card') or {}
@@ -976,10 +1044,10 @@ def nets_of(res):
 
 
 def _missing_verdict(m):
-    """Hatti bulunamayan testte denetlenecek analiz yoktur: verifier cagrilmaz, tur acilmaz."""
-    return {'pass': False, 'net_missing': m, 'corrections': [], 'det_reviews': [], 'issues': [{
-        'severity': 'major', 'area': 'net', 'message': NO_NET + (': ' + m['reason'] if m['reason'] else '.'),
-        'correction': m['needed'] or 'Ölçülen hattı teste özel bilgi olarak yazın.'}]}
+    """Hatti veya malzemesi anlasilamayan testte denetlenecek analiz yoktur: verifier cagrilmaz, tur acilmaz."""
+    return {'pass': False, 'info_missing': m, 'corrections': [], 'det_reviews': [], 'issues': [{
+        'severity': 'major', 'area': 'net', 'message': NO_INFO + (': ' + m['reason'] if m['reason'] else '.'),
+        'correction': m['needed'] or 'Eksik bilgiyi teste özel bilgi olarak yazın.'}]}
 
 
 def _confirm_det(det, ver):
@@ -1128,7 +1196,7 @@ def needs_repair(det, ver):
 
 def unfinished(det, ver):
     """Yeni bir tur ise yarar mi? Hatti bulunamayan test kullanicidan bilgi bekler, tur acilmaz."""
-    return needs_repair(det, ver) and not (ver or {}).get('net_missing')
+    return needs_repair(det, ver) and not (ver or {}).get('info_missing')
 
 
 def user_text(res):
@@ -1200,9 +1268,12 @@ def _save_result(card, test, result, key=None, restart=0, forced=0):
 
 
 def flags(res):
-    """Olaylara eklenen isaretler: elle duzenleme, onay ve bulunamayan hat."""
+    """Olaylara eklenen isaretler: elle duzenleme, onay, eksik bilgi ve acik soru sayisi."""
     out = {name: True for name, k in (('edited', 'edit'), ('approved', 'approved')) if (res or {}).get(k)}
-    return dict(out, no_net=True) if ((res or {}).get('verifier') or {}).get('net_missing') else out
+    if ((res or {}).get('verifier') or {}).get('info_missing'):
+        out['no_info'] = True
+    n = len(questions(res))
+    return dict(out, questions=n) if n else out
 
 
 def _result_obj(card, test, cc, analysis, det, ver, rounds, ledger,
@@ -1239,7 +1310,7 @@ def _repair_loop(card, test, occurrence, cfg, analysis, cc, ledger,
         if analysis2.get('error'):
             break
         analysis, cc = analysis2, cc2
-        gone = net_missing(cc, analysis)
+        gone = info_missing(cc, analysis)
         if gone:            # verifier varsayimi kabul etmedi, analist baska hat bulamadi
             ledger, det, det_fp, ver, rounds = (ledger or []) + (ledger2 or []), [], [], _missing_verdict(gone), rounds + 1
             break
@@ -1324,9 +1395,11 @@ def restart_test(card, key, cfg, retry=False):
     return res
 
 
-LOOK_AGAIN = ('Olculen hatti bulamadigini yazdin. Bir kez de dusunerek ara: test adini, sekansi, program adimini, cihazi, '
-              'onceki ve sonraki testleri oku; find_net ile adin parcalarini ve benzer yazilislarini dene. Tek hat acikca '
-              'uyuyorsa tam analizi yaz. Uymuyorsa veya birden cok hat ayni derecede uyuyorsa net_missing alanini doldur.')
+LOOK_AGAIN = ('Hatti veya malzemeyi cikaramadigini yazdin. Bir kez de dusunerek ara: test adini, sekansi, program adimini '
+              '(find_steps), cihaz ve kanali, limiti, onceki ve sonraki testleri, malzeme gorevlerini oku; find_net ile adin '
+              'parcalarini ve benzer yazilislarini dene. Adaylari karsilastir ve elemeye calis. Biri otekilerden daha iyi '
+              'uyuyorsa, kesin olmasa da onunla tam analizi yaz: dayanagini ve varsayimini belirt, oteki adayi acik soru olarak '
+              'ekle. info_missing alanini yalniz hicbir dayanak yoksa ya da adaylar gercekten ayirt edilemiyorsa doldur.')
 
 
 def _run_test(card, test, occurrence, cfg, force, max_repairs, result_key, restart=0, resume=False):
@@ -1360,7 +1433,7 @@ def _run_test(card, test, occurrence, cfg, force, max_repairs, result_key, resta
     else:
         # Tur 1 (hizli): analist ve verifier thinking KAPALI.
         analysis, cc, ledger = analyst(card, test, occurrence, cfg, thinking=False)
-        gone, again = net_missing(cc, analysis), False
+        gone, again = info_missing(cc, analysis), False
         if gone:            # ilk turda dusunme kapalidir; hat bir kez de dusunerek aranir
             again = True
             with live.context(round=2):
@@ -1368,7 +1441,7 @@ def _run_test(card, test, occurrence, cfg, force, max_repairs, result_key, resta
                                                feedback=LOOK_AGAIN)
             if not second.get('error'):
                 analysis, cc, ledger = second, cc2, (ledger or []) + (ledger2 or [])
-                gone = net_missing(cc, analysis)
+                gone = info_missing(cc, analysis)
         if gone:
             det, det_fp, ver = [], [], _missing_verdict(gone)
         else:
@@ -1423,7 +1496,7 @@ def escalate_test(card, test, cfg, feedback='', source='block_controller',
         return None
     with open(rp, encoding='utf-8') as f:
         res = json.load(f)
-    if user_text(res) or (res.get('verifier') or {}).get('net_missing'):
+    if user_text(res) or (res.get('verifier') or {}).get('info_missing'):
         return res
     cc = res.get('condition_card') or evidence.condition_card(card, test, occurrence)
     analysis = res.get('analysis') or {}
@@ -1825,9 +1898,9 @@ def render(card, syn, results, validation=None, note=''):
         for why in res.get('review_reasons') or []:
             lines.append('**%s:** %s' % ('Onaya rağmen duran itiraz' if res.get('approved') else 'İnceleme gerekli', op(why)))
         lines.append('')
-        gone = (res.get('verifier') or {}).get('net_missing')
+        gone = (res.get('verifier') or {}).get('info_missing')
         if gone:
-            lines.append('_%s._' % NO_NET)
+            lines.append('_%s._' % NO_INFO)
             lines += ['%s: %s' % (t, op(v)) for t, v in (
                 ('Neden', gone.get('reason')), ('Bakılan yerler', '; '.join(gone.get('looked') or [])),
                 ('Gereken bilgi', gone.get('needed'))) if v]
@@ -1869,6 +1942,8 @@ def render(card, syn, results, validation=None, note=''):
         f = a.get('facts') or {}
         lines.append('_Olgular: limit %s; birim %s; mod %s; kaynak %s._' % (
             f.get('value_text'), f.get('unit'), f.get('mode'), f.get('source')))
+        if questions(res):
+            lines += ['', '**Açık sorular**'] + ['- %s' % op(x) for x in questions(res)] + ['']
         det = res.get('deterministic_issues') or []
         det_fp = res.get('det_false_positives') or []
         ver = res.get('verifier') or {}

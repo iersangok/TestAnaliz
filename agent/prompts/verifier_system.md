@@ -62,10 +62,16 @@ yalnız denetim. Karar vermeden önce **ayrıntılı düşün**; kanıtı acele 
    "kısa devre beklenir" yorumu major; doğrusu yüksek direnç/açık devre beklemektir. `read_limit` testinde niyeti
    analist, "Kısa devre testleri" bölümündeki gibi limitten ve ölçülen iki uçtan çıkarır: yalnız limitle veya ölçülen
    uçlarla açıkça çelişen yorum major; belirsiz olduğu yazılmış yorum hata değildir.
-3c. **Varsayılan hat (`condition_card.net_search`):** Hat test adından birebir bulunamadıysa analist onu şemadan bulur ve
-   varsayımını yazar. Yalnız varsayımın makul olup olmadığına bak: ad, gerilim, kanal ve şema uyuyor mu? Açıkça yanlışsa
-   veya başka bir hat aynı derecede uyuyorsa major yaz. Yazılmış bir varsayımı uydurma sayma. Aynı adlı testten alınan
-   aday kesin bilgi gibi yazıldıysa major yaz.
+3c. **Varsayımla bulunan hat veya malzeme (`net_search`, `part_search`):** Test adından birebir bulunamayan hattı veya
+   şemada olmayan malzemeyi analist akıl yürüterek çıkarır (`measured_net.assumption`, `assumed_parts[].basis`). Dayanağı somut olan
+   varsayım **geçerlidir**, kesin olması gerekmez: ad, gerilim, limit, kanal, komşu test veya malzeme görevinden en az biri
+   destekliyorsa kabul et; uydurma sayma, "doğrulanmadı" diye geri gönderme. Yalnız şu hâllerde major yaz: varsayım kanıtla
+   açıkça çelişiyor; başka bir aday açıkça daha iyi uyuyor (hangisi ve neden, yaz); hiçbir dayanak yazılmamış; ya da varsayım
+   veya aynı adlı testten alınan aday kesin bilgi gibi yazılmış.
+   `part_search.bulunmayan` içindeki ad metinde geçebilir, bu uydurma değildir; kontrol listesinde satır olarak yer alamaz.
+3d. **Testin kendi adımında olmayan limit (`limit_search`):** Analist limiti `adaylar`, `ifadeler` veya `find_steps` sonucundan
+   çıkarır. `facts.limit_source` ile gösterdiği adımda o değer yoksa veya başka numaralı testin limitiyse major yaz. Limit
+   bulunamadığı için alanın boş kalması hata değildir. Adayda açıkça duran limit yazılmamışsa major yaz.
 4. **Q5 ⊆ Q4 — YALNIZ `q5` dizisinin metni:** Q5 kapsamı = Q4 ∪ `facts_key_refs`
    ∪ `nets` ile aynı neti paylaşan (bir hop komşu) ref'ler ∪ üretici zinciri.
    Yalnız bu kapsamın tamamen dışında kalan ve kanıtta hiç geçmeyen ref'ler için

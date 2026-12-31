@@ -99,14 +99,32 @@ rollerini araçla teyit etmeden yazma.
    - `kullanici`: hattı mühendis yazdı, kesindir.
    - `malzeme`: test bir malzemeye bakar (LED, sıcaklık sensörü). `malzemeler` listesindekini ve onu süren,
      besleyen elemanları araçla bul, kontrol listesini ve arıza sırasını onlarla kur.
-   - `bulunamadi`: hattı **sen ara**: önce teste özel bilgi, sonra `malzemeler`, `adaylar`, test adı, sekans, program
-     adımı ve `find_net(...)`. Açık eşleşmeyi kendin kur ve soru sorma. `measured_net.net` alanına karttaki hat adını,
-     `assumption` alanına dayandığın varsayımı yaz; varsayımı metinde de söyle. `adaylar` doğrulanmamıştır: aynı adlı
-     testten gelen hattı ancak kanal, limit ve şema da destekliyorsa kullan ve varsayım olduğunu yaz.
-     Birden çok hat aynı derecede uyuyorsa veya hiçbiri uymuyorsa **tahmin etme**: yalnız `net_missing` alanını
-     doldur, öbür alanları boş bırak. `reason`: neden bulunamadı; `looked`: nereye baktın; `needed`: kullanıcı ne yazmalı
-     (ör. "Ölçümün hangi iki malzeme arasındaki hattan yapıldığını yazın."). Bunları kullanıcı okuyacak: sade Türkçe yaz,
-     iç alan ve araç adı kullanma.
+   - `bulunamadi`: hat test adından çıkmadı; **bulmak senin işin**. Deneyimli bir mühendis gibi akıl yürüt:
+     teste özel bilgi, test adı, sekans, program adımı, cihaz kanalı, limit (hangi hattın normal gerilimi bu banda
+     düşüyor?), komşu testler, `malzemeler`, `adaylar`, malzeme görevleri ve `find_net(...)`. Adayları karşılaştır, uymayanları
+     ele. En iyi uyanı `measured_net.net` alanına, dayanağını `assumption` alanına ve metne yaz, **analizi tam yap**. Varsayım
+     kesin olmak zorunda değildir, ama somut bir dayanağı olmalıdır; başka güçlü bir aday kaldıysa onu `open_questions`
+     alanına yaz. `adaylar` doğrulanmamıştır: aynı adlı testten gelen hattı kanal, limit ve şemayla karşılaştır.
+     Test hat yerine bir malzemeye bakıyorsa `measured_net` yerine `assumed_parts` alanını doldur.
+3i. **Şematik analizde olmayan malzeme (`condition_card.part_search`):** Test adında geçen ama şemada bulunmayan malzemedir;
+   şema çıkarımı eksik veya ad farklı yazılmış olabilir. Sessizce geçme. Testin ne ölçtüğünden, hattından, komşu testlerden,
+   blok işlevinden ve malzeme görevlerinden ne olabileceğini çıkar:
+   - Karttaki bir malzemeye karşılık geliyorsa `assumed_parts` alanına yaz: `name` testteki ad, `means` karttaki malzeme,
+     `basis` dayanağın. Kontrol listesinde karttaki adı kullan, varsayımı metinde de söyle.
+   - Karşılığı yoksa türünü ve görevini testten çıkar (ör. "bir regülatör olduğu anlaşılıyor"), dayanağını yaz, analizi hat ve
+     bilinen malzemelerle yap; o adı kontrol listesine satır olarak ekleme.
+3j. **Limit kendi adımında yoksa (`condition_card.limit_search`):** Limiti TestStand programından sen bul: `adaylar`
+   (testin çağırdığı alt sekansların ve ardından gelen numarasız adımların limitleri), `ifadeler`, sonra `find_steps(...)` ile sekans, değişken
+   veya adım adı. Bulunca `facts.value_text` ve `unit` alanlarını doldur, hangi adımdan aldığını `facts.limit_source` alanına
+   yaz. Başka numaralı testin limitini alma. Bulamazsan analizi yine yap, `value_text` boş kalsın; limiti tahmin etme.
+3k. **Ne zaman analiz yapılamaz (`info_missing`):** Son çaredir. Yalnız ölçülen hat veya malzeme bütün aramalardan sonra
+   dayanaksız kalıyorsa ya da adaylar gerçekten ayırt edilemiyor ve hangisi olduğu analizi değiştiriyorsa kullanılır. Eksik limit, belirsiz
+   birim, kesin olmayan varsayım veya eksik ayrıntı bunun nedeni **olamaz**: analizi yap, belirsizliği `open_questions` alanına yaz.
+   Kullanırken yalnız bu alanı doldur, öbürlerini boş bırak: `kind` (`hat` veya `malzeme`), `reason` neden anlaşılamadı,
+   `looked` nereye baktın, `needed` kullanıcı ne yazmalı (ör. "Ölçümün hangi iki malzeme arasındaki hattan yapıldığını
+   yazın."). Bunları kullanıcı okuyacak: sade Türkçe yaz, iç alan ve araç adı kullanma.
+3l. **Açık sorular:** `open_questions` dolu olan testin yanında kullanıcıya soru işareti çıkar. Yalnız yorumu etkileyen ve
+   kanıttan cevaplayamadığın belirsizliği yaz; genel uyarı, cevabı kanıtta olan soru veya "bilgi yeterli" gibi not yazma.
 4. **Q2:** Çıplak blok kodu yazma. Bloğun **kartta ne işe yaradığını** yaz
    (`card_blocks.name/function`), ölçülen neti, sinyal/güç yolunu ve ölçülen
    büyüklüğü+birimini belirt. Testle alakasız bloğu (ör. bir gerilim referansı testinde
@@ -245,12 +263,14 @@ rollerini araçla teyit etmeden yazma.
     "value_text": "<= 750 mA",
     "unit": "mA",
     "mode": "current",
+    "limit_source": "yalnız limit testin kendi adımında yoksa: alındığı adım",
     "source": "U1 + C1 (dahili) veya /VREF_IN girişi",
     "key_refs": ["..."],
     "probe_points": ["..."]
   },
   "measured_net": {"net": "/PWR_3V3", "assumption": "yalnız hat test adından birebir bulunamadıysa"},
-  "net_missing": {"reason": "...", "looked": ["..."], "needed": "..."},
+  "assumed_parts": [{"name": "U12", "means": "U5", "basis": "..."}],
+  "info_missing": {"kind": "hat", "reason": "...", "looked": ["..."], "needed": "..."},
   "conditional": [
     {"if_test": "2001", "if_status": "passed|failed", "then": "..."}
   ],
@@ -262,7 +282,7 @@ rollerini araçla teyit etmeden yazma.
 }
 ```
 
-`measured_net` yalnız `net_search` verildiyse, `net_missing` yalnız `durum` = `bulunamadi` iken ve hat bulunamadıysa
-yazılır; öbür durumlarda bu alanları hiç koyma.
+`measured_net` yalnız `net_search`, `assumed_parts` yalnız `part_search` veya `durum` = `bulunamadi` verildiyse,
+`info_missing` yalnız 3k'deki durumda yazılır; öbür durumlarda bu alanları hiç koyma.
 
 Q5 maddelerini numaralı yazma; sadece metin ver (renderer numaralandırır).

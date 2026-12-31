@@ -176,11 +176,11 @@ function apply(e) {
       if (e.error) log(e, k.label + ' ' + k.name + ' hatası: ' + e.error, true); } break;
     case 'rules': if (e.issues) log(e, testNo(e.key) + ': kural kontrolü ' + e.issues + ' bulgu' + quote(e.messages), 'back'); break;
     case 'test': if (T) {
-      T.st = e.incomplete ? 'wait2' : e.ok ? 'ok' : 'review'; T.cached = e.cached; T.no_net = !!e.no_net; T.edited = !!e.edited; T.approved = !!e.approved; T.error = null; T.done = !e.incomplete; if (T.done) T.ver = (T.ver || 0) + 1;
+      T.st = e.incomplete ? 'wait2' : e.ok ? 'ok' : 'review'; T.cached = e.cached; T.no_info = !!e.no_info; T.ask = e.questions || 0; T.edited = !!e.edited; T.approved = !!e.approved; T.error = null; T.done = !e.incomplete; if (T.done) T.ver = (T.ver || 0) + 1;
       const ret = !e.incomplete && T.back?.st === 'open'; if (ret) T.back.st = e.ok ? 'fixed' : 'failed';
       if (e.edited && !e.cached) log(e, testNo(e.key) + (e.ok ? ' elle düzenlendi, verifier itiraz etmedi.' : ' elle düzenlendi, verifier itirazı var.'), e.ok ? '' : 'err');
       else if (!e.incomplete && !e.cached && T.logged !== e.rounds) { T.logged = e.rounds;
-        log(e, testNo(e.key) + (e.ok ? ret ? ' düzeltildi ve onaylandı' : ' onaylandı' : e.no_net ? ' için ölçülen hat bulunamadı, bilgi bekliyor' : ' denetimden geçemedi, incelenecek') + (e.rounds && !e.no_net ? ' (' + (e.rounds + 1) + '. tur).' : '.'), e.ok ? ret && 'good' : 'err'); } } break;
+        log(e, testNo(e.key) + (e.ok ? ret ? ' düzeltildi ve onaylandı' : ' onaylandı' : e.no_info ? ' için bilgi eksik, sizden bilgi bekliyor' : ' denetimden geçemedi, incelenecek') + (e.rounds && !e.no_info ? ' (' + (e.rounds + 1) + '. tur).' : '.'), e.ok ? ret && 'good' : 'err'); } } break;
     case 'test_error': if (T) { T.st = e.kept || 'error'; T.done = true; T.again = false; T.error = e.error; } S.errors++;
       log(e, testNo(e.key) + (T?.edited ? ' düzenlemesi denetlenemedi, metniniz duruyor: ' : e.kept ? ' yeniden analiz edilemedi, eski sonuç duruyor: ' : ' analiz edilemedi: ') + e.error, true); break;
     case 'manual': if (T) Object.assign(T, {st: e.status === 'incele' ? 'review' : 'ok', approved: e.approved, ver: (T.ver || 0) + 1});
@@ -221,7 +221,7 @@ function apply(e) {
     case 'report': S.report = e; S.finalAgain = false; if (S.stageT.son) S.stageT.son.t1 = e.t; S.stage = 'rapor';
       for (const t of S.tests.values()) if (t.back?.st === 'caught') t.back = null;
       for (const key of Object.keys(e.review)) if (S.tests.has(key)) S.tests.get(key).st = 'review';
-      log(e, 'Rapor yazıldı: ' + e.counts.tests + ' test, ' + e.counts.needs_review + ' incelenecek' + (e.counts.no_net ? ', ' + e.counts.no_net + ' testin hattı bulunamadı' : '') + '.'); break;
+      log(e, 'Rapor yazıldı: ' + e.counts.tests + ' test, ' + e.counts.needs_review + ' incelenecek' + (e.counts.no_info ? ', ' + e.counts.no_info + ' testte bilgi eksik' : '') + '.'); break;
     case 'run_end': S.end = e.error ? 'crash' : 'done'; S.endT = e.t; if (e.error) log(e, 'Analiz durdu: ' + e.error, true); break;
     case 'stopped': S.end = 'stopped'; S.endT = e.t; log(e, 'Analiz durduruldu.'); break;
   }
@@ -248,9 +248,12 @@ const nowT = () => S.end ? S.endT : S.lost || Date.now() / 1000 + skew;
 
 // ---------------------------------------------------------------- canli ekran
 const open = () => [...S.tasks.values()].filter(k => !k.t1);
-/* Olculen hatti bulunamayan testte incelenecek metin yoktur, kullanicidan bilgi bekler: kirmizi degil mor gorunur. */
-const noNet = t => !!t?.no_net && t.st === 'review', shown = t => noNet(t) ? 'nonet' : t.st;
+/* Hatti veya malzemesi anlasilamayan testte incelenecek metin yoktur, kullanicidan bilgi bekler: kirmizi degil mor gorunur. */
+const noNet = t => !!t?.no_info && t.st === 'review', shown = t => noNet(t) ? 'nonet' : t.st;
 const bang = () => el('i', {class: 'nonet-mark', 'aria-hidden': 'true'}, '!');
+/* Analizi yapilmis testte cevapsiz kalan soru: test onayli kalir. Sari "?" (bulgu blokta) ile karismasin diye ici bos kucuk halka. */
+const asks = t => !t?.approved && t?.st === 'ok' && !again(t) ? t.ask || 0 : 0;
+const query = n => n ? el('i', {class: 'ask-mark', title: n + ' açık soru var', 'aria-label': n + ' açık soru'}, '?') : null;
 function counts() {
   const all = [...S.tests.values()];
   return {all: all.length, done: all.filter(t => t.done).length, cached: all.filter(t => t.cached).length, none: all.filter(t => t.st === 'none').length,
@@ -262,7 +265,7 @@ function headline() {
   if (S.end === 'crash') return ['Analiz beklenmedik şekilde durdu', 'Biten testler kayıtlı. Yeniden başlatınca kaldığı yerden sürer.'];
   if (S.end === 'stopped') return ['Analiz durduruldu', c.done + ' / ' + c.all + ' test kayıtlı. Yeniden başlatınca kaldığı yerden sürer.'];
   if (S.end) { const r = S.report, n = c.review;
-    return [n || c.none || c.nonet ? [n && n + ' test incelenmeli', c.nonet && c.nonet + ' test hat bilgisi bekliyor', c.none && c.none + ' test bitmedi', c.ok + ' test onaylı'].filter(Boolean).join(', ') : c.ok + ' testin hepsi onaylandı',
+    return [n || c.none || c.nonet ? [n && n + ' test incelenmeli', c.nonet && c.nonet + ' testte bilgi eksik', c.none && c.none + ' test bitmedi', c.ok + ' test onaylı'].filter(Boolean).join(', ') : c.ok + ' testin hepsi onaylandı',
       (bad => bad ? bad + ' ' : '')([S.chunks.some(x => x.checkError) && 'Blok kontrol ' + S.chunks.filter(x => x.checkError).length + ' bloktaki düzeltmeyi kontrol edemedi.', S.chunks.some(x => x.st === 'error') && 'Blok kontrol ' + S.chunks.filter(x => x.st === 'error').length + ' bloğu denetleyemedi.', r?.errors?.length && 'Son kontrol tamamlanamadı.'].filter(Boolean).join(' ')) + 'Süre ' + dur(S.endT - S.run.started) + '. ' + (S.returns ? S.returns + ' kez düzeltmeye dönüldü. ' : '') + (r?.accuracy != null && !S.run.demo ? 'Beklenen cevaplarla uyum %' + r.accuracy.toLocaleString('tr') + '.' : '')]; }
   if (S.lost) return ['Ekranın bağlantısı koptu', 'Aşağıdakiler ' + hms(S.lost) + ' anındaki son durum. Analiz arka planda sürüyor olabilir. baslat.bat penceresi kapandıysa yeniden açın; bu ekran kendiliğinden devam eder.'];
   if (S.stage === 'on_analiz') return ['Ön analiz kartı okuyor', 'Kartın çalışma mantığı, beslemeleri ve test akışı özetleniyor.'];
@@ -418,12 +421,12 @@ function drawLanes(n, h) {
       el('small', {class: 'num'}, S.lost ? 'bağlantı yok, son durum' : (k.attempt > 1 ? k.attempt + '. deneme, ' : '') + (quiet > HUSH ? dur(quiet) + ' sessiz, sınır ' + dur(k.limit || k.base) : doing(k) + (k.chars && quiet < PAUSE ? ', ' + fmt(k.chars) + ' karakter' : '')))));
   }));
 }
-const CELL = {none: 'bitmedi', wait: 'bekliyor', wait2: 'düzeltilecek', analist: 'analist', verifier: 'verifier', ok: 'onaylı', review: 'incele', nonet: 'hat yok', error: 'hata'};
+const CELL = {none: 'bitmedi', wait: 'bekliyor', wait2: 'düzeltilecek', analist: 'analist', verifier: 'verifier', ok: 'onaylı', review: 'incele', nonet: 'bilgi eksik', error: 'hata'};
 /* Kalabalik kartta grup basina bir satir: solda grubun ilerlemesi, sagda numaralar. */
 function groupHead(g, ts) {
   const done = ts.filter(t => t.done).length, bad = ts.filter(t => t.st === 'review' && !noNet(t) || t.st === 'error').length, lost = ts.filter(noNet).length;
   return el('header', {}, el('h3', {title: g}, g), el('div', {class: 'bar'}, el('i', {style: 'width:' + done / ts.length * 100 + '%'})),
-    el('p', {class: 'num'}, done + ' / ' + ts.length + ' bitti', bad ? el('b', {}, bad + ' incele') : null, lost ? el('b', {class: 'nonet'}, lost + ' hat yok') : null));
+    el('p', {class: 'num'}, done + ' / ' + ts.length + ' bitti', bad ? el('b', {}, bad + ' incele') : null, lost ? el('b', {class: 'nonet'}, lost + ' bilgi eksik') : null));
 }
 /* Blok kontrolcu baslayinca satirlar gercekte birlikte denetlenen bloklardir; "Yeniden baslat" yalniz o satiri etkiler.
    Blokta "incele" yoktur: bulgu testin kendisine yazilir. Donen: {t: durum metni, c: renk, btn: '' | 'plain' | 'primary'} */
@@ -553,7 +556,7 @@ function drawMatrix(big) {
   const all = [...S.tests.values()], n = st => all.filter(t => st.includes(shown(t)) && !again(t)).length;
   const busy = new Set(open().filter(k => k.kind === 'blok').flatMap(k => k.decide || k.tests || [])), blocks = S.chunks.length > 0, at = finalAt();
   $('view-live').classList.toggle('big', big); $('matrix').classList.toggle('blocks', blocks);
-  $('m-key').replaceChildren(...(big ? [['ok', 'onaylı', n(['ok'])], ['analist', 'analist', n(['analist'])], ['verifier', 'verifier', n(['verifier'])], ['review', 'incele', n(['review', 'error'])], ['nonet', 'hattı bulunamadı', n(['nonet'])],
+  $('m-key').replaceChildren(...(big ? [['ok', 'onaylı', n(['ok'])], ['analist', 'analist', n(['analist'])], ['verifier', 'verifier', n(['verifier'])], ['review', 'incele', n(['review', 'error'])], ['nonet', 'bilgi eksik', n(['nonet'])], ['quest', 'açık sorulu', all.filter(asks).length],
     ['wait', 'bekliyor', all.filter(t => ['wait', 'wait2'].includes(t.st) && !again(t)).length], ['none', 'bitmedi', n(['none'])], ['again', 'yeniden başlayacak', all.filter(again).length], ['r-open', 'analiste döndü', all.filter(t => ['caught', 'open'].includes(t.back?.st)).length], ['ok r-fixed', 'dönüp düzeldi', all.filter(t => t.back?.st === 'fixed').length], ['aud', 'blok kontrolde', busy.size], ['ask', 'blok kararı bekliyor', at.ask.size], ['found', 'son kontrol bulgusu', S.finalFound.size]].filter(x => x[2]).map(([c, t, v]) => el('span', {}, el('i', {class: 'cell ' + c}), v + ' ' + t)) : []));
   if ($('matrix').contains(document.activeElement)) return;
   const cells = ts => el('div', {class: 'cells'}, ts.map(t => cell(t, big, busy.has(t.key), at.ask.has(t.key))));
@@ -584,10 +587,10 @@ function cell(t, big, aud, ask) {
   const r = ask && t.back?.st === 'fixed' ? null : t.back?.st, rc = again(t) ? ' again' : ask ? ' ask' : r ? ' r-' + r : '';
   const busy = t.st === 'analist' || t.st === 'verifier';
   const st = shown(t);
-  if (big) return el('button', {class: 'cell ' + st + rc + (aud ? ' aud' : ''), 'data-key': t.key, title: label(t.key) + ' ' + (again(t) ? 'yeniden başlayacak' : noNet(t) ? 'ölçülen hattı bulunamadı, bilgi bekliyor' : CELL[st]) + (busy && t.round > 1 ? ', ' + t.round + '. tur' : '') + (aud ? ', blok kontrolde' : '') + (ask ? ', son kontrol bulgusu blok kararını bekliyor' : r ? ', ' + (r === 'caught' && t.back.source === 'final_control' ? 'bulgusu onaylandı, analiste dönecek' : BACK[r]) : '') + (hand(t) ? ', ' + hand(t) : '') + '\n' + t.desc + (t.limit ? '\nLimit: ' + t.limit : '')},
-    (r === 'open' ? '← ' : '') + label(t.key) + (hand(t) ? ' ✎' : '') + (again(t) ? ' ↻' : ask ? ' ?' : r === 'fixed' ? ' ✓' : r === 'caught' || noNet(t) ? '' : t.st === 'review' || t.st === 'error' ? ' !' : ''), noNet(t) && !again(t) ? bang() : null);
+  if (big) return el('button', {class: 'cell ' + st + rc + (aud ? ' aud' : ''), 'data-key': t.key, title: label(t.key) + ' ' + (again(t) ? 'yeniden başlayacak' : noNet(t) ? 'bilgi eksik, sizden bilgi bekliyor' : CELL[st]) + (busy && t.round > 1 ? ', ' + t.round + '. tur' : '') + (aud ? ', blok kontrolde' : '') + (ask ? ', son kontrol bulgusu blok kararını bekliyor' : r ? ', ' + (r === 'caught' && t.back.source === 'final_control' ? 'bulgusu onaylandı, analiste dönecek' : BACK[r]) : '') + (hand(t) ? ', ' + hand(t) : '') + (asks(t) ? ', ' + asks(t) + ' açık soru var' : '') + '\n' + t.desc + (t.limit ? '\nLimit: ' + t.limit : '')},
+    (r === 'open' ? '← ' : '') + label(t.key) + (hand(t) ? ' ✎' : '') + (again(t) ? ' ↻' : ask ? ' ?' : r === 'fixed' ? ' ✓' : r === 'caught' || noNet(t) ? '' : t.st === 'review' || t.st === 'error' ? ' !' : ''), noNet(t) && !again(t) ? bang() : ask ? null : query(asks(t)));
   return el('button', {class: 'cell ' + st + rc + (aud ? ' aud' : ''), title: t.desc + (hand(t) ? '\n' + hand(t) : '') + (t.limit ? '\nLimit: ' + t.limit : ''), 'data-key': t.key},
-    el('b', {}, label(t.key)), el('small', {}, again(t) ? 'sırada ↻' : ask ? 'bulgu blokta ?' : r === 'caught' ? 'hata bulundu !' : r === 'fixed' ? 'düzeldi ✓' : (r === 'open' ? '← ' : '') + CELL[st] + (busy && t.round > 1 ? ' T' + t.round : t.st === 'ok' && hand(t) ? ' ✎' : t.st === 'ok' && t.cached ? ', kayıtlı' : ''), noNet(t) && !again(t) && !r && !ask ? bang() : null));
+    el('b', {}, label(t.key), noNet(t) && !again(t) && !r && !ask ? bang() : ask ? null : query(asks(t))), el('small', {}, again(t) ? 'sırada ↻' : ask ? 'bulgu blokta ?' : r === 'caught' ? 'hata bulundu !' : r === 'fixed' ? 'düzeldi ✓' : (r === 'open' ? '← ' : '') + CELL[st] + (busy && t.round > 1 ? ' T' + t.round : t.st === 'ok' && hand(t) ? ' ✎' : t.st === 'ok' && t.cached ? ', kayıtlı' : '')));
 }
 function render() {
   if (!S) { $('h-main').textContent = 'Süren analiz yok'; $('h-sub').textContent = 'Yeni analiz ekranından başlatın.';
@@ -612,7 +615,7 @@ function render() {
   const lastLog = S.log.at(-1); $('last-ev').textContent = lastLog ? hms(lastLog.t) + ' ' + lastLog.text : ''; $('last-ev').className = lastLog?.lvl || '';
   if (tab === 'log') drawLog();
   if (tab !== 'tests') return;
-  $('m-count').textContent = c.all > BIG ? c.all + ' test' : c.ok + ' onaylı' + (c.review ? ', ' + c.review + ' incelenecek' : '') + (c.nonet ? ', ' + c.nonet + ' hat bilgisi bekliyor' : '') + ', ' + (c.all - c.done - c.none) + ' kalan' + (c.none ? ', ' + c.none + ' bitmedi' : '');
+  $('m-count').textContent = c.all > BIG ? c.all + ' test' : c.ok + ' onaylı' + (c.review ? ', ' + c.review + ' incelenecek' : '') + (c.nonet ? ', ' + c.nonet + ' bilgi eksik' : '') + ', ' + (c.all - c.done - c.none) + ' kalan' + (c.none ? ', ' + c.none + ' bitmedi' : '');
   drawRedo(); drawBlocksRedo(); drawMatrix(c.all > BIG);
 }
 const slow = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1000 : 66;
@@ -945,7 +948,7 @@ async function loadResults() {
   try { doc = await api('/api/report?' + q); } catch (e) { if (me === R) empty(e.message); return; }
   if (me !== R || view !== 'results') return;     // bu arada baska kart veya ekran secilmis olabilir
   R.doc = doc; say('r-redo'); drawRedo();
-  const n = R.doc.counts; $('r-sum').textContent = n.tests + ' test, ' + n.needs_review + ' incelenecek' + (n.no_net ? ', ' + n.no_net + ' testin hattı bulunamadı' : '') + (n.missing ? ', ' + n.missing + ' analiz edilmedi' : '') + '. ' + trDate(R.doc.generated_at);
+  const n = R.doc.counts; $('r-sum').textContent = n.tests + ' test, ' + n.needs_review + ' incelenecek' + (n.no_info ? ', ' + n.no_info + ' testte bilgi eksik' : '') + (n.missing ? ', ' + n.missing + ' analiz edilmedi' : '') + '. ' + trDate(R.doc.generated_at);
   $('r-note').textContent = R.doc.final_control?.note || '';
   if (!window.TA_API) $('r-dl').replaceChildren(...['json', 'md'].map(k => el('a', {href: '/api/download?kind=' + k + '&' + q}, k === 'json' ? 'JSON indir' : 'Markdown indir')));
   const h = R.doc.handoff || {ready: false, reasons: ['Bu rapor eski sürümle yazılmış; analizi yeniden çalıştırın.']}, note = el('p', {class: 'msg', role: 'status'});
@@ -964,12 +967,12 @@ function headOf(g, heads) {
   const m = /^\[?(\d+)\]?[.\s]+(.*)$/.exec(g.trim()), low = x => (x || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('tr');
   return heads.find(t => t.test === m?.[1]) || heads.find(t => low(t.description) && low(t.description) === low(m ? m[2] : g));
 }
-const NO_NET = 'analiz_edilemedi';
+const NO_INFO = 'analiz_edilemedi';
 function drawList() {
   const only = $('r-only').checked, q = $('r-find').value.trim().toLocaleLowerCase('tr'), all = q || only;
-  const lost = t => t.status === NO_NET, hit = t => (!only || t.status !== 'onayli') && (!q || (label(t.key) + ' ' + (t.description || '')).toLocaleLowerCase('tr').includes(q));
+  const lost = t => t.status === NO_INFO, hit = t => (!only || t.status !== 'onayli') && (!q || (label(t.key) + ' ' + (t.description || '')).toLocaleLowerCase('tr').includes(q));
   const seen = R.doc.tests.filter(hit), row = t => el('button', {class: lost(t) ? 'nonet' : t.status === 'incele' ? 'review' : '', 'aria-current': t.key === R.key ? 'true' : null, onclick: () => leaveForm() && pick(t.key)},
-    el('b', {}, label(t.key)), t.description || '', el('span', {}, lost(t) ? ['hat yok', bang()] : t.status === 'incele' ? 'incele' : t.manual ? t.manual.approved ? 'elle onaylı' : 'elle düzenlendi' : 'onaylı'));
+    el('b', {}, label(t.key)), t.description || '', el('span', {}, lost(t) ? ['bilgi eksik', bang()] : t.status === 'incele' ? 'incele' : t.manual ? t.manual.approved ? 'elle onaylı' : 'elle düzenlendi' : 'onaylı', query(t.status === 'onayli' && list(t.questions).length)));
   /* Baslik testi kendi grubunun adinda durur; grubu bulunamayan baslik listede kalir. */
   const groups = () => { const by = grouped(R.doc.tests), heads = R.doc.tests.filter(t => t.is_group), of = new Map([...by.keys()].map(g => [g, headOf(g, heads)])), used = new Set(of.values()), live = new Set(seen);
     return [...by].map(([g, ts]) => [g, ts.filter(t => live.has(t) && !used.has(t)), of.get(g)]).filter(([, ts, h]) => ts.length || h && live.has(h)); };
@@ -982,7 +985,7 @@ function drawList() {
         if (h && h.key !== R.key) pick(h.key); else drawList();
         [...document.querySelectorAll('#r-list summary')].find(x => x.dataset.g === g)?.focus(); };
       return el('details', {open: isOpen},
-        el('summary', {'data-g': g, 'aria-current': h && h.key === R.key ? 'true' : null, onclick: press}, el('span', {class: 'gname'}, g), el('span', {class: 'num'}, [ts.length && ts.length + ' test', (bad || none) && ' '].filter(Boolean).join(','), bad ? el('b', {}, bad + ' incele') : null, none ? el('b', {class: 'nonet'}, (bad ? ', ' : '') + none + ' hat yok') : null)), ts.map(row)); }),
+        el('summary', {'data-g': g, 'aria-current': h && h.key === R.key ? 'true' : null, onclick: press}, el('span', {class: 'gname'}, g), el('span', {class: 'num'}, [ts.length && ts.length + ' test', (bad || none) && ' '].filter(Boolean).join(','), bad ? el('b', {}, bad + ' incele') : null, none ? el('b', {class: 'nonet'}, (bad ? ', ' : '') + none + ' bilgi eksik') : null)), ts.map(row)); }),
     seen.length ? '' : el('p', {class: 'muted'}, 'Eşleşen test yok.'));
   $('r-list').scrollTop = top;
 }
@@ -997,7 +1000,7 @@ function pick(key) {
 }
 function closeResult() { if ($('d-main').parentElement === $('r-detail')) { box = null; $('d-main').hidden = true; } }
 /* Sonuc dosyasi okunamazsa rapordaki metin gosterilir. */
-const reported = t => ({key: t.key, description: t.description, sequence: t.sequence, limit: t.limit.limit_text, nets: t.nets, instrument: t.instrument, analysis: t.analysis, manual: t.manual, reasons: t.review_reasons, net_missing: t.net_missing, review_source: t.review_source, review_issue: t.review_issue, final_talk: t.final_talk, rounds: (t.repair_rounds || 0) + 1});
+const reported = t => ({key: t.key, description: t.description, sequence: t.sequence, limit: t.limit.limit_text, nets: t.nets, instrument: t.instrument, analysis: t.analysis, manual: t.manual, reasons: t.review_reasons, info_missing: t.info_missing, questions: t.questions, review_source: t.review_source, review_issue: t.review_issue, final_talk: t.final_talk, rounds: (t.repair_rounds || 0) + 1});
 /* Metinde gecen malzeme ve hat adlari renklenir. Adlar kartin sematiginden gelir: baska kelime boyanmaz. */
 const nameCache = new Map();
 function namesOf(c) {
@@ -1038,11 +1041,11 @@ function pending(fs, names) {
     el('span', {class: 'num'}, {reply: 'blok kabul etmedi, son kontrol cevap verecek', fix: 'blok onayladı, analiste gidecek'}[f.st] || 'blok kontrolün kararı bekleniyor'),
     el('ul', {}, el('li', {}, tint(txt(f.issue), names)))));
 }
-/* Analist hatti bulamadi: neye bakti, kullanici ne yazmali? */
+/* Analist hatti veya malzemeyi cikaramadi: neye bakti, kullanici ne yazmali? */
 function missingBox(m, T) {
   const row = (t, v) => txt(v) ? el('p', {}, el('b', {}, t + ': '), T(txt(v))) : null, many = (t, v) => list(v).length ? [el('b', {}, t + ':'), el('ul', {}, list(v).map(x => el('li', {}, T(typeof x === 'string' ? x : x.net + (x.kaynak ? ', ' + x.kaynak : '')))))] : null;
-  return el('div', {class: 'missing'}, el('h3', {}, bang(), 'Ölçülen hat bulunamadı, bu yüzden analiz yapılamadı'), row('Neden', m.reason), many('Bakılan yerler', m.looked),
-    many('Doğrulanamayan adaylar', m.candidates), row('Gereken bilgi', m.needed), el('p', {class: 'muted'}, 'Yukarıdaki Bilgi ekle düğmesiyle yazıp testi yeniden başlatın. Örnek: "Ölçülen hat U5 ile R108 arasındaki hattır."'));
+  return el('div', {class: 'missing'}, el('h3', {}, bang(), (m.kind === 'malzeme' ? 'Malzeme anlaşılamadı' : 'Ölçülen hat bulunamadı') + ', bu yüzden analiz yapılamadı'), row('Neden', m.reason), many('Bakılan yerler', m.looked),
+    many('Doğrulanamayan adaylar', m.candidates), row('Gereken bilgi', m.needed), el('p', {class: 'muted'}, 'Yukarıdaki Bilgi ekle düğmesiyle yazıp testi yeniden başlatın. Örnek: ' + (m.kind === 'malzeme' ? '"Testteki U12, şemadaki U5 regülatörüdür."' : '"Ölçülen hat U5 ile R108 arasındaki hattır."')));
 }
 function reviewBox(d, warn, m, T) {
   const talks = list(d.final_talk), more = talks.map(x => el('ul', {}, talkRows(x, T)));
@@ -1065,9 +1068,9 @@ function detail(d, names, back, asks) {
     m.edited ? el('p', {class: 'mark'}, 'Elle düzenlendi, ' + day(m.edited)) : null, m.approved ? el('p', {class: 'mark'}, 'Elle onaylandı, ' + day(m.approved)) : null,
     el('div', {class: 'facts'}, f.map(([t, v]) => el('div', {}, el('span', {}, t), el('b', {}, t === 'Ağ' ? T(v) : String(v))))),
     pending(asks, names), returned(d.triggers, asks?.some(f => f.st === 'fix') ? null : back, names),
-    d.net_missing ? missingBox(d.net_missing, T) : reviewBox(d, warn, m, T),
+    d.info_missing ? missingBox(d.info_missing, T) : reviewBox(d, warn, m, T),
     a.error ? sec('Analiz üretilemedi', a.error) : null, body(a),
-    list(a.open_questions).length ? [el('h3', {}, 'Açık sorular'), el('ul', {}, list(a.open_questions).map(x => el('li', {}, T(txt(x)))))] : null,
+    list(d.questions?.length ? d.questions : a.open_questions).length ? [el('h3', {}, 'Açık sorular', d.questions?.length ? query(d.questions.length) : null), el('ul', {}, list(d.questions?.length ? d.questions : a.open_questions).map(x => el('li', {}, T(txt(x)))))] : null,
     d.original ? el('details', {}, el('summary', {}, 'Modelin özgün metni'), body(d.original)) : null);
 }
 /* Test sonucu ve dugmeleri (d-main): canli ekranda teste basinca acilan pencerede, Sonuclar ekraninda sagda durur.
@@ -1088,7 +1091,7 @@ const elsewhere = b => !!S && !S.end && !own(b);
 function boxTest(b) {
   const t = own(b) ? S.tests.get(b.key) : null, r = b.row;
   if (t && (!r || !S.end)) return t;
-  return r && {key: r.key, desc: r.description || '', limit: r.limit.limit_text, st: t?.st === 'error' ? 'error' : r.status !== 'onayli' ? 'review' : 'ok', no_net: r.status === NO_NET, error: t?.error, edited: !!r.manual?.edited, approved: !!r.manual?.approved};
+  return r && {key: r.key, desc: r.description || '', limit: r.limit.limit_text, st: t?.st === 'error' ? 'error' : r.status !== 'onayli' ? 'review' : 'ok', no_info: r.status === NO_INFO, error: t?.error, edited: !!r.manual?.edited, approved: !!r.manual?.approved};
 }
 async function loadBox(me, t) {
   me.ver = boxVer(t);
@@ -1178,12 +1181,12 @@ function drawRedo() {
   b.hidden = !l?.todo.length; if (b.hidden) return;
   const why = elsewhere(l.of) ? 'Süren analiz bitince açılır.' : box?.form ? 'Önce açık düzenlemeyi kaydedin veya vazgeçin.' : '';
   b.textContent = l.todo.length + ' testi yeniden başlat'; b.disabled = redoing || !!why;
-  b.title = why || 'İncelenecek testleri baştan analiz eder.' + (l.skipped ? ' Elle düzenlediğiniz ' + l.skipped + ' test atlanır.' : '') + (l.lost ? ' Hattı bulunamayan ' + l.lost + ' test bilgi beklediği için atlanır.' : '');
+  b.title = why || 'İncelenecek testleri baştan analiz eder.' + (l.skipped ? ' Elle düzenlediğiniz ' + l.skipped + ' test atlanır.' : '') + (l.lost ? ' Bilgisi eksik ' + l.lost + ' test atlanır.' : '');
 }
 async function redo() {
   const l = redoList(), msg = view === 'live' ? 'm-msg' : 'r-redo', n = l.todo.length; if (!n || redoing) return;
   if (!confirm('İncelenecek ' + n + ' test baştan analiz edilecek: ' + l.todo.slice(0, 12).map(label).join(', ') + (n > 12 ? ' ve ' + (n - 12) + ' test daha' : '') + '.'
-    + (l.skipped ? ' Elle düzenlediğiniz ' + l.skipped + ' test atlanacak.' : '') + (l.lost ? ' Hattı bulunamayan ' + l.lost + ' test bilgi beklediği için atlanacak.' : '') + ' Yeni sonuç gelene kadar eskisi durur. Başlatılsın mı?')) return;
+    + (l.skipped ? ' Elle düzenlediğiniz ' + l.skipped + ' test atlanacak.' : '') + (l.lost ? ' Bilgisi eksik ' + l.lost + ' test atlanacak.' : '') + ' Yeni sonuç gelene kadar eskisi durur. Başlatılsın mı?')) return;
   redoing = true; say(msg); drawRedo();
   try {
     const r = await api('/api/restart', {...l.of, keys: l.todo, tests: l.all}, 60000);

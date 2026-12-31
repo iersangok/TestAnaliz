@@ -246,7 +246,7 @@ def _dossier(card, keys, full=False):
     items = []
     for key in keys:
         d = _read_result(card, key)
-        if d is None or (d.get('verifier') or {}).get('net_missing'):      # denetlenecek analiz yok
+        if d is None or (d.get('verifier') or {}).get('info_missing'):      # denetlenecek analiz yok
             continue
         cc = d.get('condition_card') or {}
         a = d.get('analysis') or {}
@@ -317,7 +317,7 @@ def _dossier(card, keys, full=False):
         })
         if full:
             f = cc.get('facts') or {}
-            items[-1].update({k: a.get(k) for k in TEXT}, limit={k: f.get(k) for k in ('limit_text', 'unit') if f.get(k)})
+            items[-1].update({k: a.get(k) for k in TEXT}, limit=_limit(d))
     return items
 
 
@@ -495,13 +495,18 @@ def _same_facts(card, key, old, new):
     return not (_read_result(card, key) or {}).get('edited_at') or _names(card, old['text']) == _names(card, new['text'])
 
 
+def _limit(r):
+    f = (r.get('condition_card') or {}).get('facts') or {}
+    return {k: v for k, v in (('limit_text', agentic.limit_of(r)), ('unit', f.get('unit'))) if v}
+
+
 def _row(card, key, text):
     """Tam metniyle okunacak test: limiti ve bugunku metni."""
     r = _read_result(card, key) or {}
     f = (r.get('condition_card') or {}).get('facts') or {}
     return {'key': key, 'test': _display_test(key), 'aggregate': _is_aggregate(card, key),
             'yazan': 'kullanici' if r.get('edit') else 'analist',
-            'limit': {k: f.get(k) for k in ('limit_text', 'unit') if f.get(k)}, 'yeni': text}
+            'limit': _limit(r), 'yeni': text}
 
 
 def _confirmed(card, key, snap):

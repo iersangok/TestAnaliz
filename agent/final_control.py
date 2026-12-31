@@ -32,7 +32,7 @@ import verdicts
 from lanes import Lanes
 
 CHUNK = 20
-NO_NET = 'analiz_edilemedi'     # raporda, olculen hatti bulunamayan testin durumu
+NO_INFO = 'analiz_edilemedi'     # raporda, bilgisi eksik (hat veya malzeme) testin durumu
 FIELDS = ('q1', 'q2', 'q3', 'q5', 'q6_prev', 'q6_next')
 SOURCE = 'final_control'
 ROUNDS = 2              # bir bulgu blok kontrolcuye en cok kac kez sorulur
@@ -96,14 +96,14 @@ def _review_chunk(card, cfg, idx, results, told=()):
     """told: metni degismemis testlerde daha once karara baglanan bulgular."""
     rows = []
     for r in results:
-        if (r.get('verifier') or {}).get('net_missing'):       # okunacak analiz yok; yeri bolumde kalir ki obur bolumler kaymasin
+        if (r.get('verifier') or {}).get('info_missing'):       # okunacak analiz yok; yeri bolumde kalir ki obur bolumler kaymasin
             continue
         a, cc = r.get('analysis') or {}, r.get('condition_card') or {}
         rows.append({'key': r.get('occurrence_key'), 'test': r.get('test'),
                      'aciklama': (cc.get('execution_step') or {}).get('description'),
                      'program_adimi': (cc.get('execution_step') or {}).get('aciklama'),
                      'cihaz': cc.get('instrument'),
-                     'limit': (cc.get('facts') or {}).get('limit_text'), 'mode': cc.get('mode'),
+                     'limit': agentic.limit_of(r), 'mode': cc.get('mode'),
                      # metin ile sayisal alan celisiyorsa analizdeki ikinci sinir uydurma degildir
                      **({'limit_celiskisi': cc['facts'].get('limit_field')}
                         if (cc.get('facts') or {}).get('conflict') else {}),
@@ -727,8 +727,8 @@ def handoff(card, program, doc, unaudited=()):
     n, fc, why = doc['counts'], doc['final_control'], []
     if n['missing']:
         why.append('%d test analiz edilmedi.' % n['missing'])
-    if n.get('no_net'):
-        why.append('%d testin ölçülen hattı bulunamadı; teste özel bilgi girin.' % n['no_net'])
+    if n.get('no_info'):
+        why.append('%d testte bilgi eksik; teste özel bilgi girin.' % n['no_info'])
     if n['needs_review']:
         why.append('%d test incelenmeli.' % n['needs_review'])
     s = _summary(card)
@@ -748,8 +748,8 @@ def _origin(r, block, final, stale):
     """'incele' olan testte bulgunun kaynagi ve acik kalan son sorun: (kaynak, sorun). Metin su an denetimden
     gecmiyorsa son sorun odur; degilse blok kontrolcunun, sonra son kontrolun acik bulgusu."""
     det, ver = r.get('deterministic_issues'), r.get('verifier') or {}
-    if ver.get('net_missing'):
-        return 'Analist ölçülen hattı bulamadı', ver['issues'][0]['message']
+    if ver.get('info_missing'):
+        return 'Analist %s bulamadı' % ('malzemeyi' if ver['info_missing'].get('kind') == 'malzeme' else 'ölçülen hattı'), ver['issues'][0]['message']
     if agentic.needs_repair(det, ver):
         bad = [i.get('message') for i in (ver.get('issues') or []) + (det or [])
                if isinstance(i, dict) and str(i.get('severity') or '').lower() in ('critical', 'major')]
@@ -834,7 +834,7 @@ def finalize(card, cfg, load, syn=None, validation=None, expected=None, lanes=No
         key, reasons = str(r['occurrence_key']), []
         cc = evidence.condition_card(card, str(r['test']), key)
         stale = agentic.load_cached(card, key, cc) is None
-        gone = (r.get('verifier') or {}).get('net_missing')
+        gone = (r.get('verifier') or {}).get('info_missing')
         if stale:
             reasons.append('Girdi değişmiş; analiz güncel değil.')
         if r.get('incomplete') and not ai:
@@ -857,14 +857,14 @@ def finalize(card, cfg, load, syn=None, validation=None, expected=None, lanes=No
             'description': (cc.get('execution_step') or {}).get('description'),
             'sequence': (cc.get('occurrence') or {}).get('sequence'),
             'is_group': (cc.get('occurrence') or {}).get('is_container'),
-            'status': NO_NET if gone else 'incele' if open_ else 'onayli', 'review_reasons': reasons,
-            **({'net_missing': dict(gone, candidates=(cc.get('net_search') or {}).get('adaylar') or [])} if gone else {}),
+            'status': NO_INFO if gone else 'incele' if open_ else 'onayli', 'review_reasons': reasons,
+            **({'info_missing': dict(gone, candidates=agentic.candidates(cc))} if gone else {}),
             'review_source': r['review_source'], 'review_issue': last,
             'final_talk': [_talk(x) for x in mine if x.get('talk')],
             'manual': manual.marks(r), 'input_changed': stale, 'text_version': r.get('edited_at'),
-            'mode': cc.get('mode'), 'intent': cc.get('intent'), 'nets': agentic.nets_of(r),
+            'mode': cc.get('mode'), 'intent': cc.get('intent'), 'nets': agentic.nets_of(r), 'questions': agentic.questions(r),
             'instrument': (cc.get('instrument') or {}).get('device'),
-            'limit': {k: f.get(k) for k in ('limit_text', 'lo', 'hi', 'unit', 'unit_note',
+            'limit': {k: f.get(k) or agentic.limit_of(r) if k == 'limit_text' else f.get(k) for k in ('limit_text', 'lo', 'hi', 'unit', 'unit_note',
                                             'conflict', 'symbolic')},
             'analysis': {k: v for k, v in r['analysis'].items() if k != '_meta'},
             'repair_rounds': r.get('repair_rounds'), 'analyzed_at': r.get('at')})
@@ -875,7 +875,7 @@ def finalize(card, cfg, load, syn=None, validation=None, expected=None, lanes=No
         'status': 'tamam' if not missing and all(t['status'] == 'onayli' for t in tests)
                   and rec.get('sig') else 'incele',
         'counts': {'tests': len(tests), 'needs_review': sum(t['status'] == 'incele' for t in tests),
-                   'no_net': sum(t['status'] == NO_NET for t in tests), 'missing': len(missing)},
+                   'no_info': sum(t['status'] == NO_INFO for t in tests), 'missing': len(missing)},
         'card_overview': {k: v for k, v in (syn or {}).items() if k != '_meta'},
         'tests': tests, 'missing_tests': missing,
         'final_control': {'reviewed': reviewed, 'unread_tests': unread, 'note': note,

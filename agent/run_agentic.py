@@ -440,8 +440,8 @@ def _main():
                           review={t['key']: t['review_reasons'] for t in doc['tests']
                                   if t['status'] != 'onayli'},
                           accuracy=round(val['accuracy'] * 100, 1) if val else None)
-                if doc['counts']['no_net']:
-                    print('  HAT BULUNAMADI: %d test teste ozel bilgi bekliyor' % doc['counts']['no_net'])
+                if doc['counts']['no_info']:
+                    print('  BILGI EKSIK: %d test teste ozel bilgi bekliyor' % doc['counts']['no_info'])
                 print('  SON KONTROL: %s; %d test, %d incelenecek, %d eksik; %d duzeltme, %d ret%s' % (
                     doc['status'], doc['counts']['tests'], doc['counts']['needs_review'],
                     doc['counts']['missing'], len(fc['applied_edits']), len(fc['rejected_edits']),
